@@ -1,0 +1,19 @@
+model,file,start_time,end_time,species,score
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,0.0,1.0,Red-eyed Vireo,3.554987879096906
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,0.5,2.25,Ovenbird,3.1928655662753425
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,1.25,1.75,Blue Jay,1.676595417187988
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,2.0,3.0,Red-eyed Vireo,4.213603132053444
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,3.5,5.0,Black-and-white Warbler,4.616825815293694
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,4.75,5.75,Red-eyed Vireo,3.1080852570066475
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,5.5,6.0,Chestnut-sided Warbler,2.447692894652452
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,6.25,6.75,Wood Thrush,1.9960854137272075
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,7.25,12.0,Red-eyed Vireo,4.831289480136034
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,12.0,12.25,Spring Peeper,0.4349955058908509
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,12.25,14.25,Red-eyed Vireo,4.837908851316484
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,15.0,15.5,Red-eyed Vireo,0.608477054567751
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,15.25,16.25,Chestnut-sided Warbler,4.445782900954151
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,16.5,17.0,Ovenbird,1.3455432516061838
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,16.5,16.75,Wood Thrush,0.2156640939470283
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,17.0,17.75,Red-eyed Vireo,1.9571140406112773
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,17.25,18.75,Black-and-white Warbler,3.7753339131988857
+HawkEars2.3.0,/Users/SML161/sample_audio/dfrb_20sec.wav,19.0,19.75,Red-eyed Vireo,0.23086790989804104

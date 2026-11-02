@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C · Ledger — soundscape SED review</title>
+<style>
+  :root {
+    --paper: #f6f1e6; --paper2: #efe8d8; --ink: #1d2733; --muted: #7c776b; --rule: #d8cfbb; --accent: #b4441c;
+    --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --sans: 'Gill Sans', 'Gill Sans MT', 'Avenir Next', system-ui, sans-serif;
+    font-family: var(--sans);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 13px;
+    background-image: radial-gradient(rgba(0,0,0,.025) 1px, transparent 1px); background-size: 4px 4px; }
+  button { font: inherit; cursor: pointer; background: transparent; border: 1px solid var(--rule); border-radius: 2px; padding: 5px 10px; color: var(--ink); }
+  button:hover { background: var(--paper2); }
+  .num { font-variant-numeric: tabular-nums oldstyle-nums; font-family: var(--serif); }
+
+  header { display: flex; align-items: baseline; gap: 20px; padding: 14px 24px 10px; border-bottom: 2px solid var(--ink); }
+  header h1 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 0; letter-spacing: -.01em; }
+  header h1 i { color: var(--muted); font-size: 15px; margin-left: 8px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .legend span:hover { color: var(--ink); }
+  .legend i { width: 14px; height: 3px; }
+  header .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .toggle.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  /* ---------- ribbons: the whole recording, wrapped like lines of text */
+  .ribbons { padding: 12px 24px 4px; }
+  .ribbon { display: grid; grid-template-columns: 52px 1fr; margin-bottom: 8px; }
+  .ribbon .rlab { font-family: var(--serif); font-size: 12px; color: var(--muted); padding-top: 2px; }
+  .ribbon .rlab b { display: block; font-size: 20px; font-weight: 400; color: var(--ink); line-height: 1; }
+  .rcan { position: relative; height: 112px; overflow: hidden; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); cursor: crosshair; }
+  .rcan canvas { width: 100%; height: 100%; display: block; }
+  .rticks { position: relative; height: 14px; margin-left: 52px; }
+  .rticks span { position: absolute; transform: translateX(-50%); font-size: 10px; color: var(--muted); font-family: var(--serif); }
+  .seg { position: absolute; border-top: 2.5px solid var(--c); border-bottom: 2.5px solid var(--c); cursor: pointer; }
+  .seg:not(.cl) { border-left: 2.5px solid var(--c); } .seg:not(.cr) { border-right: 2.5px solid var(--c); }
+  .seg .lab { position: absolute; left: 2px; top: -16px; font-size: 10px; letter-spacing: .06em; color: var(--c); font-weight: 700; white-space: nowrap; background: var(--paper); padding: 0 3px; }
+  .seg.st-reject { opacity: .35; border-style: dashed; }
+  .seg.st-accept::after { content: '✓'; position: absolute; right: 2px; bottom: 0; font-size: 10px; color: var(--c); font-weight: 700; }
+  .seg.active { background: color-mix(in srgb, var(--c) 14%, transparent); z-index: 4; }
+  .spot .seg.active { box-shadow: 0 0 0 2000px rgba(246,241,230,.72); }
+  .spot .ribbon.noactive .rcan::after { content: ''; position: absolute; inset: 0; background: rgba(246,241,230,.72); pointer-events: none; z-index: 3; }
+  .spot .seg:not(.active) { z-index: 1; }
+  .rph { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 6; pointer-events: none; }
+
+  /* ---------- lower half: ledger + sheet */
+  .lower { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 440px; border-top: 2px solid var(--ink); margin: 6px 24px 0; }
+  .ledger { overflow: auto; border-right: 1px solid var(--rule); padding-right: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th { position: sticky; top: 0; background: var(--paper); text-align: left; font-weight: 500; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 8px 6px 6px; border-bottom: 1px solid var(--ink); z-index: 2; }
+  td { padding: 6px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  tr.grp td { padding-top: 10px; padding-bottom: 10px; cursor: pointer; }
+  tr.grp:hover td { background: rgba(0,0,0,.025); }
+  tr.grp .caret { width: 18px; color: var(--muted); display: inline-block; transition: transform .15s; }
+  tr.grp.open .caret { transform: rotate(90deg); }
+  .spname { font-family: var(--serif); font-size: 16px; }
+  .spname:hover { text-decoration: underline; text-decoration-color: var(--c); text-underline-offset: 3px; }
+  .spsci { font-family: var(--serif); font-style: italic; color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .sw { display: inline-block; width: 9px; height: 9px; margin-right: 8px; transform: rotate(45deg); }
+  .lane { position: relative; height: 16px; background: var(--paper2); min-width: 260px; }
+  .lane i { position: absolute; top: 0; bottom: 0; cursor: pointer; }
+  .lane i.st-reject { background-image: repeating-linear-gradient(-45deg, rgba(246,241,230,.8) 0 2px, transparent 2px 5px) !important; }
+  .lane i.active { outline: 2px solid var(--ink); z-index: 2; }
+  .lane b { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--accent); }
+  .tally { display: flex; height: 5px; width: 90px; background: var(--paper2); }
+  .tally i { display: block; height: 100%; }
+  tr.det td { font-size: 12.5px; cursor: pointer; }
+  tr.det td:first-child { padding-left: 32px; color: var(--muted); }
+  tr.det:hover td { background: rgba(0,0,0,.025); }
+  tr.det.active td { background: color-mix(in srgb, var(--c) 13%, transparent); }
+  tr.det.active td:first-child { box-shadow: inset 4px 0 0 var(--c); }
+  .cb { display: inline-flex; align-items: center; gap: 6px; }
+  .cb span { display: inline-block; height: 6px; background: var(--ink); opacity: .75; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; border: 1px solid; min-width: 70px; text-align: center; }
+  .cmt { color: var(--muted); font-family: var(--serif); font-style: italic; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .sheet { overflow: auto; padding: 14px 0 20px 20px; }
+  .sheet .kicker { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .sheet .kicker button { padding: 1px 8px; }
+  .sheet h2 { font-family: var(--serif); font-weight: 400; font-size: 30px; margin: 4px 0 0; line-height: 1.1; }
+  .sheet h2 + i { font-family: var(--serif); color: var(--muted); }
+  .score { float: right; text-align: right; font-family: var(--serif); }
+  .score b { font-size: 34px; font-weight: 400; display: block; line-height: 1; }
+  .score small { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+  .loupe { position: relative; height: 210px; margin: 14px 0 4px; border: 1px solid var(--ink); background: #fff; user-select: none; }
+  .loupe canvas { width: 100%; height: 100%; display: block; }
+  .lbox { position: absolute; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); cursor: move; }
+  .lbox .h { position: absolute; top: -8px; bottom: -8px; width: 14px; cursor: ew-resize; display: flex; align-items: center; justify-content: center; }
+  .lbox .h::after { content: ''; width: 4px; height: 34px; background: var(--c); border-radius: 2px; }
+  .lbox .h.l { left: -8px; } .lbox .h.r { right: -8px; }
+  .lph { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
+  .lcap { display: flex; justify-content: space-between; font-family: var(--serif); font-size: 11.5px; color: var(--muted); }
+  .bounds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+  .bounds div { border-top: 1px solid var(--rule); padding-top: 6px; }
+  .bounds small { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .bounds .v { display: flex; align-items: center; gap: 6px; font-family: var(--serif); font-size: 20px; }
+  .bounds .v button { padding: 0 7px; font-size: 13px; }
+  .stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 16px; }
+  .stamp { padding: 10px 0 8px; border: 2px solid var(--sc); color: var(--ink); text-align: center; font-family: var(--serif); font-size: 13px; border-radius: 3px; }
+  .stamp b { display: block; font-size: 20px; font-family: var(--sans); }
+  .stamp small { display: block; font-size: 10px; color: var(--muted); font-family: var(--sans); }
+  .stamp.on { background: var(--sc); transform: rotate(-2deg); box-shadow: 2px 2px 0 var(--ink); }
+  .label { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+  .classes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .classes button { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; border-radius: 14px; padding: 3px 10px; }
+  .classes button i { width: 8px; height: 8px; transform: rotate(45deg); }
+  .classes button.on { background: var(--c); border-color: var(--c); color: #fff; }
+  .classes button.on i { background: #fff !important; }
+  .classes .orig::after { content: 'model'; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; opacity: .6; }
+  textarea { width: 100%; min-height: 70px; font-family: var(--serif); font-size: 14px; background: transparent; border: none; border-bottom: 1px solid var(--ink);
+    background-image: repeating-linear-gradient(transparent 0 23px, var(--rule) 23px 24px); line-height: 24px; resize: vertical; color: var(--ink); outline: none; padding: 0; }
+  .acts { display: flex; gap: 6px; margin-top: 16px; flex-wrap: wrap; }
+  .acts .del { margin-left: auto; color: var(--accent); border-color: var(--accent); }
+  .foot { font-size: 11px; color: var(--muted); margin-top: 16px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>20250612 · 05:30:00 <i>ARU-07, north transect · variant C “Ledger”</i></h1>
+  <div class="legend" id="legend"></div>
+  <div class="tools">
+    <span id="prog" class="num" style="color:var(--muted)"></span>
+    <button id="spot" class="toggle on">Spotlight</button>
+    <button id="playAll">▶ Read aloud</button>
+  </div>
+</header>
+<section class="ribbons" id="ribbons"></section>
+<section class="lower">
+  <div class="ledger"><table>
+    <thead><tr><th style="width:40%">Species</th><th>Across the recording</th><th>Reviewed</th></tr></thead>
+    <tbody id="ledger"></tbody></table></div>
+  <div class="sheet" id="sheet"></div>
+</section>
+
+<script src="common.js"></script>
+<script>
+const { DURATION, FMAX, SPECIES, SP, STATUSES, STATUS, Player, fmt, fmtHz, confTxt, hexA, clamp, drag } = SED;
+const store = SED.createStore();
+const M = SED.renderSpectrogram({ pps: 80, height: 256, cmap: 'paper' });
+const ROWS = 3, ROWLEN = DURATION / ROWS, $ = id => document.getElementById(id);
+const open = new Set();
+let playT = null, loupeWin = null;
+
+// ---------- ribbons
+function buildRibbons() {
+  let html = '';
+  for (let r = 0; r < ROWS; r++) html += `<div class="ribbon" data-r="${r}"><div class="rlab"><b>${['i', 'ii', 'iii'][r]}</b>${fmt(r * ROWLEN).replace(/\.0$/, '')}</div>
+    <div class="rcan" data-r="${r}"><canvas></canvas><div class="segs"></div><div class="rph" style="display:none"></div></div></div>
+    <div class="rticks">${Array.from({ length: 7 }, (_, k) => `<span style="left:${k / 6 * 100}%">${fmt(r * ROWLEN + k * 5).replace(/\.0$/, '')}</span>`).join('')}</div>`;
+  $('ribbons').innerHTML = html;
+}
+function drawRibbons() {
+  document.querySelectorAll('.rcan').forEach(rc => {
+    const r = +rc.dataset.r, c = rc.querySelector('canvas');
+    SED.fitCanvas(c);
+    SED.drawCrop(c.getContext('2d'), M, r * ROWLEN, (r + 1) * ROWLEN, 0, 0, c.width, c.height, 0, 9000);
+  });
+}
+function renderSegs() {
+  const act = store.active;
+  document.querySelectorAll('.rcan').forEach(rc => {
+    const r = +rc.dataset.r, a = r * ROWLEN, b = a + ROWLEN, W = rc.clientWidth, H = rc.clientHeight;
+    const X = t => (t - a) / ROWLEN * W, Y = f => (1 - Math.min(f, 9000) / 9000) * H;
+    let html = '';
+    for (const e of store.events) {
+      if (e.t1 <= a || e.t0 >= b) continue;
+      const s0 = Math.max(e.t0, a), s1 = Math.min(e.t1, b);
+      html += `<div class="seg st-${e.status}${e.id === store.activeId ? ' active' : ''}${e.t0 < a ? ' cl' : ''}${e.t1 > b ? ' cr' : ''}" data-id="${e.id}"
+        style="--c:${SP[e.sp].color};left:${X(s0)}px;width:${X(s1) - X(s0)}px;top:${Y(e.f1)}px;height:${Y(e.f0) - Y(e.f1)}px"
+        title="${SP[e.sp].name} · ${confTxt(e)}">${e.t0 >= a ? `<span class="lab">${e.sp}</span>` : ''}</div>`;
+    }
+    rc.querySelector('.segs').innerHTML = html;
+    rc.parentElement.classList.toggle('noactive', !(act && act.t1 > a && act.t0 < b));
+  });
+}
+$('ribbons').addEventListener('click', e => {
+  const s = e.target.closest('.seg');
+  if (s) { store.select(s.dataset.id); return; }
+  const rc = e.target.closest('.rcan'); if (!rc) return;
+  // click on empty paper: play from there
+  const r = rc.getBoundingClientRect(), t = +rc.dataset.r * ROWLEN + (e.clientX - r.left) / r.width * ROWLEN;
+  playRange(t, DURATION);
+});
+function positionPlayheads() {
+  document.querySelectorAll('.rcan').forEach(rc => {
+    const r = +rc.dataset.r, ph = rc.querySelector('.rph');
+    const on = playT != null && playT >= r * ROWLEN && playT < (r + 1) * ROWLEN;
+    ph.style.display = on ? 'block' : 'none';
+    if (on) ph.style.left = (playT - r * ROWLEN) / ROWLEN * rc.clientWidth + 'px';
+  });
+  const lph = document.querySelector('.lph');
+  if (lph && loupeWin) {
+    const on = playT != null && playT >= loupeWin[0] && playT <= loupeWin[1];
+    lph.style.display = on ? 'block' : 'none';
+    if (on) lph.style.left = (playT - loupeWin[0]) / (loupeWin[1] - loupeWin[0]) * 100 + '%';
+  }
+}
+
+// ---------- ledger
+function groups() {
+  return SPECIES.map(s => ({ s, evs: store.events.filter(e => e.sp === s.code).sort((a, b) => (b.conf ?? 1) - (a.conf ?? 1)) }))
+    .filter(g => g.evs.length)
+    .sort((a, b) => (b.evs[0].conf ?? 1) - (a.evs[0].conf ?? 1));
+}
+function renderLedger(scroll) {
+  let html = '';
+  for (const { s, evs } of groups()) {
+    const isOpen = open.has(s.code), c = { accept: 0, reject: 0, uncertain: 0, unlabeled: 0 };
+    evs.forEach(e => c[e.status]++);
+    const lane = evs.map(e => `<i class="st-${e.status}${e.id === store.activeId ? ' active' : ''}" data-id="${e.id}"
+      style="left:${e.t0 / DURATION * 100}%;width:${Math.max(0.4, (e.t1 - e.t0) / DURATION * 100)}%;background:${hexA(s.color, 0.25 + 0.75 * (e.conf ?? 1))}"></i>`).join('');
+    html += `<tr class="grp${isOpen ? ' open' : ''}" data-grp="${s.code}" style="--c:${s.color}">
+      <td><span class="caret">▸</span><span class="sw" style="background:${s.color}"></span><span class="spname" data-best="${s.code}" title="Go to strongest detection">${s.name}</span><span class="spsci">${s.sci}</span>
+        <span class="num" style="color:var(--muted);margin-left:8px">(${evs.length})</span></td>
+      <td><div class="lane">${lane}${playT != null ? `<b style="left:${playT / DURATION * 100}%"></b>` : ''}</div></td>
+      <td><div class="tally">${['accept', 'uncertain', 'reject'].map(k => `<i style="width:${c[k] / evs.length * 100}%;background:${STATUS[k].color}"></i>`).join('')}</div>
+        <span class="num" style="font-size:11px;color:var(--muted)">${evs.length - c.unlabeled} of ${evs.length}</span></td></tr>`;
+    if (isOpen) evs.forEach((e, i) => {
+      const st = STATUS[e.status];
+      html += `<tr class="det${e.id === store.activeId ? ' active' : ''}" data-id="${e.id}" style="--c:${s.color}">
+        <td><span class="num">${i + 1}.</span>&nbsp; <span class="num" style="color:var(--ink)">${fmt(e.t0)} – ${fmt(e.t1)}</span>
+          <span class="cmt">&nbsp; ${e.comment ? '“' + e.comment + '”' : ''}</span></td>
+        <td><span class="cb"><span style="width:${(e.conf ?? 1) * 120}px"></span><span class="num" style="background:none;height:auto;opacity:1">${confTxt(e)}</span></span></td>
+        <td><span class="chip" data-cycle="${e.id}" style="border-color:${st.color};background:${e.status === 'unlabeled' ? 'transparent' : hexA(st.color, .45)}" title="Click to cycle">${st.glyph} ${st.label}</span></td></tr>`;
+    });
+  }
+  $('ledger').innerHTML = html;
+  if (scroll) { const a = $('ledger').querySelector('tr.det.active'); if (a) a.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+$('ledger').addEventListener('click', e => {
+  const best = e.target.closest('[data-best]'), cyc = e.target.closest('[data-cycle]'), laneI = e.target.closest('.lane i'),
+    det = e.target.closest('tr.det'), grp = e.target.closest('tr.grp');
+  if (best) { store.select(store.best(best.dataset.best).id); return; }
+  if (cyc) { const ev = store.get(cyc.dataset.cycle), order = STATUSES.map(s => s.v); store.update(ev.id, { status: order[(order.indexOf(ev.status) + 1) % 4] }); return; }
+  if (laneI) { store.select(laneI.dataset.id); return; }
+  if (det) { store.select(det.dataset.id); return; }
+  if (grp) { const k = grp.dataset.grp; open.has(k) ? open.delete(k) : open.add(k); renderLedger(false); }
+});
+
+// ---------- the sheet (detail + loupe)
+function renderSheet(reason) {
+  const e = store.active, sh = $('sheet');
+  if (reason === 'comment') return;
+  if (!e) { sh.innerHTML = `<div class="kicker">Nothing selected</div><h2>Choose an entry from the ledger, or a box on the page above.</h2>`; return; }
+  if (reason === 'drag') { drawLoupe(); $('vt0').textContent = e.t0.toFixed(2); $('vt1').textContent = e.t1.toFixed(2); return; }
+  const s = SP[e.sp], list = store.byTime(), idx = list.findIndex(x => x.id === e.id);
+  const sib = store.events.filter(x => x.sp === e.sp).sort((a, b) => (b.conf ?? 1) - (a.conf ?? 1));
+  sh.innerHTML = `
+    <div class="kicker"><span>Entry ${idx + 1} of ${list.length} · ${s.code} rank ${sib.findIndex(x => x.id === e.id) + 1}/${sib.length}</span>
+      <span><button id="prev">← prev</button> <button id="next">next →</button></span></div>
+    <div class="score"><b>${confTxt(e)}</b><small>${e.conf == null ? 'drawn by hand' : 'model score'}</small></div>
+    <h2>${s.name}</h2><i>${s.sci}</i>
+    <div class="loupe" id="loupe"><canvas></canvas><div class="lbox" id="lbox" style="--c:${s.color}"><i class="h l" data-edge="t0"></i><i class="h r" data-edge="t1"></i></div><div class="lph" style="display:none"></div></div>
+    <div class="lcap"><span id="lcapL"></span><span>loupe · drag the edges to retime · ${fmtHz(e.f0)}–${fmtHz(e.f1)}</span><span id="lcapR"></span></div>
+    <div class="bounds">
+      <div><small>Begins</small><span class="v"><button data-n="t0:-0.05">‹</button><span id="vt0" class="num">${e.t0.toFixed(2)}</span><button data-n="t0:0.05">›</button></span></div>
+      <div><small>Ends</small><span class="v"><button data-n="t1:-0.05">‹</button><span id="vt1" class="num">${e.t1.toFixed(2)}</span><button data-n="t1:0.05">›</button></span></div></div>
+    <div class="label">Verdict</div>
+    <div class="stamps">${STATUSES.map(st => `<button class="stamp${e.status === st.v ? ' on' : ''}" data-st="${st.v}" style="--sc:${st.color}"><b>${st.glyph}</b>${st.label}<small>${st.key.toUpperCase()}</small></button>`).join('')}</div>
+    <div class="label">Class</div>
+    <div class="classes">${SPECIES.map(x => `<button data-sp="${x.code}" class="${x.code === e.sp ? 'on' : ''} ${x.code === e.model_sp && x.code !== e.sp ? 'orig' : ''}" style="--c:${x.color}"><i style="background:${x.color}"></i>${x.name}</button>`).join('')}</div>
+    <div class="label">Marginalia</div>
+    <textarea id="cmt" placeholder="Write a note…">${e.comment}</textarea>
+    <div class="acts"><button id="pl">▶ Play</button><button id="plc">▶ With context</button><button id="del" class="del">Strike entry</button></div>
+    <div class="foot">Keys — A accept · S reject · D uncertain · F clear · ← → previous/next · space play · ⌫ delete</div>`;
+  const pad = Math.max(1.2, (e.t1 - e.t0) * 0.6);
+  loupeWin = [e.t0 - pad, e.t1 + pad];
+  drawLoupe();
+  $('prev').onclick = () => store.step(-1);
+  $('next').onclick = () => store.step(1);
+  sh.querySelectorAll('[data-st]').forEach(b => b.onclick = () => annotate(b.dataset.st));
+  sh.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { store.update(e.id, { sp: b.dataset.sp }); open.add(b.dataset.sp); renderLedger(true); });
+  sh.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+    const [k, d] = b.dataset.n.split(':');
+    store.update(e.id, { [k]: k === 't0' ? clamp(e.t0 + +d, 0, e.t1 - 0.1) : clamp(e.t1 + +d, e.t0 + 0.1, DURATION) }, 'drag');
+  });
+  $('cmt').oninput = ev => store.update(e.id, { comment: ev.target.value }, 'comment');
+  $('pl').onclick = () => playRange(e.t0, e.t1);
+  $('plc').onclick = () => playRange(loupeWin[0], loupeWin[1]);
+  $('del').onclick = () => store.remove(e.id);
+  $('lbox').addEventListener('mousedown', loupeDrag);
+}
+function drawLoupe() {
+  const e = store.active, lp = $('loupe'); if (!e || !lp) return;
+  const c = lp.querySelector('canvas'), [a, b] = loupeWin;
+  SED.fitCanvas(c);
+  const g = c.getContext('2d');
+  g.fillStyle = '#f6f1e6'; g.fillRect(0, 0, c.width, c.height);
+  SED.drawCrop(g, M, a, b, 0, 0, c.width, c.height);
+  const W = lp.clientWidth, H = lp.clientHeight, X = t => (t - a) / (b - a) * W, Y = f => (1 - f / FMAX) * H;
+  Object.assign($('lbox').style, { left: X(e.t0) + 'px', width: X(e.t1) - X(e.t0) + 'px', top: Y(e.f1) + 'px', height: Y(e.f0) - Y(e.f1) + 'px' });
+  $('lcapL').textContent = fmt(Math.max(0, a)); $('lcapR').textContent = fmt(Math.min(DURATION, b));
+}
+function loupeDrag(ev) {
+  const e = store.active, W = $('loupe').clientWidth, span = loupeWin[1] - loupeWin[0];
+  const edge = ev.target.dataset.edge, o0 = e.t0, o1 = e.t1;
+  drag(ev, dx => {
+    const d = dx / W * span;
+    if (edge === 't0') store.update(e.id, { t0: clamp(o0 + d, 0, e.t1 - 0.1) }, 'drag');
+    else if (edge === 't1') store.update(e.id, { t1: clamp(o1 + d, e.t0 + 0.1, DURATION) }, 'drag');
+    else { const m = clamp(d, -o0, DURATION - o1); store.update(e.id, { t0: o0 + m, t1: o1 + m }, 'drag'); }
+  });
+  ev.stopPropagation();
+}
+
+// ---------- misc
+function annotate(st) {
+  const e = store.active; if (!e) return;
+  store.update(e.id, { status: st });
+  if (st !== 'unlabeled') store.step(1);
+}
+function playRange(a, b) {
+  Player.play(a, b, t => { playT = t; positionPlayheads(); }, () => { playT = null; positionPlayheads(); $('playAll').textContent = '▶ Read aloud'; });
+}
+$('playAll').onclick = () => {
+  if (Player.playing) { Player.stop(); return; }
+  playRange(0, DURATION); $('playAll').textContent = '■ Stop';
+};
+$('spot').onclick = () => { $('spot').classList.toggle('on'); document.body.classList.toggle('spot'); };
+document.body.classList.add('spot');
+function renderLegend() {
+  $('legend').innerHTML = SPECIES.map(s => `<span data-best="${s.code}"><i style="background:${s.color}"></i>${s.code}</span>`).join('');
+  const c = store.counts(), n = store.events.length;
+  $('prog').textContent = `${n - c.unlabeled} of ${n} reviewed`;
+}
+$('legend').onclick = e => { const b = e.target.closest('[data-best]'); if (b) store.select(store.best(b.dataset.best).id); };
+
+document.addEventListener('keydown', e => {
+  if (SED.isTyping(e)) { if (e.key === 'Escape') e.target.blur(); return; }
+  const ev = store.active, k = e.key;
+  const st = STATUSES.find(s => s.key === k.toLowerCase());
+  if (st && !e.metaKey && !e.ctrlKey) { annotate(st.v); return; }
+  if (k === 'ArrowRight') store.step(1);
+  else if (k === 'ArrowLeft') store.step(-1);
+  else if (k === ' ') { e.preventDefault(); if (Player.playing) Player.stop(); else if (ev) playRange(ev.t0, ev.t1); }
+  else if ((k === 'Backspace' || k === 'Delete') && ev) store.remove(ev.id);
+});
+
+store.on(reason => {
+  if (reason === 'select' && store.active) open.add(store.active.sp);
+  if (reason === 'comment') { renderLedger(false); return; }
+  renderSegs(); renderLegend();
+  renderLedger(reason === 'select');
+  renderSheet(reason);
+});
+window.addEventListener('resize', () => { drawRibbons(); renderSegs(); drawLoupe(); });
+buildRibbons(); drawRibbons();
+const firstBest = groups()[0].s.code;
+store.select(store.best(firstBest).id);
+</script>
+</body>
+</html>

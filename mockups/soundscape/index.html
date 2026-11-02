@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soundscape SED review — three directions</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111418; color: #e8ebef; padding: 48px 56px; }
+  h1 { font-weight: 600; margin: 0 0 6px; }
+  p.lead { color: #9aa3ae; max-width: 760px; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 32px; }
+  a.card { display: block; text-decoration: none; color: inherit; border-radius: 14px; padding: 22px; border: 1px solid #262c35; transition: transform .15s, border-color .15s; }
+  a.card:hover { transform: translateY(-3px); border-color: #4a5566; }
+  .a { background: linear-gradient(160deg, #eef1f4, #dfe7ec); color: #18222e; }
+  .b { background: linear-gradient(160deg, #0e121c, #1a1030); }
+  .c { background: #f6f1e6; color: #1d2733; font-family: 'Iowan Old Style', Georgia, serif; }
+  .tag { font-size: 11px; letter-spacing: .15em; text-transform: uppercase; opacity: .6; }
+  h2 { margin: 6px 0 10px; font-size: 24px; }
+  ul { padding-left: 18px; line-height: 1.55; font-size: 13.5px; margin: 0; }
+  .b h2 { color: #7df9ff; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+  <h1>Soundscape annotation: three directions</h1>
+  <p class="lead">Replacements for Focus mode, built around one long recording with sound-event-detection labels. All three use the same synthetic 90-second dawn chorus (the audio plays, and it matches what you see), 46 detections across 8 classes, including a few false positives and wrong-class predictions. Nothing is connected to the backend.</p>
+  <p><a href="variant-a4-lanes.html" style="color:#7df9ff;font-size:16px">→ A4 · Lanes, round 4 (latest)</a> <span style="color:#9aa3ae">Full-width spectrogram; labelled, condensed lanes share its time scale; event panel at lower right.</span></p>
+  <p><a href="variant-a3-lanes.html" style="color:#7df9ff;font-size:16px">→ A3 · Lanes, round 3</a> <span style="color:#9aa3ae">Wider spectrogram, compact event panel on the left, click-to-set playback cursor, shortcuts behind ?.</span></p>
+  <p><a href="variant-a2-lanes.html" style="color:#7df9ff;font-size:16px">→ A2 · Lanes, round 2</a> <span style="color:#9aa3ae">Per-species thresholds, species focus, time-only labels, clearer status styles, larger spectrogram.</span></p>
+  <div class="grid">
+    <a class="card a" href="variant-a-lanes.html">
+      <div class="tag">A · editor</div><h2>Lanes</h2>
+      <ul>
+        <li>Overview strip with a draggable zoom window over the whole file</li>
+        <li>Zoomable spectrogram with species-coloured boxes. Drag the edges or body to retime; shift-drag to draw a new event</li>
+        <li>Species lanes under the spectrogram, sharing its time axis. Opacity shows confidence; hatching marks rejected events</li>
+        <li>Inspector panel on the right: class, score, bounds, verdict, notes, play, delete</li>
+      </ul>
+    </a>
+    <a class="card b" href="variant-b-tape.html">
+      <div class="tag">B · triage</div><h2>Tape</h2>
+      <ul>
+        <li>The tape scrolls so the active event always sits under a fixed centre line; while audio plays, the tape moves under it</li>
+        <li>A floating card next to the box holds the verdict buttons and a comment; C opens a searchable class palette</li>
+        <li>Filmstrip queue of event thumbnails, sortable by time, confidence, species or most uncertain</li>
+        <li>Confidence × time scatter with a draggable score threshold; species rail with histograms and show/hide</li>
+      </ul>
+    </a>
+    <a class="card c" href="variant-c-ledger.html">
+      <div class="tag">C · overview first</div><h2>Ledger</h2>
+      <ul>
+        <li>The whole recording at once, wrapped into three 30-second lines like a page of text. Spotlight dims everything except the active event</li>
+        <li>Species ledger: one row per species with a timeline of its detections across the recording, expanding to show each detection ranked by score</li>
+        <li>Detail sheet with a magnified loupe for precise retiming, verdict buttons, class chips and a notes field</li>
+      </ul>
+    </a>
+  </div>
+</body>
+</html>

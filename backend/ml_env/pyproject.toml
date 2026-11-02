@@ -20,7 +20,7 @@ dependencies = [
 
     # Bioacoustics libraries
     "opensoundscape==0.13.2",
-    "bioacoustics-model-zoo==0.13.2",
+    "bioacoustics-model-zoo==0.13.4",
 
     # BMZ dependencies for extended model support
     "timm>=1.0.0",          # HawkEars
@@ -29,6 +29,12 @@ dependencies = [
     "transformers",         # BirdSET
     "tensorflow>=2.20.0",   # Perch and Perch v2
     "kagglehub",            # Perch and Perch v2
+    # HawkEars v2: the model version is the installed hawkears package version
+    "hawkears==2.3.0",
+    # BirdCODE: Earth Species Project's sound-event-detection is not on PyPI. Pinned to a
+    # commit as a GitHub archive (not a git source) so installing does not need git.
+    "sound-event-detection @ https://github.com/earthspecies/sound-event-detection/archive/617c6408fdd1b56c3873ef2d17006ffbaee61783.tar.gz",
+    "birdnames",            # BirdCODE class name conversion
 ]
 
 # ---------------------------------------------------------------------------

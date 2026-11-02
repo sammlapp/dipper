@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A · Lanes — soundscape SED review</title>
+<style>
+  :root {
+    --bg: #eef1f4; --panel: #ffffff; --ink: #18222e; --muted: #6b7684; --line: #dde2e8;
+    --accent: #0f766e; --accent-soft: #ccfbef; --G: 190px;
+    font-family: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 13px; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; color: var(--ink); }
+  button:hover { border-color: #b8c2cc; background: #f7f9fb; }
+  .mono { font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+
+  header { display: flex; align-items: center; gap: 22px; padding: 10px 18px; background: var(--ink); color: #e9eef3; }
+  header .brand { font-weight: 700; letter-spacing: .02em; }
+  header .brand span { font-weight: 400; opacity: .6; margin-left: 6px; }
+  header .file { opacity: .85; }
+  header .prog { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .pbar { width: 220px; height: 8px; border-radius: 4px; background: #2b3a4a; display: flex; overflow: hidden; }
+  .pbar i { display: block; height: 100%; }
+
+  .body { flex: 1; display: flex; min-height: 0; }
+  .work { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px 0 12px 12px; gap: 6px; overflow: auto; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 0 0 4px; }
+  .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .toolbar .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .toolbar label { display: flex; gap: 4px; align-items: center; color: var(--muted); }
+  #playView.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .row { display: flex; }
+  .gutter { width: var(--G); flex: none; padding-right: 10px; }
+  .track { flex: 1; position: relative; min-width: 0; }
+  .card { background: var(--panel); border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px var(--line); }
+
+  #ov { height: 46px; border-radius: 6px; overflow: hidden; cursor: pointer; }
+  #ov canvas { width: 100%; height: 100%; display: block; opacity: .9; }
+  #ovTicks i { position: absolute; bottom: 0; height: 7px; width: 3px; border-radius: 1px; }
+  #brush { position: absolute; top: 0; bottom: 0; border: 2px solid var(--accent); background: rgba(15,118,110,.12); border-radius: 4px; cursor: grab; }
+  .gutter.small { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; justify-content: flex-end; }
+
+  .stack { position: relative; }
+  #spec { height: 330px; border-radius: 8px; overflow: hidden; cursor: grab; background: #fff; }
+  #spec canvas { width: 100%; height: 100%; display: block; }
+  .faxis { position: relative; height: 330px; }
+  .faxis span { position: absolute; right: 10px; transform: translateY(-50%); font-size: 11px; color: var(--muted); }
+  .faxis b { position: absolute; right: 10px; top: 0; font-size: 10px; color: var(--muted); font-weight: 500; }
+  .taxis { height: 20px; }
+  .taxis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); top: 3px; }
+
+  .box { position: absolute; border: 2px solid var(--c); border-radius: 4px; background: color-mix(in srgb, var(--c) 10%, transparent); cursor: pointer; }
+  .box .tag { position: absolute; left: -2px; bottom: 100%; background: var(--c); color: #fff; font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 3px 3px 0 0; white-space: nowrap; pointer-events: none; }
+  .box.st-reject { border-style: dashed; opacity: .7; }
+  .box.st-reject .tag { text-decoration: line-through; }
+  .box.hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
+  .box.active { border-width: 3px; background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--c); z-index: 3; cursor: move; }
+  .box .h { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+  .box .h::after { content: ''; position: absolute; top: 50%; left: 3px; width: 4px; height: 26px; margin-top: -13px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--c); }
+  .box .h.l { left: -6px; } .box .h.r { right: -6px; }
+  .nolabels .box .tag { display: none; }
+  #draft { position: absolute; border: 2px dashed var(--accent); background: rgba(15,118,110,.15); display: none; pointer-events: none; }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #ef4444; pointer-events: none; display: none; z-index: 6; box-shadow: 0 0 6px rgba(239,68,68,.6); }
+
+  .lanes-head { margin-top: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .lanes-head .gutter { text-align: right; }
+  .lane { height: 30px; align-items: stretch; }
+  .lane + .lane { margin-top: 3px; }
+  .lname { display: flex; align-items: center; gap: 7px; cursor: pointer; justify-content: flex-end; border-radius: 6px; padding-left: 6px; }
+  .lname:hover b { text-decoration: underline; }
+  .lname .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .lname b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .lname .cnt { font-size: 11px; color: var(--muted); min-width: 30px; text-align: right; }
+  .lane.cur .lname b { color: var(--accent); }
+  .ltrack { background: #fff; border-radius: 5px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+  .ltrack .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: #f0f2f5; }
+  .reg { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.3); overflow: hidden; }
+  .reg.st-reject { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.55) 0 3px, transparent 3px 7px) !important; }
+  .reg.hover { outline: 2px solid var(--ink); }
+  .reg.active { outline: 3px solid var(--ink); outline-offset: 1px; z-index: 2; }
+
+  aside { width: 340px; flex: none; margin: 12px; padding: 0; display: flex; flex-direction: column; overflow: auto; }
+  .ihead { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }
+  .ihead .sw { width: 14px; align-self: stretch; border-radius: 4px; background: var(--c); }
+  .iname { font-size: 17px; font-weight: 700; }
+  .isci { font-style: italic; color: var(--muted); font-size: 12px; }
+  .inav { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+  .inav button { padding: 3px 8px; }
+  .thumb { width: 100%; height: 130px; display: block; background: #fff; border-bottom: 1px solid var(--line); }
+  .field { padding: 10px 16px; border-bottom: 1px solid #f0f2f5; }
+  .field > label { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+  select, input[type=number], textarea { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; background: #fff; color: var(--ink); }
+  textarea { resize: vertical; min-height: 64px; }
+  .note { font-size: 11.5px; color: #b45309; margin-top: 4px; }
+  .conf { display: flex; align-items: center; gap: 10px; }
+  .cbar { flex: 1; height: 8px; background: #edf0f3; border-radius: 4px; overflow: hidden; }
+  .cbar i { display: block; height: 100%; background: linear-gradient(90deg, #94a3b8, var(--accent)); }
+  .times { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+  .times small { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .seg button { padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 600; font-size: 12px; }
+  .seg button kbd { font-size: 10px; color: var(--muted); font-family: inherit; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+  .seg button.on { background: var(--sc); border-color: var(--sc); color: #18222e; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 12px 16px; }
+  .actions .danger { color: #b91c1c; grid-column: span 2; }
+  .actions .danger:hover { background: #fef2f2; border-color: #fecaca; }
+  .keys { padding: 10px 16px 16px; font-size: 11px; color: var(--muted); line-height: 1.7; }
+  .keys kbd { font-family: inherit; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fafbfc; }
+  .empty { padding: 30px 20px; color: var(--muted); }
+  .empty h3 { color: var(--ink); margin: 0 0 8px; }
+  .stat { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .stat i { width: 10px; height: 10px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Dipper <span>Soundscape review · Variant A “Lanes”</span></div>
+  <div class="file mono">ARU-07 / 20250612_053000.wav <span class="muted">· 1:30.0 · 22.05 kHz</span></div>
+  <div class="prog"><div class="pbar" id="pbar"></div><span id="ptext" class="mono"></span></div>
+</header>
+<div class="body">
+  <section class="work">
+    <div class="toolbar">
+      <button id="playView">▶ Play view</button>
+      <span id="clock" class="mono muted">—</span>
+      <div class="sep"></div>
+      <button id="zoomOut" title="Zoom out">−</button><span id="zoomLabel" class="mono"></span><button id="zoomIn" title="Zoom in">+</button>
+      <div class="sep"></div>
+      <label><input type="checkbox" id="showLabels" checked> Labels</label>
+      <label><input type="checkbox" id="autoAdv" checked> Auto-advance</label>
+      <span class="hint">Shift-drag to draw a new event · drag to pan · ⌘/ctrl + scroll to zoom</span>
+    </div>
+    <div class="row"><div class="gutter small">Overview</div><div class="track" id="ov"><canvas></canvas><div id="ovTicks"></div><div id="brush"></div></div></div>
+    <div class="stack" id="stack">
+      <div class="row" style="margin-top:10px"><div class="gutter faxis" id="faxis"></div><div class="track card" id="spec"><canvas></canvas><div id="boxes"></div><div id="draft"></div></div></div>
+      <div class="row"><div class="gutter"></div><div class="track taxis" id="taxis"></div></div>
+      <div class="row lanes-head"><div class="gutter">Species · click for top hit</div><div class="track">&nbsp;&nbsp;Detections in view — opacity = confidence, hatched = rejected</div></div>
+      <div id="lanes"></div>
+      <div class="playhead" id="ph"></div>
+    </div>
+  </section>
+  <aside class="card" id="insp"></aside>
+</div>
+
+<script src="common.js"></script>
+<script>
+const { DURATION, FMAX, SPECIES, SP, STATUSES, STATUS, Player, fmt, fmtHz, confTxt, hexA, clamp, drag } = SED;
+const store = SED.createStore();
+const M = SED.renderSpectrogram({ pps: 80, height: 256, cmap: 'gray' });
+const ZOOMS = [4, 8, 15, 30, 60, 90];
+const view = { t: 0, len: 15 };
+let playT = null, hoverId = null, drafting = null;
+const $ = id => document.getElementById(id);
+const spec = $('spec'), specCanvas = spec.querySelector('canvas'), boxes = $('boxes');
+
+const tx = t => (t - view.t) / view.len * spec.clientWidth;
+const fy = f => (1 - f / FMAX) * spec.clientHeight;
+const xToT = x => view.t + x / spec.clientWidth * view.len;
+const yToF = y => clamp((1 - y / spec.clientHeight) * FMAX, 0, FMAX);
+
+function setView(t, len = view.len) { view.len = len; view.t = clamp(t, 0, DURATION - len); renderView(); }
+function ensureVisible(e) {
+  if (e.t0 < view.t || e.t1 > view.t + view.len) setView((e.t0 + e.t1) / 2 - view.len / 2);
+}
+
+// ---------- overview
+function renderOverview() {
+  const c = $('ov').querySelector('canvas'), { dpr } = SED.fitCanvas(c), g = c.getContext('2d');
+  SED.drawCrop(g, M, 0, DURATION, 0, 0, c.width, c.height);
+  $('ovTicks').innerHTML = store.events.map(e =>
+    `<i style="left:${e.t0 / DURATION * 100}%;background:${SP[e.sp].color};opacity:${e.status === 'reject' ? .3 : 1}"></i>`).join('');
+}
+function renderBrush() {
+  const b = $('brush');
+  b.style.left = view.t / DURATION * 100 + '%';
+  b.style.width = view.len / DURATION * 100 + '%';
+}
+$('ov').addEventListener('mousedown', e => {
+  const r = $('ov').getBoundingClientRect(), W = r.width;
+  if (e.target.id !== 'brush') setView((e.clientX - r.left) / W * DURATION - view.len / 2);
+  const start = view.t;
+  drag(e, dx => setView(start + dx / W * DURATION));
+});
+
+// ---------- main spectrogram
+function renderAxes() {
+  const H = spec.clientHeight;
+  $('faxis').innerHTML = '<b>kHz</b>' + [2, 4, 6, 8, 10].map(k => `<span class="mono" style="top:${fy(k * 1000)}px">${k}</span>`).join('');
+  const step = view.len <= 8 ? 1 : view.len <= 30 ? 2 : view.len <= 60 ? 5 : 10;
+  let html = '';
+  for (let t = Math.ceil(view.t / step) * step; t <= view.t + view.len; t += step) html += `<span class="mono" style="left:${tx(t)}px">${fmt(t).replace(/\.0$/, '')}</span>`;
+  $('taxis').innerHTML = html;
+}
+function renderSpec() {
+  SED.fitCanvas(specCanvas);
+  const g = specCanvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, specCanvas.width, specCanvas.height);
+  SED.drawCrop(g, M, view.t, view.t + view.len, 0, 0, specCanvas.width, specCanvas.height);
+}
+function renderBoxes() {
+  let html = '';
+  for (const e of store.events) {
+    if (e.t1 < view.t || e.t0 > view.t + view.len) continue;
+    const act = e.id === store.activeId;
+    const st = STATUS[e.status];
+    html += `<div class="box st-${e.status}${act ? ' active' : ''}${e.id === hoverId ? ' hover' : ''}" data-id="${e.id}"
+      style="--c:${SP[e.sp].color};left:${tx(e.t0)}px;width:${tx(e.t1) - tx(e.t0)}px;top:${fy(e.f1)}px;height:${fy(e.f0) - fy(e.f1)}px">
+      <span class="tag">${e.sp} ${confTxt(e)}${e.status !== 'unlabeled' ? ' ' + st.glyph : ''}</span>
+      ${act ? '<i class="h l" data-edge="t0"></i><i class="h r" data-edge="t1"></i>' : ''}</div>`;
+  }
+  boxes.innerHTML = html;
+}
+spec.addEventListener('mousedown', e => {
+  const r = spec.getBoundingClientRect(), W = spec.clientWidth;
+  const boxEl = e.target.closest('.box');
+  if (e.target.dataset.edge) {
+    const id = boxEl.dataset.id, ev = store.get(id), edge = e.target.dataset.edge, orig = ev[edge];
+    drag(e, dx => {
+      let v = clamp(orig + dx / W * view.len, 0, DURATION);
+      v = edge === 't0' ? Math.min(v, ev.t1 - 0.1) : Math.max(v, ev.t0 + 0.1);
+      store.update(id, { [edge]: v }, 'drag');
+    });
+    e.stopPropagation(); return;
+  }
+  if (boxEl) {
+    const id = boxEl.dataset.id;
+    if (store.activeId !== id) { store.select(id); return; }
+    const ev = store.get(id), o0 = ev.t0, o1 = ev.t1;
+    drag(e, dx => {
+      const d = clamp(dx / W * view.len, -o0, DURATION - o1);
+      store.update(id, { t0: o0 + d, t1: o1 + d }, 'drag');
+    });
+    return;
+  }
+  if (e.shiftKey) {
+    const x0 = e.clientX - r.left, y0 = e.clientY - r.top, d = $('draft');
+    drag(e, (dx, dy) => {
+      d.style.display = 'block';
+      Object.assign(d.style, { left: Math.min(x0, x0 + dx) + 'px', top: Math.min(y0, y0 + dy) + 'px', width: Math.abs(dx) + 'px', height: Math.abs(dy) + 'px' });
+      drafting = { x0, y0, dx, dy };
+    }, moved => {
+      d.style.display = 'none';
+      if (!moved || !drafting || Math.abs(drafting.dx) < 6) return;
+      const { x0, y0, dx, dy } = drafting; drafting = null;
+      const a = xToT(Math.min(x0, x0 + dx)), b = xToT(Math.max(x0, x0 + dx));
+      const fA = yToF(Math.max(y0, y0 + dy)), fB = yToF(Math.min(y0, y0 + dy));
+      store.add({ sp: store.active ? store.active.sp : SPECIES[0].code, model_sp: null, conf: null, t0: a, t1: b,
+        f0: Math.abs(dy) < 6 ? 500 : fA, f1: Math.abs(dy) < 6 ? 9000 : fB, status: 'accept', comment: '' });
+      $('cls') && $('cls').focus();
+    });
+    return;
+  }
+  const start = view.t;
+  spec.style.cursor = 'grabbing';
+  drag(e, dx => setView(start - dx / W * view.len), moved => { spec.style.cursor = ''; if (!moved) store.select(null); });
+});
+spec.addEventListener('mousemove', e => {
+  const b = e.target.closest('[data-id]'); setHover(b ? b.dataset.id : null);
+});
+spec.addEventListener('mouseleave', () => setHover(null));
+spec.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const r = spec.getBoundingClientRect(), tAt = xToT(e.clientX - r.left);
+    const len = clamp(view.len * Math.exp(e.deltaY * 0.01), 2, DURATION);
+    setView(tAt - (e.clientX - r.left) / spec.clientWidth * len, len);
+  } else {
+    setView(view.t + (e.deltaX || e.deltaY) / spec.clientWidth * view.len);
+  }
+}, { passive: false });
+
+// ---------- species lanes
+function lanesOrder() {
+  return SPECIES.map(s => ({ s, evs: store.events.filter(e => e.sp === s.code) }))
+    .filter(g => g.evs.length)
+    .sort((a, b) => Math.max(...b.evs.map(e => e.conf ?? 1)) - Math.max(...a.evs.map(e => e.conf ?? 1)));
+}
+function renderLanes() {
+  const act = store.active;
+  const step = view.len <= 8 ? 1 : view.len <= 30 ? 2 : view.len <= 60 ? 5 : 10;
+  let grid = '';
+  for (let t = Math.ceil(view.t / step) * step; t <= view.t + view.len; t += step) grid += `<i class="grid" style="left:${(t - view.t) / view.len * 100}%"></i>`;
+  $('lanes').innerHTML = lanesOrder().map(({ s, evs }) => {
+    const done = evs.filter(e => e.status !== 'unlabeled').length;
+    const regs = evs.filter(e => e.t1 > view.t && e.t0 < view.t + view.len).map(e => {
+      const a = e.status === 'reject' ? 0.35 : 0.2 + 0.8 * (e.conf ?? 1);
+      return `<div class="reg st-${e.status}${e.id === store.activeId ? ' active' : ''}${e.id === hoverId ? ' hover' : ''}" data-id="${e.id}"
+        title="${s.name} · ${confTxt(e)} · ${fmt(e.t0)}–${fmt(e.t1)}"
+        style="left:${(e.t0 - view.t) / view.len * 100}%;width:${(e.t1 - e.t0) / view.len * 100}%;background:${hexA(s.color, a)}">${e.status !== 'unlabeled' ? STATUS[e.status].glyph : ''}</div>`;
+    }).join('');
+    return `<div class="row lane${act && act.sp === s.code ? ' cur' : ''}">
+      <div class="gutter lname" data-sp="${s.code}" title="Jump to highest-confidence ${s.name}"><b>${s.name}</b><span class="cnt mono">${done}/${evs.length}</span><i class="dot" style="background:${s.color}"></i></div>
+      <div class="track ltrack">${grid}${regs}</div></div>`;
+  }).join('');
+}
+$('lanes').addEventListener('click', e => {
+  const sp = e.target.closest('[data-sp]'), reg = e.target.closest('[data-id]');
+  if (sp) { const b = store.best(sp.dataset.sp); store.select(b.id); }
+  else if (reg) store.select(reg.dataset.id);
+});
+$('lanes').addEventListener('mousemove', e => { const b = e.target.closest('[data-id]'); setHover(b ? b.dataset.id : null); });
+$('lanes').addEventListener('mouseleave', () => setHover(null));
+
+function setHover(id) {
+  if (id === hoverId) return;
+  hoverId = id;
+  document.querySelectorAll('.hover').forEach(el => el.classList.remove('hover'));
+  if (id) document.querySelectorAll(`[data-id="${id}"]`).forEach(el => el.classList.add('hover'));
+}
+
+// ---------- inspector
+function renderInspector(reason) {
+  const insp = $('insp'), e = store.active;
+  if (reason === 'comment') return;
+  if (!e) {
+    const c = store.counts();
+    insp.innerHTML = `<div class="empty"><h3>No event selected</h3>
+      <p>Click a box on the spectrogram or a region in a species lane. Click a species name to jump to its highest-confidence detection.</p>
+      ${STATUSES.map(s => `<div class="stat"><i style="background:${s.color}"></i>${s.label}<b style="margin-left:auto" class="mono">${c[s.v]}</b></div>`).join('')}
+      <p style="margin-top:18px"><button onclick="store.step(1)">Start at first event →</button></p></div>`;
+    return;
+  }
+  if (reason === 'drag') {  // light update while dragging so the thumbnail and fields follow along
+    $('t0').value = e.t0.toFixed(2); $('t1').value = e.t1.toFixed(2); $('dur').textContent = (e.t1 - e.t0).toFixed(2) + ' s';
+    drawThumb(e); return;
+  }
+  const s = SP[e.sp], list = store.byTime(), idx = list.findIndex(x => x.id === e.id);
+  insp.innerHTML = `
+    <div class="ihead" style="--c:${s.color}"><div class="sw"></div>
+      <div><div class="iname">${s.name}</div><div class="isci">${s.sci} · ${s.code}</div></div>
+      <div class="inav"><button id="prev" title="Previous (←)">‹</button><span class="mono">${idx + 1}/${list.length}</span><button id="next" title="Next (→)">›</button></div></div>
+    <canvas class="thumb" id="thumb"></canvas>
+    <div class="field"><label>Class</label>
+      <select id="cls">${SPECIES.map(x => `<option value="${x.code}" ${x.code === e.sp ? 'selected' : ''}>${x.name} (${x.code})</option>`).join('')}</select>
+      ${e.model_sp && e.model_sp !== e.sp ? `<div class="note">Model predicted ${SP[e.model_sp].name}</div>` : ''}
+      ${e.model_sp == null ? `<div class="note" style="color:var(--accent)">Manually drawn event</div>` : ''}</div>
+    <div class="field"><label>Confidence</label>
+      <div class="conf"><div class="cbar"><i style="width:${(e.conf ?? 1) * 100}%"></i></div><b class="mono">${confTxt(e)}</b></div></div>
+    <div class="field"><label>Time bounds · drag the box edges to adjust</label>
+      <div class="times"><div><small>Start (s)</small><input type="number" id="t0" step="0.05" value="${e.t0.toFixed(2)}"></div>
+      <div><small>End (s)</small><input type="number" id="t1" step="0.05" value="${e.t1.toFixed(2)}"></div>
+      <div class="mono muted" id="dur" style="padding-bottom:7px">${(e.t1 - e.t0).toFixed(2)} s</div></div>
+      <div class="muted" style="margin-top:6px">Frequency ${fmtHz(e.f0)} – ${fmtHz(e.f1)}</div></div>
+    <div class="field"><label>Annotation</label><div class="seg">
+      ${STATUSES.map(st => `<button data-st="${st.v}" class="${e.status === st.v ? 'on' : ''}" style="--sc:${st.color}">${st.glyph} ${st.label}<kbd>${st.key.toUpperCase()}</kbd></button>`).join('')}</div></div>
+    <div class="field"><label>Comments</label><textarea id="cmt" placeholder="Notes about this event…">${e.comment}</textarea></div>
+    <div class="actions">
+      <button id="pEv">▶ Play event</button><button id="pCtx">▶ Play ±3 s</button>
+      <button class="danger" id="del">Delete event</button></div>
+    <div class="keys"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> annotate · <kbd>←</kbd><kbd>→</kbd> prev/next · <kbd>Space</kbd> play ·
+      <kbd>⌫</kbd> delete · <kbd>Esc</kbd> deselect · <kbd>[</kbd><kbd>]</kbd> nudge start · <kbd>{</kbd><kbd>}</kbd> nudge end</div>`;
+  drawThumb(e);
+  $('prev').onclick = () => store.step(-1);
+  $('next').onclick = () => store.step(1);
+  $('cls').onchange = ev => store.update(e.id, { sp: ev.target.value });
+  $('t0').onchange = ev => store.update(e.id, { t0: clamp(+ev.target.value, 0, e.t1 - 0.1) });
+  $('t1').onchange = ev => store.update(e.id, { t1: clamp(+ev.target.value, e.t0 + 0.1, DURATION) });
+  $('cmt').oninput = ev => store.update(e.id, { comment: ev.target.value }, 'comment');
+  insp.querySelectorAll('[data-st]').forEach(b => b.onclick = () => annotate(b.dataset.st));
+  $('pEv').onclick = () => play(e.t0, e.t1);
+  $('pCtx').onclick = () => play(e.t0 - 3, e.t1 + 3);
+  $('del').onclick = () => store.remove(e.id);
+}
+function drawThumb(e) {
+  const c = $('thumb'); if (!c) return;
+  SED.fitCanvas(c);
+  const g = c.getContext('2d'), pad = Math.max(0.8, (e.t1 - e.t0) * 0.4), a = e.t0 - pad, b = e.t1 + pad;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  SED.drawCrop(g, M, a, b, 0, 0, c.width, c.height);
+  const X = t => (t - a) / (b - a) * c.width, Y = f => (1 - f / FMAX) * c.height;
+  g.strokeStyle = SP[e.sp].color; g.lineWidth = 2 * devicePixelRatio;
+  g.strokeRect(X(e.t0), Y(e.f1), X(e.t1) - X(e.t0), Y(e.f0) - Y(e.f1));
+  if (playT != null && playT >= a && playT <= b) { g.fillStyle = '#ef4444'; g.fillRect(X(playT), 0, 2 * devicePixelRatio, c.height); }
+}
+
+function annotate(st) {
+  const e = store.active; if (!e) return;
+  store.update(e.id, { status: st });
+  if ($('autoAdv').checked && st !== 'unlabeled') store.step(1);
+}
+
+// ---------- playback
+function play(a, b, follow = false) {
+  Player.play(a, b, t => {
+    playT = t;
+    if (follow && t > view.t + view.len) setView(t);
+    positionPlayhead();
+    $('clock').textContent = fmt(t);
+    if (store.active) drawThumb(store.active);
+  }, () => { playT = null; positionPlayhead(); $('playView').classList.remove('on'); $('playView').textContent = '▶ Play view'; $('clock').textContent = '—'; });
+}
+function positionPlayhead() {
+  const ph = $('ph');
+  if (playT == null || playT < view.t || playT > view.t + view.len) { ph.style.display = 'none'; return; }
+  const G = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--G'));
+  ph.style.display = 'block';
+  ph.style.left = G + tx(playT) + 'px';
+}
+$('playView').onclick = () => {
+  if (Player.playing) { Player.stop(); return; }
+  play(view.t, DURATION, true);
+  $('playView').classList.add('on'); $('playView').textContent = '■ Stop';
+};
+
+// ---------- toolbar, keyboard
+function zoomTo(len) { const c = view.t + view.len / 2; setView(c - len / 2, len); }
+$('zoomIn').onclick = () => zoomTo(ZOOMS.slice().reverse().find(z => z < view.len - 0.01) ?? ZOOMS[0]);
+$('zoomOut').onclick = () => zoomTo(ZOOMS.find(z => z > view.len + 0.01) ?? DURATION);
+$('showLabels').onchange = e => spec.classList.toggle('nolabels', !e.target.checked);
+
+document.addEventListener('keydown', e => {
+  if (SED.isTyping(e)) { if (e.key === 'Escape') e.target.blur(); return; }
+  const ev = store.active, k = e.key;
+  const st = STATUSES.find(s => s.key === k.toLowerCase());
+  if (st && !e.metaKey && !e.ctrlKey) { annotate(st.v); return; }
+  if (k === 'ArrowRight' || k === 'j') store.step(1);
+  else if (k === 'ArrowLeft' || k === 'k') store.step(-1);
+  else if (k === ' ') { e.preventDefault(); if (Player.playing) Player.stop(); else if (ev) play(ev.t0, ev.t1); }
+  else if ((k === 'Backspace' || k === 'Delete') && ev) store.remove(ev.id);
+  else if (k === 'Escape') store.select(null);
+  else if (ev && '[]{}'.includes(k)) {
+    const edge = '[]'.includes(k) ? 't0' : 't1', d = '[{'.includes(k) ? -0.05 : 0.05;
+    store.update(ev.id, { [edge]: clamp(ev[edge] + d, 0, DURATION) });
+  }
+});
+
+// ---------- wiring
+function renderProgress() {
+  const c = store.counts(), n = store.events.length;
+  $('pbar').innerHTML = STATUSES.filter(s => s.v !== 'unlabeled').map(s => `<i style="width:${c[s.v] / n * 100}%;background:${s.color}"></i>`).join('');
+  $('ptext').textContent = `${n - c.unlabeled}/${n} reviewed`;
+}
+function renderView() { renderBrush(); renderSpec(); renderAxes(); renderBoxes(); renderLanes(); positionPlayhead(); $('zoomLabel').textContent = Math.round(view.len) + ' s'; }
+
+store.on(reason => {
+  if (reason === 'select' && store.active) ensureVisible(store.active);
+  if (reason === 'comment') return;
+  renderBoxes(); renderLanes(); renderProgress();
+  if (reason !== 'drag') renderOverview();
+  renderInspector(reason);
+});
+window.addEventListener('resize', () => { renderOverview(); renderView(); });
+renderOverview(); renderView(); renderProgress();
+store.select(store.best('WOTH').id);
+</script>
+</body>
+</html>

@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A4 · Lanes — soundscape SED review</title>
+<style>
+  :root {
+    --bg: #eef1f4; --panel: #ffffff; --ink: #18222e; --muted: #6b7684; --line: #dde2e8;
+    --accent: #0f766e; --P: 310px; --rowH: 22px; --bottomH: 240px;
+    font-family: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 13px; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; color: var(--ink); }
+  button:hover { border-color: #b8c2cc; background: #f7f9fb; }
+  .mono { font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+
+  header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; background: var(--ink); color: #e9eef3; flex: none; }
+  header .brand { font-weight: 700; letter-spacing: .02em; }
+  header .brand span { font-weight: 400; opacity: .6; margin-left: 6px; }
+  header .file { opacity: .85; }
+  header .prog { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .pbar { width: 220px; height: 8px; border-radius: 4px; background: #2b3a4a; display: flex; overflow: hidden; }
+  .pbar i { display: block; height: 100%; }
+
+  .work { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 14px; gap: 6px; }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: nowrap; height: 30px; white-space: nowrap; }
+  .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .toolbar label { display: flex; gap: 4px; align-items: center; color: var(--muted); }
+  #transport { width: 34px; padding: 5px 0; font-size: 13px; }
+  #transport.on { background: #ef4444; color: #fff; border-color: #ef4444; }
+  #clock { min-width: 64px; }
+  .segctl { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+  .segctl button { border: none; border-radius: 0; padding: 5px 10px; color: var(--muted); }
+  .segctl button.on { background: var(--ink); color: #fff; }
+  .focusbar { display: none; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 11px; font-size: 12.5px; border-radius: 999px; background: var(--fc); color: #fff; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .focusbar.on { display: inline-flex; }
+  .focusbar small { font-weight: 400; opacity: .85; }
+  .focusbar button { background: rgba(255,255,255,.2); border: none; color: #fff; border-radius: 999px; padding: 2px 9px; }
+  .tb-right { margin-left: auto; display: flex; gap: 8px; align-items: center; min-width: 0; overflow: hidden; }
+  #helpBtn { width: 28px; height: 28px; padding: 0; border-radius: 50%; font-weight: 700; }
+  .card { background: var(--panel); border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px var(--line); }
+
+  #ov { position: relative; height: 30px; border-radius: 6px; overflow: hidden; cursor: pointer; flex: none; }
+  #ov canvas { width: 100%; height: 100%; display: block; opacity: .9; }
+  #ovTicks i { position: absolute; bottom: 0; height: 6px; width: 3px; border-radius: 1px; }
+  #brush { position: absolute; top: 0; bottom: 0; border: 2px solid var(--accent); background: rgba(15,118,110,.12); border-radius: 4px; cursor: grab; }
+  #brush i { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(15,118,110,.18); border-left: 1px dashed var(--accent); pointer-events: none; }
+
+  /* ---------- spectrogram: full width */
+  #spec { position: relative; flex: 1; min-height: 120px; border-radius: 8px; overflow: hidden; cursor: crosshair; background: #fff; }
+  #spec canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* spectrogram + frequency axis column on its right */
+  .specrow { flex: 1; min-height: 120px; display: flex; gap: 2px; }
+  .specrow #spec { min-height: 0; }
+  .faxcol { position: relative; width: 50px; flex: none; }
+  #faxis span { position: absolute; left: 7px; transform: translateY(-50%); font-size: 10.5px; color: #475569; white-space: nowrap; pointer-events: none; }
+  #faxis span::before { content: ''; position: absolute; left: -7px; top: 50%; width: 4px; height: 1px; background: #94a3b8; }
+  /* drag handles that set the top / bottom of the visible frequency range */
+  .fh { position: absolute; left: 1px; width: 34px; height: 13px; border-radius: 4px; cursor: ns-resize; background: #fff; box-shadow: 0 0 0 1px #94a3b8, 0 1px 3px rgba(15,23,42,.12); z-index: 3; }
+  .fh::after { content: ''; position: absolute; left: 10px; right: 10px; top: 4px; height: 5px; background: repeating-linear-gradient(#94a3b8 0 1px, transparent 1px 2px); }
+  .fh:hover, .fh.dragging { background: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .fh:hover::after, .fh.dragging::after { background: repeating-linear-gradient(#fff 0 1px, transparent 1px 2px); }
+  .fh.top { top: 0; } .fh.bot { bottom: 0; }
+  .fh.cropped { box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgba(15,23,42,.12); }
+  #fprev { position: absolute; left: 0; right: 0; display: none; background: rgba(238,241,244,.72); pointer-events: none; z-index: 7; }
+  #fprev.top { top: 0; border-bottom: 1.5px dashed var(--accent); } #fprev.bot { bottom: 0; border-top: 1.5px dashed var(--accent); }
+  #fprev b { position: absolute; right: 6px; background: var(--accent); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 3px; }
+  #fprev.top b { bottom: 3px; } #fprev.bot b { top: 3px; }
+  #boxes { position: absolute; inset: 0; z-index: 1; }
+  .taxis { position: relative; height: 18px; flex: none; }
+  .taxis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); top: 2px; }
+
+  .box { position: absolute; border: 2px dotted var(--c); border-radius: 4px; background: color-mix(in srgb, var(--c) 6%, transparent); cursor: pointer; }
+  .box .tag { position: absolute; left: -2px; bottom: 100%; background: var(--c); color: #fff; font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 3px 3px 0 0; white-space: nowrap; pointer-events: none; }
+  .box.st-unlabeled .tag { background: #fff; color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); }
+  .box.st-accept { border-style: solid; background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .box.st-uncertain { border-style: dashed; }
+  .box.st-reject { border: 1px solid var(--c); background: none; opacity: .2; }
+  .box.st-reject .tag { background: none; color: var(--c); box-shadow: none; text-decoration: line-through; }
+  .box.st-reject.active { opacity: .75; }
+  .box.below { opacity: .14; border-width: 1px; background: none; }
+  .box.unfocused { opacity: .1; pointer-events: none; }
+  .box.active { border-width: 3px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--c); z-index: 3; cursor: move; opacity: 1; }
+  .box .h { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+  .box .h::after { content: ''; position: absolute; top: 50%; left: 3px; width: 4px; height: 26px; margin-top: -13px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--c); }
+  .box .h.l { left: -6px; } .box .h.r { right: -6px; }
+  .box.tonly { top: 0; bottom: 0; border-top: none; border-bottom: none; border-radius: 0; }
+  .box.tonly.active { background: color-mix(in srgb, var(--c) 15%, transparent); box-shadow: none; border-left-width: 3px; border-right-width: 3px; }
+  .box.tonly .tag { bottom: auto; top: 0; left: 0; border-radius: 0 0 3px 0; }
+  .box.tonly .h::after { height: 60px; margin-top: -30px; }
+  .box.preview { opacity: .5; pointer-events: none; border-style: dashed; }
+  .nolabels .box .tag { display: none; }
+  #draft { position: absolute; border: 2px dashed var(--accent); background: rgba(15,118,110,.15); display: none; pointer-events: none; z-index: 5; }
+
+  .vline { position: absolute; top: 0; bottom: 0; pointer-events: none; display: none; z-index: 6; }
+  .vline.cur { width: 0; border-left: 1.5px solid var(--curc, var(--ink)); }
+  .vline.cur.top::before { content: ''; position: absolute; top: 0; left: -6px; border: 5.5px solid transparent; border-top: 8px solid var(--curc, var(--ink)); }
+  body.playing { --curc: var(--accent); }
+
+  /* ---------- bottom: lanes (same x-scale as the spectrogram, clipped) + event panel */
+  .splitter { flex: none; height: 10px; margin: -4px 0 -2px; cursor: row-resize; position: relative; }
+  .splitter::after { content: ''; position: absolute; left: 50%; top: 3px; width: 46px; height: 4px; margin-left: -23px; border-radius: 2px; background: #c3cad3; }
+  .splitter:hover::after, .splitter.dragging::after { background: var(--ink); }
+  body.resizing { cursor: row-resize; user-select: none; }
+  .bottom { flex: none; height: var(--bottomH); display: flex; gap: 12px; align-items: stretch; min-height: 0; }
+  .lanecol { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
+  .chips { display: flex; gap: 4px; align-items: center; overflow-x: auto; flex: none; scrollbar-width: none; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 7px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--line); font-size: 11.5px; white-space: nowrap; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chip .nm { cursor: pointer; font-weight: 600; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+  .chip .nm:hover { text-decoration: underline; }
+  .chip .thr { font-size: 10px; color: var(--muted); }
+  .chip .fbtn { border: none; background: none; padding: 0 3px; color: #a0aab6; font-size: 13px; line-height: 1; }
+  .chip .fbtn:hover { color: var(--ink); }
+  .chip.focused { box-shadow: 0 0 0 2px var(--fc); }
+  .chip.focused .fbtn, .chip.focused .nm { color: var(--fc); }
+  .chip.unfocused { opacity: .4; }
+  .legend { color: var(--muted); font-size: 10.5px; display: flex; gap: 10px; margin-right: 6px; }
+  .legend span { display: inline-flex; gap: 4px; align-items: center; }
+  .legend i { width: 16px; height: 10px; border-radius: 2px; border: 1.5px dotted #64748b; }
+
+  /* the wrapper holds the fixed layers (grid, cursor, playhead); #lanes scrolls vertically inside it */
+  #lanesWrap { position: relative; flex: 1; min-height: 0; background: #fff; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+  #lgrid { position: absolute; inset: 0; pointer-events: none; }
+  #lgrid i { position: absolute; top: 0; bottom: 0; width: 1px; background: #f1f3f6; }
+  #lanes { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; cursor: crosshair; }
+  .lrow { position: relative; height: var(--rowH); }
+  .lrow.unfocused { opacity: .25; }
+  .lrow .rname { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--c); background: rgba(255,255,255,.92); padding: 0 5px; border-radius: 3px; opacity: 0; pointer-events: none; z-index: 4; transition: opacity .1s; box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
+  .lrow:hover .rname { opacity: 1; }
+  .lrow:hover { background: #fafbfc; }
+  .reg { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; padding: 0 5px; font-size: 10.5px; font-weight: 600; overflow: hidden; white-space: nowrap; color: color-mix(in srgb, var(--c) 75%, #000); }
+  .reg span { overflow: hidden; text-overflow: ellipsis; }
+  .reg.st-unlabeled { border: 1.5px dotted var(--c); }
+  .reg.st-accept { background: var(--c) !important; color: #fff; }
+  .reg.st-uncertain { border: 1.5px dashed var(--c); }
+  .reg.st-reject { background: none !important; border: 1px solid var(--c); opacity: .25; text-decoration: line-through; }
+  .reg.below { background: none !important; border: 1px dotted var(--c); opacity: .35; font-weight: 400; }
+  .reg.hover { outline: 2px solid var(--ink); opacity: 1; z-index: 2; }
+  .reg.active { outline: 2.5px solid var(--ink); outline-offset: 1px; z-index: 3; opacity: 1; cursor: move; }
+  .reg .lh { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; z-index: 1; }
+  .reg .lh.l { left: 0; } .reg .lh.r { right: 0; }
+  .reg .lh::after { content: ''; position: absolute; top: 50%; width: 3px; height: 12px; margin-top: -6px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px var(--ink); }
+  .reg .lh.l::after { left: 2px; } .reg .lh.r::after { right: 2px; }
+  /* annotation feedback: lane pulse, spectrogram ghost, edge toast */
+  .reg.pulse { animation: pulse .9s ease-out both; z-index: 4; }
+  @keyframes pulse { 0% { opacity: 1; box-shadow: 0 0 0 0 var(--c); transform: scaleY(1.35); } 100% { box-shadow: 0 0 0 9px transparent; transform: none; } }
+  .box.ghost { pointer-events: none; z-index: 2; animation: ghostfade .85s ease-out forwards; }
+  .box.ghost .tag { font-size: 12px; padding: 2px 7px; }
+  @keyframes ghostfade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+  .ltoast { position: absolute; top: 50%; transform: translateY(-50%); z-index: 8; background: var(--ink); color: #fff; padding: 5px 11px; border-radius: 6px;
+    font-weight: 600; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 14px rgba(15,23,42,.25); }
+  .ltoast.show { opacity: 1; }
+  .ltoast.left { left: 8px; } .ltoast.right { right: 8px; } .ltoast.center { left: 50%; transform: translate(-50%, -50%); }
+  .ltoast small { font-weight: 400; opacity: .65; margin-left: 6px; }
+
+  /* ---------- event panel (lower right) */
+  .insp { width: var(--P); flex: none; display: flex; flex-direction: column; padding: 10px 12px; gap: 8px; overflow-y: auto; }
+  .insp .ih { display: flex; gap: 10px; align-items: center; }
+  /* species headshot (or a coloured monogram when no headshot exists) */
+  .shot { width: 58px; height: 58px; flex: none; border-radius: 10px; overflow: hidden; background: #f4f2ec; box-shadow: 0 0 0 2px var(--c); display: grid; place-items: center; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shot.mono { background: color-mix(in srgb, var(--c) 18%, #fff); color: color-mix(in srgb, var(--c) 70%, #000); font-weight: 700; font-size: 15px; letter-spacing: .02em; }
+  .shot.sm { width: 22px; height: 22px; border-radius: 5px; font-size: 8px; box-shadow: 0 0 0 1.5px var(--c); }
+  .insp .nmw { min-width: 0; flex: 1; }
+  .insp .iname { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .insp .isci { font-style: italic; color: var(--muted); font-size: 11px; }
+  .insp .nav { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
+  .insp .nav button { padding: 2px 7px; }
+  /* class combobox: type to filter, dropdown of matches */
+  .combo { position: relative; }
+  .combo .cdot { position: absolute; left: 9px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; pointer-events: none; }
+  .combo .caret { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 10px; pointer-events: none; }
+  .insp .combo input[type=text] { padding-left: 24px; padding-right: 22px; }
+  .insp .combo input[type=text]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15,118,110,.15); }
+  .combo-list { position: fixed; z-index: 70; display: none; background: #fff; border-radius: 8px; padding: 4px; max-height: 260px; overflow-y: auto;
+    box-shadow: 0 12px 34px rgba(15,23,42,.2), 0 0 0 1px var(--line); }
+  .combo-list.open { display: block; }
+  .combo-list .opt { white-space: nowrap; display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 12.5px; }
+  .combo-list .opt i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .combo-list .opt small { margin-left: auto; color: var(--muted); font-family: 'SF Mono', ui-monospace, monospace; font-size: 10.5px; }
+  .combo-list .opt.sel { background: #eef2f6; }
+  .combo-list .opt.cur { font-weight: 600; }
+  .combo-list .opt.cur::after { content: '✓'; color: var(--accent); font-weight: 700; margin-left: 2px; }
+  .combo-list mark { background: none; color: var(--accent); font-weight: 700; }
+  .combo-list .none { padding: 8px 8px 4px; color: var(--muted); font-size: 12px; }
+  .combo-list .opt.add { color: var(--accent); font-weight: 600; white-space: normal; }
+  .combo-list .opt.add b { font-weight: 700; color: var(--ink); }
+  .insp select, .insp input[type=text] { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; width: 100%; background: #fff; color: var(--ink); font-size: 12.5px; }
+  .note { font-size: 11px; color: #b45309; }
+  .conf { display: flex; align-items: center; gap: 8px; }
+  .cbar { flex: 1; height: 6px; background: #edf0f3; border-radius: 4px; position: relative; }
+  .cbar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #94a3b8, var(--accent)); }
+  .cbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+  .times { font-size: 11px; color: var(--muted); }
+  .verdict { display: flex; gap: 8px; align-items: center; }
+  .quad { display: grid; grid-template-columns: repeat(4, 1fr); flex: 1; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .quad button { border: none; border-radius: 0; padding: 5px 0 3px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; font-size: 14px; font-weight: 700; color: #64748b; }
+  .quad button + button { border-left: 1px solid var(--line); }
+  .quad button small { font-size: 9px; font-weight: 500; color: #94a3b8; }
+  .quad button.on { background: var(--sc); color: #18222e; }
+  .quad button.on small { color: #18222e; opacity: .6; }
+  .playbtn { width: 36px; height: 36px; border-radius: 50%; padding: 0; background: var(--ink); color: #fff; border: none; font-size: 13px; flex: none; }
+  .playbtn:hover { background: #334155; }
+  .playbtn.on { background: #ef4444; }
+  .crow { display: flex; gap: 6px; }
+  .crow .del { border: none; color: #b91c1c; padding: 0 6px; flex: none; }
+  .crow .del:hover { background: #fef2f2; }
+  .empty { color: var(--muted); line-height: 1.5; margin: auto 0; }
+  .empty b { color: var(--ink); display: block; font-size: 14px; }
+
+  /* ---------- popovers */
+  .pop { position: fixed; z-index: 50; width: 280px; background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(15,23,42,.22), 0 0 0 1px var(--line); padding: 14px; display: none; }
+  .pop.open { display: block; }
+  .pop .ph { display: flex; gap: 8px; align-items: center; }
+  .pop .ph b { font-size: 14px; }
+  .pop .ph i { font-style: italic; color: var(--muted); font-size: 11.5px; display: block; }
+  .pop .ph .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .pop .x { margin-left: auto; border: none; padding: 0 4px; color: var(--muted); }
+  .hist { position: relative; height: 64px; display: flex; align-items: flex-end; gap: 2px; margin: 18px 0 2px; border-bottom: 1px solid var(--line); }
+  .hist i { flex: 1; border-radius: 2px 2px 0 0; min-height: 1px; }
+  .hist .tline { position: absolute; top: -4px; bottom: 0; width: 2px; background: var(--ink); }
+  .hist .tline::before { content: attr(data-v); position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 10px; font-family: 'SF Mono', ui-monospace, monospace; background: var(--ink); color: #fff; padding: 0 4px; border-radius: 3px; }
+  .pop input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--ink); }
+  .pop .axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+  .pop .summary { margin: 10px 0; font-size: 12px; }
+  .pop .pbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pop .pbtns .on { background: var(--fc); color: #fff; border-color: var(--fc); }
+
+  .help-bg { position: fixed; inset: 0; background: rgba(15,23,42,.35); display: none; align-items: center; justify-content: center; z-index: 60; }
+  .help-bg.open { display: flex; }
+  .help { background: #fff; border-radius: 12px; padding: 20px 24px; width: 540px; box-shadow: 0 20px 60px rgba(15,23,42,.3); }
+  .help h3 { margin: 0 0 12px; display: flex; justify-content: space-between; }
+  .help h3 button { border: none; color: var(--muted); }
+  .help dl { display: grid; grid-template-columns: 160px 1fr; gap: 7px 14px; margin: 0; font-size: 12.5px; }
+  .help dt { text-align: right; }
+  .help dd { margin: 0; color: #334155; }
+  kbd { font-family: inherit; font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fafbfc; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Dipper <span>Soundscape review · Variant A4 “Lanes”</span></div>
+  <div class="file mono">ARU-07 / 20250612_053000.wav <span class="muted">· 1:30.0 · 22.05 kHz</span></div>
+  <div class="prog"><div class="pbar" id="pbar"></div><span id="ptext" class="mono"></span></div>
+</header>
+<section class="work">
+  <div class="toolbar">
+    <button id="transport" title="Play from cursor (Space)">▶</button>
+    <span id="clock" class="mono"></span>
+    <div class="sep"></div>
+    <button id="zoomOut" title="Zoom out">−</button><span id="zoomLabel" class="mono"></span><button id="zoomIn" title="Zoom in">+</button>
+    <div class="sep"></div>
+    <span class="segctl" title="How labels are drawn on the spectrogram"><button data-mode="time">Time only</button><button data-mode="box">Time–frequency</button></span>
+    <span id="boxOpts" style="display:contents">
+      <label><input type="checkbox" id="showLabels" checked> Tags</label>
+      <label><input type="checkbox" id="showBelow"> Below-threshold</label>
+    </span>
+    <label><input type="checkbox" id="autoAdv" checked> Auto-advance</label>
+    <label title="Prev / next / auto-advance skip events that already have an annotation"><input type="checkbox" id="onlyUnrev"> Unreviewed only</label>
+    <div class="tb-right">
+      <span class="legend"><span><i></i>unreviewed</span><span><i style="border-style:solid;background:#64748b"></i>accepted</span>
+        <span><i style="border-style:dashed"></i>uncertain</span><span><i style="border:1px solid #64748b;opacity:.3"></i>rejected</span></span>
+      <span class="focusbar" id="focusbar"><span id="focusTxt"></span><button id="exitFocus" title="Exit focus (Esc)">Exit ✕</button></span>
+      <button id="helpBtn" title="Keyboard shortcuts (?)">?</button>
+    </div>
+  </div>
+  <div id="ov"><canvas></canvas><div id="ovTicks"></div><div id="brush"><i id="brushLanes" title="Not covered by the lanes"></i></div></div>
+  <div class="specrow">
+  <div id="spec" class="card"><canvas></canvas><div id="boxes"></div><div id="draft"></div><div id="fprev"><b></b></div>
+    <div class="vline cur top" id="curS"></div></div>
+  <div class="faxcol"><div id="faxis"></div>
+    <div class="fh top" id="fhTop" title="Drag to set the top of the frequency range · double-click to reset"></div>
+    <div class="fh bot" id="fhBot" title="Drag to set the bottom of the frequency range · double-click to reset"></div></div>
+  </div>
+  <div class="taxis" id="taxis"></div>
+  <div class="splitter" id="splitter" title="Drag to resize · double-click to reset"></div>
+  <div class="bottom">
+    <div class="lanecol">
+      <div class="chips" id="chips"></div>
+      <div id="lanesWrap"><div id="lgrid"></div><div id="lanes"></div><div class="vline cur" id="curL"></div><div class="ltoast" id="ltoast"></div></div>
+    </div>
+    <div class="card insp" id="insp"></div>
+  </div>
+</section>
+<div class="pop" id="pop"></div>
+<div class="combo-list" id="clsList"></div>
+<div class="help-bg" id="helpBg"><div class="help">
+  <h3>Keyboard &amp; mouse <button id="helpX">✕</button></h3>
+  <dl>
+    <dt><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Accept / reject / uncertain / unlabeled</dd>
+    <dt><kbd>J</kbd> <kbd>K</kbd> or <kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next event (above threshold; within the focused species if focused; unreviewed only if that box is ticked)</dd>
+    <dt><kbd>Space</kbd></dt><dd>Play from the cursor / pause (the cursor stays where it stopped)</dd>
+    <dt><kbd>P</kbd></dt><dd>Play the selected event only</dd>
+    <dt>Click spectrogram or lanes</dt><dd>Set the playback cursor (jumps playback if already playing)</dd>
+    <dt>Drag the kHz-axis handles</dt><dd>Set the top / bottom of the visible frequency range · double-click a handle to reset</dd>
+    <dt>Drag spectrogram</dt><dd>Pan · <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + scroll to zoom</dd>
+    <dt><kbd>Shift</kbd> + drag</dt><dd>Draw a new event</dd>
+    <dt>Drag event edges</dt><dd>Adjust start / end, on the spectrogram or in the lanes · drag the body to move</dd>
+    <dt><kbd>[</kbd> <kbd>]</kbd> · <kbd>{</kbd> <kbd>}</kbd></dt><dd>Nudge start · nudge end by 50 ms</dd>
+    <dt><kbd>⌫</kbd></dt><dd>Delete selected event</dd>
+    <dt><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo the last change (annotation, class, bounds, add, delete) and jump back to it</dd>
+    <dt>Click species chip</dt><dd>Jump to top hit and set its threshold</dd>
+    <dt>◎ / double-click chip</dt><dd>Focus on one species</dd>
+    <dt>Hover a lane</dt><dd>Shows the species name; hovering an event previews it on the spectrogram</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close popover → exit focus → deselect</dd>
+    <dt><kbd>?</kbd></dt><dd>Show this panel</dd>
+  </dl></div></div>
+
+<script src="common.js"></script>
+<script src="../headshots/manifest.js"></script>
+<script>
+const { DURATION, FMAX, SPECIES, SP, STATUSES, STATUS, Player, fmt, fmtHz, confTxt, hexA, clamp, drag } = SED;
+const store = SED.createStore();
+const M = SED.renderSpectrogram({ pps: 80, height: 256, cmap: 'gray' });
+const ZOOMS = [4, 8, 15, 30, 60, 90];
+const view = { t: 0, len: 20, f0: 0, f1: FMAX };   // f0/f1: visible frequency range (Hz)
+const thr = Object.fromEntries(SPECIES.map(s => [s.code, 0.3]));
+let mode = 'time', focusSp = null, popSp = null;
+let cursorT = 0, playingEventOnly = false, hoverId = null, drafting = null;
+const $ = id => document.getElementById(id);
+const spec = $('spec'), specCanvas = spec.querySelector('canvas'), boxes = $('boxes'), lanes = $('lanes'), lanesWrap = $('lanesWrap');
+
+// One x-scale for the spectrogram and the lanes; the lanes are narrower and simply clip on the right.
+const tx = t => (t - view.t) / view.len * spec.clientWidth;
+const xToT = x => view.t + x / spec.clientWidth * view.len;
+const fy = f => (1 - (f - view.f0) / (view.f1 - view.f0)) * spec.clientHeight;
+const yToF = y => clamp(view.f0 + (1 - y / spec.clientHeight) * (view.f1 - view.f0), 0, FMAX);
+const lanesSpan = () => view.len * lanesWrap.clientWidth / spec.clientWidth;   // seconds visible in the lanes
+
+const passes = e => e.conf == null || e.conf >= thr[e.sp];
+const navList = () => store.byTime().filter(e => passes(e) && (!focusSp || e.sp === focusSp)
+  && (!$('onlyUnrev').checked || e.status === 'unlabeled'));
+const unfocused = e => focusSp && e.sp !== focusSp;
+
+function step(dir) {
+  const l = navList(), a = store.active;
+  if (!l.length) return;
+  let j;
+  if (!a) j = dir > 0 ? 0 : l.length - 1;
+  else {
+    const i = l.findIndex(e => e.id === a.id);
+    if (i >= 0) j = clamp(i + dir, 0, l.length - 1);
+    else if (dir > 0) j = l.findIndex(e => e.t0 > a.t0);
+    else j = l.map(e => e.t0 < a.t0).lastIndexOf(true);
+    if (j < 0) return;
+  }
+  store.select(l[j].id);
+}
+
+// The lanes end before the spectrogram does, so the view may scroll until the end of the
+// recording reaches the end of the lanes (the spectrogram shows empty space past the end).
+function setView(t, len = view.len) { view.len = len; view.t = clamp(t, 0, Math.max(0, DURATION - lanesSpan())); renderView(); }
+// Keep the selected event inside the part of the view that the lanes cover.
+function ensureVisible(e) {
+  const span = lanesSpan();
+  if (e.t0 < view.t || e.t1 > view.t + span) setView((e.t0 + e.t1) / 2 - span / 2);
+}
+
+// ---------- overview
+function renderOverview() {
+  const c = $('ov').querySelector('canvas'); SED.fitCanvas(c);
+  SED.drawCrop(c.getContext('2d'), M, 0, DURATION, 0, 0, c.width, c.height);
+  $('ovTicks').innerHTML = store.events.map(e => {
+    const op = !passes(e) || e.status === 'reject' || unfocused(e) ? 0.2 : 1;
+    return `<i style="left:${e.t0 / DURATION * 100}%;background:${SP[e.sp].color};opacity:${op}"></i>`;
+  }).join('');
+}
+function renderBrush() {
+  $('brush').style.left = view.t / DURATION * 100 + '%';
+  $('brush').style.width = view.len / DURATION * 100 + '%';
+  $('brushLanes').style.width = (1 - lanesWrap.clientWidth / spec.clientWidth) * 100 + '%';
+}
+$('ov').addEventListener('mousedown', e => {
+  const r = $('ov').getBoundingClientRect();
+  if (e.target.id !== 'brush') setView((e.clientX - r.left) / r.width * DURATION - view.len / 2);
+  const start = view.t;
+  drag(e, dx => setView(start + dx / r.width * DURATION));
+});
+
+// ---------- spectrogram
+function renderAxes() {
+  // ~4–8 frequency ticks over the visible range, kept clear of the drag handles at the ends
+  const spanK = (view.f1 - view.f0) / 1000, step = [0.25, 0.5, 1, 2, 5].find(st => spanK / st <= 8);
+  const ticks = [];
+  for (let k = Math.ceil(view.f0 / 1000 / step) * step; k * 1000 <= view.f1; k += step) {
+    const y = fy(k * 1000);
+    if (y > 18 && y < spec.clientHeight - 18) ticks.push(`<span class="mono" style="top:${y}px">${+k.toFixed(2)} kHz</span>`);
+  }
+  $('faxis').innerHTML = ticks.join('');
+  $('fhTop').classList.toggle('cropped', view.f1 < FMAX);
+  $('fhBot').classList.toggle('cropped', view.f0 > 0);
+  const st = view.len <= 8 ? 1 : view.len <= 30 ? 2 : view.len <= 60 ? 5 : 10;
+  let html = '';
+  for (let t = Math.ceil(view.t / st) * st; t <= Math.min(DURATION, view.t + view.len); t += st) html += `<span class="mono" style="left:${tx(t)}px">${fmt(t).replace(/\.0$/, '')}</span>`;
+  $('taxis').innerHTML = html;
+}
+function renderSpec() {
+  SED.fitCanvas(specCanvas);
+  const g = specCanvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, specCanvas.width, specCanvas.height);
+  SED.drawCrop(g, M, view.t, view.t + view.len, 0, 0, specCanvas.width, specCanvas.height, view.f0, view.f1);
+  if (view.t + view.len > DURATION) {
+    const x = tx(DURATION) * specCanvas.width / spec.clientWidth;
+    g.fillStyle = '#e9edf1'; g.fillRect(x, 0, specCanvas.width - x, specCanvas.height);
+  }
+}
+function renderBoxes() {
+  const showBelow = $('showBelow').checked;
+  // Time-only: the lanes carry every label, so the spectrogram shows just the active event
+  // (plus a faint preview of the hovered one). Time–frequency: all boxes.
+  const shown = e => mode === 'time' ? e.id === store.activeId || e.id === hoverId
+    : passes(e) || showBelow || e.id === store.activeId;
+  let html = '';
+  for (const e of store.events) {
+    if (e.t1 < view.t || e.t0 > view.t + view.len || !shown(e)) continue;
+    const act = e.id === store.activeId, x0 = tx(e.t0), x1 = tx(e.t1);
+    const cls = ['box', 'st-' + e.status, mode === 'time' ? 'tonly' : '', act ? 'active' : '',
+      !act && e.id === hoverId ? 'preview' : '', !passes(e) ? 'below' : '', unfocused(e) && !act ? 'unfocused' : ''].join(' ');
+    const geo = mode === 'time' ? `left:${x0}px;width:${x1 - x0}px` : `left:${x0}px;width:${x1 - x0}px;top:${fy(e.f1)}px;height:${fy(e.f0) - fy(e.f1)}px`;
+    html += `<div class="${cls}" data-id="${e.id}" style="--c:${SP[e.sp].color};${geo}">
+      <span class="tag">${e.sp} ${confTxt(e)}${e.status !== 'unlabeled' ? ' ' + STATUS[e.status].glyph : ''}</span>
+      ${act ? '<i class="h l" data-edge="t0"></i><i class="h r" data-edge="t1"></i>' : ''}</div>`;
+  }
+  boxes.innerHTML = html;
+}
+spec.addEventListener('mousedown', e => {
+  const r = spec.getBoundingClientRect(), W = spec.clientWidth;
+  const boxEl = e.target.closest('.box');
+  if (e.target.dataset.edge) {
+    const id = boxEl.dataset.id, ev = store.get(id), edge = e.target.dataset.edge, orig = ev[edge], before = snap(ev);
+    drag(e, dx => {
+      let v = clamp(orig + dx / W * view.len, 0, DURATION);
+      v = edge === 't0' ? Math.min(v, ev.t1 - 0.1) : Math.max(v, ev.t0 + 0.1);
+      store.update(id, { [edge]: v }, 'drag');
+    }, moved => { if (moved) pushUndo({ kind: 'edit', id, before, label: `retime ${ev.sp}` }); });
+    return;
+  }
+  if (boxEl) {
+    const id = boxEl.dataset.id;
+    if (store.activeId !== id) { store.select(id); return; }
+    const ev = store.get(id), o0 = ev.t0, o1 = ev.t1, before = snap(ev);
+    drag(e, dx => { const d = clamp(dx / W * view.len, -o0, DURATION - o1); store.update(id, { t0: o0 + d, t1: o1 + d }, 'drag'); },
+      moved => { if (moved) pushUndo({ kind: 'edit', id, before, label: `move ${ev.sp}` }); else cursorClick(xToT(e.clientX - r.left)); });
+    return;
+  }
+  if (e.shiftKey) {
+    const x0 = e.clientX - r.left, y0 = mode === 'time' ? 0 : e.clientY - r.top, d = $('draft');
+    drag(e, (dx, dy) => {
+      if (mode === 'time') dy = spec.clientHeight;
+      d.style.display = 'block';
+      Object.assign(d.style, { left: Math.min(x0, x0 + dx) + 'px', top: Math.min(y0, y0 + dy) + 'px', width: Math.abs(dx) + 'px', height: Math.abs(dy) + 'px' });
+      drafting = { x0, y0, dx, dy };
+    }, moved => {
+      d.style.display = 'none';
+      if (!moved || !drafting || Math.abs(drafting.dx) < 6) return;
+      const { x0, y0, dx, dy } = drafting; drafting = null;
+      const added = store.add({ sp: focusSp || (store.active ? store.active.sp : SPECIES[0].code), model_sp: null, conf: null,
+        t0: xToT(Math.min(x0, x0 + dx)), t1: xToT(Math.max(x0, x0 + dx)),
+        f0: yToF(Math.max(y0, y0 + dy)), f1: yToF(Math.min(y0, y0 + dy)), status: 'accept', comment: '' });
+      pushUndo({ kind: 'add', id: added.id, label: `new ${added.sp}` });
+      $('cls') && $('cls').focus();
+    });
+    return;
+  }
+  const start = view.t, x = e.clientX - r.left;
+  drag(e, dx => { spec.style.cursor = 'grabbing'; setView(start - dx / W * view.len); },
+    moved => { spec.style.cursor = ''; if (!moved) cursorClick(xToT(x)); });
+});
+spec.addEventListener('mousemove', e => { if (mode === 'box') { const b = e.target.closest('[data-id]'); setHover(b ? b.dataset.id : null); } });
+spec.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const r = spec.getBoundingClientRect(), tAt = xToT(e.clientX - r.left);
+    const len = clamp(view.len * Math.exp(e.deltaY * 0.01), 2, DURATION);
+    setView(tAt - (e.clientX - r.left) / spec.clientWidth * len, len);
+  } else setView(view.t + (e.deltaX || e.deltaY) / spec.clientWidth * view.len);
+}, { passive: false });
+
+// ---------- frequency range handles
+const MIN_FREQ_SPAN = 500;   // Hz
+function bindFreqHandle(el, end) {   // end: 'f1' (top) or 'f0' (bottom)
+  const prev = $('fprev'), label = prev.querySelector('b');
+  el.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const r = spec.getBoundingClientRect(), H = spec.clientHeight, span = view.f1 - view.f0;
+    let f = view[end];
+    el.classList.add('dragging');
+    drag(e, (dx, dy, ev) => {
+      const y = ev.clientY - r.top;   // may go past the ends to widen the range again
+      f = clamp(view.f0 + (1 - y / H) * span, 0, FMAX);
+      f = end === 'f1' ? Math.max(f, view.f0 + MIN_FREQ_SPAN) : Math.min(f, view.f1 - MIN_FREQ_SPAN);
+      const yc = clamp(fy(f), 0, H);
+      el.style[end === 'f1' ? 'top' : 'bottom'] = (end === 'f1' ? clamp(yc - 6, 0, H - 13) : clamp(H - yc - 6, 0, H - 13)) + 'px';
+      prev.className = end === 'f1' ? 'top' : 'bot';
+      prev.style.display = 'block';
+      prev.style.height = (end === 'f1' ? yc : H - yc) + 'px';
+      label.textContent = `${(f / 1000).toFixed(2)} kHz`;
+    }, moved => {
+      el.classList.remove('dragging'); el.style.top = el.style.bottom = ''; prev.style.display = 'none';
+      if (moved) { view[end] = f; renderView(); }
+    });
+  });
+  el.addEventListener('dblclick', () => { view[end] = end === 'f1' ? FMAX : 0; renderView(); });
+}
+bindFreqHandle($('fhTop'), 'f1');
+bindFreqHandle($('fhBot'), 'f0');
+
+// ---------- lanes: one continuous white sheet, one row per species, labels inside the regions
+function lanesOrder() {
+  return SPECIES.map(s => ({ s, evs: store.events.filter(e => e.sp === s.code) }))
+    .filter(g => g.evs.length)
+    .sort((a, b) => Math.max(...b.evs.map(e => e.conf ?? 1)) - Math.max(...a.evs.map(e => e.conf ?? 1)));
+}
+function regionLabel(e, w) {
+  const s = SP[e.sp], g = e.status !== 'unlabeled' && passes(e) ? STATUS[e.status].glyph + ' ' : '', sc = confTxt(e);
+  if (w >= s.name.length * 6.2 + 44) return `${g}${s.name} ${sc}`;
+  if (w >= 74) return `${g}${e.sp} ${sc}`;
+  if (w >= 38) return `${g}${e.sp}`;
+  return '';
+}
+function renderLanes() {
+  const W = spec.clientWidth, span = lanesSpan(), st = view.len <= 8 ? 1 : view.len <= 30 ? 2 : view.len <= 60 ? 5 : 10;
+  let grid = '', html = '';
+  for (let t = Math.ceil(view.t / st) * st; t <= Math.min(DURATION, view.t + span); t += st) grid += `<i style="left:${tx(t)}px"></i>`;
+  $('lgrid').innerHTML = grid;
+  for (const { s, evs } of lanesOrder()) {
+    const regs = evs.filter(e => e.t1 > view.t && e.t0 < view.t + span).map(e => {
+      const x0 = tx(e.t0), w = tx(e.t1) - x0;
+      const fill = e.status === 'unlabeled' ? hexA(s.color, 0.06 + 0.24 * (e.conf ?? 1)) : e.status === 'uncertain' ? hexA(s.color, 0.22) : 'none';
+      const pulseAge = e.id === pulse.id ? performance.now() - pulse.at : Infinity;
+      return `<div class="reg st-${e.status}${passes(e) ? '' : ' below'}${e.id === store.activeId ? ' active' : ''}${e.id === hoverId ? ' hover' : ''}${pulseAge < 900 ? ' pulse' : ''}" data-id="${e.id}"
+        title="${s.name} · ${confTxt(e)} · ${fmt(e.t0)}–${fmt(e.t1)}${passes(e) ? '' : ' · below threshold'}"
+        style="--c:${s.color};left:${x0}px;width:${w}px;background:${fill}${pulseAge < 900 ? `;animation-delay:-${pulseAge}ms` : ''}"><span>${regionLabel(e, w)}</span>${e.id === store.activeId ? '<i class="lh l" data-edge="t0"></i><i class="lh r" data-edge="t1"></i>' : ''}</div>`;
+    }).join('');
+    html += `<div class="lrow${focusSp && focusSp !== s.code ? ' unfocused' : ''}" style="--c:${s.color}"><span class="rname">${s.name}</span>${regs}</div>`;
+  }
+  lanes.innerHTML = html;
+  positionLines();
+}
+function renderChips() {
+  const act = store.active;
+  $('chips').innerHTML = lanesOrder().map(({ s, evs }) => {
+    const pass = evs.filter(passes), done = pass.filter(e => e.status !== 'unlabeled').length;
+    return `<span class="chip${focusSp === s.code ? ' focused' : ''}${focusSp && focusSp !== s.code ? ' unfocused' : ''}" style="--fc:${s.color}" title="${s.name} · ${done}/${pass.length} reviewed above threshold">
+      <i class="dot" style="background:${s.color}"></i><span class="nm" data-sp="${s.code}">${s.name}</span>
+      <span class="thr mono">≥${thr[s.code].toFixed(2).slice(1)}</span>
+      <button class="fbtn" data-focus="${s.code}" title="Focus on ${s.name}">${focusSp === s.code ? '◉' : '◎'}</button></span>`;
+  }).join('');
+}
+lanes.addEventListener('mousedown', e => {
+  const reg = e.target.closest('.reg');
+  if (!reg) { cursorClick(xToT(e.clientX - lanes.getBoundingClientRect().left)); return; }
+  const id = reg.dataset.id;
+  if (store.activeId !== id) { store.select(id); return; }
+  // The selected event: drag an edge to retime it, or the body to move it (lanes share the spectrogram's x-scale).
+  e.preventDefault();
+  const ev = store.get(id), W = spec.clientWidth, before = snap(ev), edge = e.target.dataset.edge;
+  if (edge) {
+    const orig = ev[edge];
+    drag(e, dx => {
+      let v = clamp(orig + dx / W * view.len, 0, DURATION);
+      v = edge === 't0' ? Math.min(v, ev.t1 - 0.1) : Math.max(v, ev.t0 + 0.1);
+      store.update(id, { [edge]: v }, 'drag');
+    }, moved => { if (moved) pushUndo({ kind: 'edit', id, before, label: `retime ${ev.sp}` }); });
+  } else {
+    const o0 = ev.t0, o1 = ev.t1;
+    drag(e, dx => { const d = clamp(dx / W * view.len, -o0, DURATION - o1); store.update(id, { t0: o0 + d, t1: o1 + d }, 'drag'); },
+      moved => { if (moved) pushUndo({ kind: 'edit', id, before, label: `move ${ev.sp}` }); });
+  }
+});
+lanes.addEventListener('mousemove', e => { const b = e.target.closest('.reg'); setHover(b ? b.dataset.id : null); });
+lanes.addEventListener('mouseleave', () => setHover(null));
+// Wheel over the lanes: sideways swipe / shift-scroll pans, ⌘/ctrl zooms, plain vertical scroll
+// scrolls the rows when they overflow and otherwise pans like the spectrogram.
+lanesWrap.addEventListener('wheel', e => {
+  const r = lanesWrap.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const tAt = xToT(e.clientX - r.left), len = clamp(view.len * Math.exp(e.deltaY * 0.01), 2, DURATION);
+    setView(tAt - (e.clientX - r.left) / spec.clientWidth * len, len);
+    return;
+  }
+  const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  const canScrollRows = lanes.scrollHeight > lanes.clientHeight;
+  if (!sideways && canScrollRows) return;   // native vertical scroll
+  e.preventDefault();
+  const d = sideways ? (e.deltaX || e.deltaY) : e.deltaY;
+  setView(view.t + d / spec.clientWidth * view.len);
+}, { passive: false });
+
+// ---------- resizable split between spectrogram and lanes/panel
+const DEFAULT_BOTTOM = 240;
+let bottomH = DEFAULT_BOTTOM;
+function applyBottom() { document.documentElement.style.setProperty('--bottomH', bottomH + 'px'); renderView(); }
+$('splitter').addEventListener('mousedown', e => {
+  e.preventDefault();
+  const h0 = bottomH, sp = $('splitter');
+  sp.classList.add('dragging'); document.body.classList.add('resizing');
+  drag(e, (dx, dy) => { bottomH = clamp(h0 - dy, 110, window.innerHeight - 300); applyBottom(); },
+    () => { sp.classList.remove('dragging'); document.body.classList.remove('resizing'); });
+});
+$('splitter').addEventListener('dblclick', () => { bottomH = DEFAULT_BOTTOM; applyBottom(); });
+let clickTimer = 0;
+$('chips').addEventListener('click', e => {
+  const f = e.target.closest('[data-focus]'), sp = e.target.closest('[data-sp]');
+  if (f) toggleFocus(f.dataset.focus);
+  else if (sp) {
+    clearTimeout(clickTimer);
+    const code = sp.dataset.sp, el = sp;
+    clickTimer = setTimeout(() => { const b = store.best(code); if (b) store.select(b.id); openPop(code, el); }, 220);
+  }
+});
+$('chips').addEventListener('dblclick', e => {
+  const sp = e.target.closest('.nm'); if (!sp) return;
+  clearTimeout(clickTimer); toggleFocus(sp.dataset.sp);
+});
+
+function setHover(id) {
+  if (id === hoverId) return;
+  hoverId = id;
+  renderBoxes();
+  document.querySelectorAll('.reg.hover').forEach(el => el.classList.remove('hover'));
+  if (id) document.querySelectorAll(`.reg[data-id="${id}"]`).forEach(el => el.classList.add('hover'));
+}
+
+// ---------- focus on one species
+function toggleFocus(code) {
+  focusSp = focusSp === code ? null : code;
+  if (focusSp && (!store.active || store.active.sp !== focusSp)) { const b = store.best(focusSp); if (b) store.select(b.id); }
+  renderAll();
+}
+function renderFocusBar() {
+  const fb = $('focusbar');
+  fb.classList.toggle('on', !!focusSp);
+  if (!focusSp) return;
+  fb.style.setProperty('--fc', SP[focusSp].color);
+  const n = navList().length;
+  $('focusTxt').textContent = `◉ ${SP[focusSp].name} · ${n}`;
+  fb.title = `Focused on ${SP[focusSp].name}: prev/next limited to ${n} detections`;
+}
+$('exitFocus').onclick = () => toggleFocus(focusSp);
+
+// ---------- species popover: threshold histogram + focus
+function openPop(code, anchor) {
+  popSp = code;
+  const r = anchor.getBoundingClientRect(), pop = $('pop');
+  pop.classList.add('open');
+  renderPop();
+  pop.style.left = clamp(r.left - 20, 8, window.innerWidth - 290) + 'px';
+  pop.style.top = Math.max(8, r.top - pop.offsetHeight - 10) + 'px';
+}
+function closePop() { popSp = null; $('pop').classList.remove('open'); }
+function renderPop() {
+  if (!popSp) return;
+  const s = SP[popSp], pop = $('pop');
+  pop.style.setProperty('--fc', s.color);
+  pop.innerHTML = `
+    <div class="ph"><i class="dot" style="background:${s.color}"></i><div><b>${s.name}</b><i>${s.sci}</i></div><button class="x" id="popX">✕</button></div>
+    <div class="hist" id="hist"></div>
+    <input type="range" id="thrIn" min="0" max="1" step="0.01" value="${thr[popSp]}">
+    <div class="axis mono"><span>0</span><span>score</span><span>1</span></div>
+    <div class="summary" id="psum"></div>
+    <div class="pbtns"><button id="pTop">Jump to top hit</button><button id="pFocus" class="${focusSp === popSp ? 'on' : ''}">${focusSp === popSp ? '◉ Focused' : '◎ Focus species'}</button></div>`;
+  renderHist();
+  $('popX').onclick = closePop;
+  $('thrIn').oninput = ev => { thr[popSp] = +ev.target.value; renderAll(); };
+  $('pTop').onclick = () => { const b = store.best(popSp); if (b) store.select(b.id); };
+  $('pFocus').onclick = () => { toggleFocus(popSp); renderPop(); };
+}
+function renderHist() {
+  const s = SP[popSp], evs = store.events.filter(e => e.sp === popSp && e.conf != null), t = thr[popSp];
+  const bins = Array(20).fill(0); evs.forEach(e => bins[Math.min(19, Math.floor(e.conf * 20))]++);
+  const mx = Math.max(1, ...bins);
+  $('hist').innerHTML = bins.map((b, i) => `<i style="height:${b / mx * 100}%;background:${(i + 0.5) / 20 >= t ? s.color : '#d5dbe2'}"></i>`).join('')
+    + `<span class="tline" data-v="${t.toFixed(2)}" style="left:calc(${t * 100}% - 1px)"></span>`;
+  const above = evs.filter(e => e.conf >= t), rev = above.filter(e => e.status !== 'unlabeled').length;
+  $('psum').innerHTML = `<b>${above.length}</b> of ${evs.length} detections above threshold · ${rev} reviewed<br><span class="muted">${evs.length - above.length} hidden from review and navigation</span>`;
+}
+document.addEventListener('mousedown', e => { if (popSp && !e.target.closest('.pop') && !e.target.closest('.nm')) closePop(); });
+
+// ---------- event panel
+const timesTxt = e => `${fmt(e.t0)} – ${fmt(e.t1)} · ${(e.t1 - e.t0).toFixed(2)} s${mode === 'box' ? ` · ${fmtHz(e.f0)}–${fmtHz(e.f1)}` : ''}`;
+const headshotSlug = name => name.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function shot(sp, size) {
+  const slug = headshotSlug(sp.name);
+  return HEADSHOTS.has(slug)
+    ? `<span class="shot ${size}" style="--c:${sp.color}"><img src="../headshots/birds/${slug}.jpg" alt="${sp.name}"></span>`
+    : `<span class="shot mono ${size}" style="--c:${sp.color}" title="No headshot for ${sp.name}">${sp.code}</span>`;
+}
+function renderInspector(reason) {
+  const insp = $('insp'), e = store.active;
+  if (reason === 'comment') return;
+  if (!e) { insp.innerHTML = `<div class="empty"><b>No event selected</b>Click an event in the lanes, or press <kbd>K</kbd> to start.</div>`; return; }
+  if (reason === 'drag') { $('itimes').textContent = timesTxt(e); return; }
+  const s = SP[e.sp], list = navList(), idx = list.findIndex(x => x.id === e.id);
+  insp.innerHTML = `
+    <div class="ih" style="--c:${s.color}">${shot(s, '')}
+      <div class="nmw"><div class="iname" title="${s.name}">${s.name}</div><div class="isci">${s.sci}</div></div>
+      <div class="nav"><button id="prev" title="Previous (J)">‹</button><span class="mono">${idx >= 0 ? idx + 1 : '–'}/${list.length}</span><button id="next" title="Next (K)">›</button></div></div>
+    <div><div class="combo"><i class="cdot" style="background:${s.color}"></i><input type="text" id="cls" value="${s.name}" autocomplete="off" spellcheck="false" title="Type to change class"><span class="caret">▾</span></div>
+      ${e.model_sp && e.model_sp !== e.sp ? `<div class="note">Model predicted ${SP[e.model_sp].name}</div>` : ''}
+      ${e.model_sp == null ? `<div class="note" style="color:var(--accent)">Manually drawn</div>` : ''}</div>
+    <div><div class="conf"><div class="cbar" title="threshold ${thr[e.sp].toFixed(2)}"><i style="width:${(e.conf ?? 1) * 100}%"></i><b style="left:${thr[e.sp] * 100}%"></b></div><b class="mono">${confTxt(e)}</b></div>
+      <div class="times mono" id="itimes">${timesTxt(e)}</div></div>
+    <div class="verdict">
+      <div class="quad">${STATUSES.map(st => `<button data-st="${st.v}" class="${e.status === st.v ? 'on' : ''}" style="--sc:${st.color}" title="${st.label} (${st.key.toUpperCase()})">${st.glyph}<small>${st.key.toUpperCase()}</small></button>`).join('')}</div>
+      <button class="playbtn${playingEventOnly ? ' on' : ''}" id="pEv" title="Play event (P)">${playingEventOnly ? '■' : '▶'}</button></div>
+    <div class="crow"><input type="text" id="cmt" placeholder="Comment…" value="${e.comment.replace(/"/g, '&quot;')}"><button class="del" id="del" title="Delete event (⌫)">Delete</button></div>`;
+  $('prev').onclick = () => step(-1);
+  $('next').onclick = () => step(1);
+  bindClassCombo(e);
+  $('cmt').oninput = ev => store.update(e.id, { comment: ev.target.value }, 'comment');
+  $('cmt').onkeydown = ev => { if (ev.key === 'Enter') ev.target.blur(); };
+  insp.querySelectorAll('[data-st]').forEach(b => b.onclick = () => annotate(b.dataset.st));
+  $('pEv').onclick = () => togglePlayEvent();
+  $('del').onclick = () => del(e);
+}
+// ---------- class combobox
+function classMatches(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return SPECIES;
+  const rank = x => {
+    const n = x.name.toLowerCase(), c = x.code.toLowerCase(), sci = x.sci.toLowerCase();
+    if (c === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if (n.split(/[\s-]+/).some(w => w.startsWith(q)) || c.startsWith(q)) return 2;
+    if (n.includes(q) || sci.includes(q)) return 3;
+    return -1;
+  };
+  return SPECIES.map(x => [x, rank(x)]).filter(([, r]) => r >= 0).sort((a, b) => a[1] - b[1]).map(([x]) => x);
+}
+const markMatch = (text, q) => {
+  const i = q ? text.toLowerCase().indexOf(q.trim().toLowerCase()) : -1;
+  return i < 0 ? text : `${text.slice(0, i)}<mark>${text.slice(i, i + q.trim().length)}</mark>${text.slice(i + q.trim().length)}`;
+};
+const escHtml = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// User-added classes: code from the initials (or first four letters), first unused colour from a reserve palette.
+const RESERVE_COLORS = ['#ff7f11', '#2b9348', '#5e60ce', '#c1121f', '#0077b6', '#b5179e', '#606c38', '#bc6c25'];
+function addClass(rawName) {
+  const name = rawName.trim().replace(/\s+/g, ' ');
+  const words = name.split(/[\s-]+/);
+  const base = ((words.length > 1 ? words.map(w => w[0]).join('') : name.slice(0, 4)).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'NEW').slice(0, 4);
+  let code = base;
+  for (let n = 2; SP[code]; n++) code = base.slice(0, 3) + n;
+  const used = new Set(SPECIES.map(x => x.color));
+  const color = RESERVE_COLORS.find(c => !used.has(c)) ?? RESERVE_COLORS[SPECIES.length % RESERVE_COLORS.length];
+  const sp = { code, name, sci: 'user-added class', color };
+  SPECIES.push(sp); SP[code] = sp; thr[code] = 0.3;
+  return code;
+}
+function bindClassCombo(e) {
+  const inp = $('cls'), list = $('clsList');
+  let items = [], idx = 0, typed = false;
+  const position = () => {
+    const r = inp.getBoundingClientRect(), h = list.offsetHeight;
+    const w = Math.max(r.width, 280);
+    list.style.width = w + 'px'; list.style.left = Math.min(r.left, window.innerWidth - w - 8) + 'px';
+    list.style.top = (window.innerHeight - r.bottom < h + 8 ? r.top - h - 4 : r.bottom + 4) + 'px';
+  };
+  const render = () => {
+    const q = typed ? inp.value : '';
+    items = classMatches(q);
+    idx = clamp(idx, 0, Math.max(0, items.length - 1));
+    list.innerHTML = items.length
+      ? items.map((x, i) => `<div class="opt${i === idx ? ' sel' : ''}${x.code === e.sp ? ' cur' : ''}" data-sp="${x.code}">${shot(x, 'sm')}<span>${markMatch(x.name, q)}</span><small>${x.code}</small></div>`).join('')
+      : '<div class="none">No matching class</div>'
+        + (q.trim() ? `<div class="opt add sel" data-add="1"><span>＋ Add <b>“${escHtml(q.trim())}”</b> as a new class</span></div>` : '');
+    position();
+    const sel = list.querySelector('.sel'); if (sel) sel.scrollIntoView({ block: 'nearest' });
+  };
+  const close = () => { list.classList.remove('open'); inp.value = SP[e.sp].name; typed = false; };
+  const choose = code => {
+    list.classList.remove('open');
+    if (code !== e.sp) {
+      pushUndo({ kind: 'edit', id: e.id, before: snap(e), label: `class ${e.sp} → ${code}` });
+      store.update(e.id, { sp: code });          // re-renders the panel
+    } else { inp.value = SP[code].name; inp.blur(); }
+  };
+  inp.onfocus = () => { typed = false; idx = SPECIES.findIndex(x => x.code === e.sp); list.classList.add('open'); render(); inp.select(); };
+  inp.oninput = () => { typed = true; idx = 0; render(); };
+  inp.onkeydown = ev => {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); idx += ev.key === 'ArrowDown' ? 1 : -1; render(); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (items[idx]) choose(items[idx].code);
+      else if (typed && inp.value.trim()) choose(addClass(inp.value));
+    }
+    else if (ev.key === 'Escape') { close(); inp.blur(); }
+  };
+  inp.onblur = () => close();
+  // mousedown (not click) so the choice lands before the input blurs
+  list.onmousedown = ev => {
+    ev.preventDefault();
+    if (ev.target.closest('[data-add]')) { choose(addClass(inp.value)); return; }
+    const o = ev.target.closest('[data-sp]'); if (o) choose(o.dataset.sp);
+  };
+}
+
+function annotate(st) {
+  const e = store.active; if (!e) return;
+  pushUndo({ kind: 'edit', id: e.id, before: snap(e), label: `${e.sp} ${STATUS[st].glyph}` });
+  store.update(e.id, { status: st });
+  if ($('autoAdv').checked && st !== 'unlabeled') step(1);
+  confirmAnnotation(e);
+}
+function del(e) {
+  pushUndo({ kind: 'remove', ev: { ...e }, label: `delete ${e.sp}` });
+  store.remove(e.id);
+  toast(`Deleted ${e.sp} ${fmt(e.t0)}<small>⌘Z to undo</small>`, 'center');
+}
+
+// ---------- undo (⌘/Ctrl+Z)
+const undoStack = [];
+const snap = e => ({ sp: e.sp, status: e.status, t0: e.t0, t1: e.t1, f0: e.f0, f1: e.f1, comment: e.comment });
+function pushUndo(u) { undoStack.push(u); if (undoStack.length > 200) undoStack.shift(); }
+function undo() {
+  const u = undoStack.pop();
+  if (!u) { toast('Nothing to undo', 'center'); return; }
+  if (u.kind === 'edit') { store.update(u.id, u.before, 'undo'); store.select(u.id); pulseLane(u.id); }
+  else if (u.kind === 'remove') { store.add(u.ev); pulseLane(u.ev.id); }
+  else if (u.kind === 'add') store.remove(u.id);
+  toast(`↶ Undid ${u.label}`, 'center');
+}
+
+// ---------- annotation feedback: ghost on the spectrogram, pulse in the lane, toast if it scrolled away
+const pulse = { id: null, at: 0 };
+function pulseLane(id) { pulse.id = id; pulse.at = performance.now(); renderLanes(); }
+function confirmAnnotation(e) {
+  const span = lanesSpan(), left = e.t1 <= view.t, right = e.t0 >= view.t + span;
+  if (left || right) {
+    toast(`${left ? '‹ ' : ''}${e.sp} ${STATUS[e.status].glyph}${right ? ' ›' : ''}<small>⌘Z to undo</small>`, left ? 'left' : 'right', 3000);
+    return;
+  }
+  pulseLane(e.id);
+  if (e.id !== store.activeId) ghost(e);   // still active (no advance): the live band already shows the new style
+}
+function ghost(e) {
+  const g = document.createElement('div');
+  g.className = `box ${mode === 'time' ? 'tonly' : ''} st-${e.status} ghost`;
+  g.style.cssText = `--c:${SP[e.sp].color};left:${tx(e.t0)}px;width:${tx(e.t1) - tx(e.t0)}px;`
+    + (mode === 'box' ? `top:${fy(e.f1)}px;height:${fy(e.f0) - fy(e.f1)}px;` : '');
+  g.innerHTML = `<span class="tag">${e.sp} ${STATUS[e.status].glyph}</span>`;
+  g.addEventListener('animationend', () => g.remove());
+  spec.appendChild(g);
+}
+let toastTimer = 0;
+function toast(html, side, ms = 1500) {
+  const t = $('ltoast');
+  t.innerHTML = html; t.className = `ltoast show ${side}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// ---------- playback: a single cursor. Clicking moves it, playback moves it, and it stays where
+// playback stopped, so Space resumes from there.
+function setCursor(t) { cursorT = clamp(t, 0, DURATION); positionLines(); }
+function cursorClick(t) { setCursor(t); if (Player.playing && !playingEventOnly) playFrom(cursorT); }
+function play(a, b, { follow, eventOnly }) {
+  playingEventOnly = eventOnly;
+  $('transport').classList.add('on'); $('transport').textContent = '■';
+  document.body.classList.add('playing');
+  Player.play(a, b, t => {
+    cursorT = t;
+    if (follow && t > view.t + lanesSpan()) setView(t);
+    positionLines();
+  }, () => {
+    playingEventOnly = false; document.body.classList.remove('playing'); positionLines();
+    $('transport').classList.remove('on'); $('transport').textContent = '▶';
+    const pb = $('pEv'); if (pb) { pb.classList.remove('on'); pb.textContent = '▶'; }
+  });
+  const pb = $('pEv'); if (pb && eventOnly) { pb.classList.add('on'); pb.textContent = '■'; }
+}
+function playFrom(t) {
+  if (t < view.t || t > view.t + view.len) setView(t - view.len * 0.1);
+  play(t, DURATION, { follow: true, eventOnly: false });
+}
+function togglePlay() { if (Player.playing) Player.stop(); else playFrom(cursorT); }
+function togglePlayEvent() {
+  const e = store.active; if (!e) return;
+  if (Player.playing && playingEventOnly) { Player.stop(); return; }
+  play(e.t0, e.t1, { follow: false, eventOnly: true });
+}
+function positionLines() {
+  const place = (el, t, maxX) => {
+    if (!el) return;
+    const x = t == null ? -1 : tx(t), on = t != null && x >= 0 && x <= maxX;
+    el.style.display = on ? 'block' : 'none';
+    if (on) el.style.left = x + 'px';
+  };
+  place($('curS'), cursorT, spec.clientWidth);
+  place($('curL'), cursorT, lanesWrap.clientWidth);
+  $('clock').textContent = fmt(cursorT);
+}
+$('transport').onclick = togglePlay;
+
+// ---------- toolbar, help, keyboard
+function zoomTo(len) { const c = view.t + view.len / 2; setView(c - len / 2, len); }
+$('zoomIn').onclick = () => zoomTo(ZOOMS.slice().reverse().find(z => z < view.len - 0.01) ?? ZOOMS[0]);
+$('zoomOut').onclick = () => zoomTo(ZOOMS.find(z => z > view.len + 0.01) ?? DURATION);
+$('showLabels').onchange = e => spec.classList.toggle('nolabels', !e.target.checked);
+$('showBelow').onchange = () => renderBoxes();
+$('onlyUnrev').onchange = () => renderAll();
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; renderAll(); });
+const toggleHelp = on => $('helpBg').classList.toggle('open', on);
+$('helpBtn').onclick = () => toggleHelp(true);
+$('helpX').onclick = () => toggleHelp(false);
+$('helpBg').onclick = e => { if (e.target.id === 'helpBg') toggleHelp(false); };
+
+document.addEventListener('keydown', e => {
+  if (SED.isTyping(e)) { if (e.key === 'Escape') e.target.blur(); return; }
+  const ev = store.active, k = e.key;
+  if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (k === '?') { toggleHelp(!$('helpBg').classList.contains('open')); return; }
+  if ($('helpBg').classList.contains('open')) { if (k === 'Escape') toggleHelp(false); return; }
+  const st = STATUSES.find(s => s.key === k.toLowerCase());
+  if (st && !e.metaKey && !e.ctrlKey) { annotate(st.v); return; }
+  if (k === 'ArrowRight' || k === 'k') step(1);
+  else if (k === 'ArrowLeft' || k === 'j') step(-1);
+  else if (k === ' ') { e.preventDefault(); togglePlay(); }
+  else if (k === 'p') togglePlayEvent();
+  else if ((k === 'Backspace' || k === 'Delete') && ev) del(ev);
+  else if (k === 'Escape') { if (popSp) closePop(); else if (focusSp) toggleFocus(focusSp); else store.select(null); }
+  else if (ev && '[]{}'.includes(k)) {
+    const edge = '[]'.includes(k) ? 't0' : 't1', d = '[{'.includes(k) ? -0.05 : 0.05;
+    pushUndo({ kind: 'edit', id: ev.id, before: snap(ev), label: `nudge ${ev.sp}` });
+    store.update(ev.id, { [edge]: clamp(ev[edge] + d, 0, DURATION) });
+  }
+});
+
+// ---------- wiring
+function renderProgress() {
+  const pass = store.events.filter(passes), n = pass.length, hidden = store.events.length - n;
+  const c = { accept: 0, reject: 0, uncertain: 0, unlabeled: 0 }; pass.forEach(e => c[e.status]++);
+  $('pbar').innerHTML = STATUSES.filter(s => s.v !== 'unlabeled').map(s => `<i style="width:${c[s.v] / n * 100}%;background:${s.color}"></i>`).join('');
+  $('ptext').textContent = `${n - c.unlabeled}/${n} reviewed · ${hidden} below threshold`;
+}
+function renderView() { renderBrush(); renderSpec(); renderAxes(); renderBoxes(); renderLanes(); $('zoomLabel').textContent = Math.round(view.len) + ' s'; }
+function renderAll() {
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  $('boxOpts').style.display = mode === 'box' ? 'contents' : 'none';
+  renderBoxes(); renderLanes(); renderChips(); renderProgress(); renderOverview(); renderFocusBar();
+  if (popSp) renderHist();
+  renderInspector('settings');
+}
+
+store.on(reason => {
+  if (reason === 'select' && store.active) {
+    if (Player.playing) Player.stop();
+    ensureVisible(store.active);
+    setCursor(store.active.t0);
+  }
+  if (reason === 'comment') return;
+  renderBoxes(); renderLanes(); renderProgress();
+  if (reason !== 'drag') { renderOverview(); renderChips(); renderFocusBar(); }
+  if (popSp && reason !== 'drag') renderHist();
+  renderInspector(reason);
+});
+window.addEventListener('resize', () => { renderOverview(); renderView(); });
+renderAll(); renderView();
+store.select(store.best('WOTH').id);
+</script>
+</body>
+</html>

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B · Tape — soundscape SED review</title>
+<style>
+  :root {
+    --bg: #07090f; --bg2: #0e121c; --bg3: #151b29; --ink: #e6edf7; --muted: #7b869c; --line: #222a3b;
+    --neon: #7df9ff; --hot: #ff4d8d;
+    --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+    font-family: var(--mono);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); height: 100vh; overflow: hidden; font-size: 12px; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+  button { font: inherit; color: var(--ink); background: var(--bg3); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; cursor: pointer; }
+  button:hover { border-color: #3a4560; }
+  kbd { font-family: var(--mono); font-size: 10px; border: 1px solid #39435a; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: #b9c3d6; background: #121725; }
+
+  /* ---------- species rail */
+  nav { background: var(--bg2); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .logo { padding: 16px 16px 6px; font-size: 11px; letter-spacing: .3em; color: var(--neon); text-transform: uppercase; }
+  .logo b { display: block; color: var(--ink); letter-spacing: .02em; font-size: 15px; text-transform: none; margin-top: 4px; }
+  .totals { margin: 10px 16px 14px; }
+  .totals .bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: #1c2333; }
+  .totals .lg { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 10.5px; }
+  .rail { overflow: auto; flex: 1; padding: 0 8px 12px; }
+  .sp { display: grid; grid-template-columns: 4px 1fr auto; gap: 4px 10px; padding: 9px 8px; border-radius: 6px; cursor: pointer; align-items: center; }
+  .sp:hover { background: var(--bg3); }
+  .sp.cur { background: #182033; box-shadow: inset 0 0 0 1px #2c3956; }
+  .sp .stripe { grid-row: span 2; align-self: stretch; border-radius: 2px; }
+  .sp .nm { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: system-ui, sans-serif; }
+  .sp .ct { color: var(--muted); font-size: 10.5px; }
+  .sp .hist { display: flex; align-items: flex-end; gap: 2px; height: 16px; }
+  .sp .hist i { width: 9px; border-radius: 1px; }
+  .sp .eye { opacity: .45; font-size: 12px; padding: 0 4px; border: none; background: none; }
+  .sp .eye:hover { opacity: 1; }
+  .sp.off { opacity: .35; }
+  .rail-foot { padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+
+  /* ---------- main */
+  main { display: grid; grid-template-rows: auto 1fr auto auto auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .top { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .top .file { color: var(--muted); }
+  .top .file b { color: var(--ink); font-weight: 500; }
+  .top .ctl { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--muted); }
+  select { font: inherit; background: var(--bg3); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+  .top label { display: flex; gap: 5px; align-items: center; }
+
+  .tape { position: relative; overflow: hidden; background: #000; min-height: 260px; cursor: grab; }
+  .tape canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tape .center { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; border-left: 1px dashed rgba(125,249,255,.45); pointer-events: none; z-index: 4; }
+  .tape.playing .center { border-left: 2px solid var(--hot); box-shadow: 0 0 12px var(--hot); }
+  .tape .clock { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 3px; color: var(--neon); z-index: 5; pointer-events: none; }
+  .tape .fax { position: absolute; left: 8px; transform: translateY(-50%); color: rgba(255,255,255,.45); font-size: 10px; pointer-events: none; z-index: 2; }
+  .tape .tax { position: absolute; bottom: 4px; transform: translateX(-50%); color: rgba(255,255,255,.45); font-size: 10px; pointer-events: none; z-index: 2; }
+  .tbox { position: absolute; border: 1px solid var(--c); border-radius: 3px; z-index: 1; cursor: pointer; transition: opacity .15s; }
+  .tbox .lab { position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--c); text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; pointer-events: none; }
+  .tbox.dim { opacity: .25; }
+  .tbox.st-reject { border-style: dotted; opacity: .45; }
+  .tbox.active { border: 2px solid var(--c); box-shadow: 0 0 0 1px #000, 0 0 18px var(--c), inset 0 0 30px color-mix(in srgb, var(--c) 25%, transparent); z-index: 3; cursor: move; opacity: 1; }
+  .tbox .h { position: absolute; top: -1px; bottom: -1px; width: 12px; cursor: ew-resize; }
+  .tbox .h.l { left: -7px; border-left: 3px solid var(--c); }
+  .tbox .h.r { right: -7px; border-right: 3px solid var(--c); }
+
+  .pop { position: absolute; z-index: 6; width: 290px; background: rgba(14,18,28,.88); backdrop-filter: blur(10px); border: 1px solid #2b3550; border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.6); padding: 12px; transition: opacity .15s; font-family: system-ui, sans-serif; }
+  .pop.hidden { opacity: 0; pointer-events: none; }
+  .pop .hd { display: flex; align-items: center; gap: 8px; }
+  .pop .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 1px solid var(--c); font-weight: 600; cursor: pointer; }
+  .pop .chip::after { content: '⌄'; opacity: .6; }
+  .pop .score { margin-left: auto; font-family: var(--mono); font-size: 18px; color: var(--neon); }
+  .pop .meta { color: var(--muted); font-family: var(--mono); font-size: 11px; margin: 8px 0 10px; display: flex; justify-content: space-between; }
+  .pop .warn { color: #ffb86b; font-size: 11px; margin: -4px 0 8px; }
+  .stbtns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .stbtns button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 6px; font-family: system-ui, sans-serif; font-size: 11px; }
+  .stbtns button b { font-size: 16px; }
+  .stbtns button.on { background: var(--sc); color: #0a0d14; border-color: var(--sc); font-weight: 700; }
+  .stbtns button.on kbd { background: rgba(0,0,0,.15); color: #0a0d14; border-color: rgba(0,0,0,.3); }
+  .pop input { width: 100%; margin-top: 8px; font: inherit; background: #0a0e17; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; }
+  .pop .row { display: flex; gap: 5px; margin-top: 8px; }
+  .pop .row button { flex: 1; font-family: system-ui, sans-serif; }
+  .pop .row .del { flex: none; color: #ff6b6b; }
+
+  .stripwrap { border-top: 1px solid var(--line); background: var(--bg2); }
+  .striphead { display: flex; justify-content: space-between; padding: 6px 16px 0; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .15em; }
+  .strip { display: flex; gap: 8px; overflow-x: auto; padding: 8px 16px 12px; scroll-padding: 0 50%; }
+  .strip::-webkit-scrollbar { height: 6px; } .strip::-webkit-scrollbar-thumb { background: #2a3248; border-radius: 3px; }
+  .card { flex: none; width: 124px; border-radius: 6px; background: var(--bg3); border: 1px solid var(--line); cursor: pointer; overflow: hidden; position: relative; }
+  .card canvas { display: block; width: 124px; height: 64px; border-top: 3px solid var(--c); }
+  .card .ft { display: flex; justify-content: space-between; padding: 4px 6px; font-size: 10.5px; }
+  .card .ft span:last-child { color: var(--muted); }
+  .card .badge { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #0a0d14; }
+  .card.active { border-color: var(--neon); box-shadow: 0 0 0 1px var(--neon), 0 0 16px rgba(125,249,255,.35); }
+  .card.dim { opacity: .3; }
+  .card .rank { position: absolute; top: 6px; left: 6px; font-size: 9.5px; color: #fff; background: rgba(0,0,0,.55); padding: 0 4px; border-radius: 2px; }
+
+  .scatter { border-top: 1px solid var(--line); height: 130px; position: relative; background: var(--bg); }
+  .scatter svg { width: 100%; height: 100%; display: block; }
+  .scatter text { fill: var(--muted); font-size: 10px; font-family: var(--mono); }
+  .scatter .dot { cursor: pointer; }
+  .scatter .thr { cursor: ns-resize; }
+
+  .keys { display: flex; gap: 16px; padding: 7px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; flex-wrap: wrap; background: var(--bg2); }
+
+  .palette-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-start; justify-content: center; padding-top: 14vh; z-index: 20; }
+  .palette-bg.open { display: flex; }
+  .palette { width: 440px; background: var(--bg2); border: 1px solid #2f3a55; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.7); }
+  .palette input { width: 100%; font: inherit; font-size: 15px; padding: 14px 16px; background: transparent; border: none; border-bottom: 1px solid var(--line); color: var(--ink); outline: none; }
+  .palette .opt { display: flex; gap: 10px; align-items: center; padding: 9px 16px; cursor: pointer; font-family: system-ui, sans-serif; }
+  .palette .opt i { width: 10px; height: 10px; border-radius: 50%; }
+  .palette .opt small { margin-left: auto; color: var(--muted); font-family: var(--mono); }
+  .palette .opt.sel { background: #1b2438; }
+
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(120px); background: #1b2438; border: 1px solid #33405e; padding: 10px 14px; border-radius: 8px; display: flex; gap: 14px; align-items: center; transition: transform .2s; z-index: 30; }
+  .toast.show { transform: translateX(-50%); }
+  .toast button { color: var(--neon); }
+</style>
+</head>
+<body>
+<nav>
+  <div class="logo">dipper · tape<b>Soundscape triage</b></div>
+  <div class="totals"><div class="bar" id="totBar"></div><div class="lg" id="totLg"></div></div>
+  <div class="rail" id="rail"></div>
+  <div class="rail-foot">click name → strongest detection<br>◉ toggles visibility</div>
+</nav>
+<main>
+  <div class="top">
+    <span class="file"><b>20250612_053000.wav</b> · ARU-07 · 90 s</span>
+    <div class="ctl">
+      <label>queue <select id="mode">
+        <option value="time">time</option><option value="conf">confidence ↓</option>
+        <option value="species">species</option><option value="uncert">most uncertain</option></select></label>
+      <label><input type="checkbox" id="hideRev"> hide reviewed</label>
+      <label><input type="checkbox" id="auto" checked> auto-advance</label>
+      <label>window <select id="win"><option>5</option><option selected>10</option><option>20</option><option>40</option></select> s</label>
+    </div>
+  </div>
+  <div class="tape" id="tape"><canvas></canvas><div id="tlayer"></div><div class="center"></div><div class="clock" id="clock"></div><div class="pop" id="pop"></div></div>
+  <div class="stripwrap"><div class="striphead"><span>Queue</span><span id="qinfo"></span></div><div class="strip" id="strip"></div></div>
+  <div class="scatter" id="scatter"></div>
+  <div class="keys">
+    <span><kbd>←</kbd><kbd>→</kbd> queue</span><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> accept/reject/unsure/clear</span>
+    <span><kbd>Space</kbd> play</span><span><kbd>C</kbd> class</span><span><kbd>[</kbd><kbd>]</kbd> start ±</span><span><kbd>{</kbd><kbd>}</kbd> end ±</span>
+    <span><kbd>⌫</kbd> delete</span><span><kbd>H</kbd> hide card</span><span><kbd>Z</kbd><kbd>X</kbd> zoom</span><span>drag tape to scrub · wheel to pan</span>
+  </div>
+</main>
+<div class="palette-bg" id="palBg"><div class="palette"><input id="palIn" placeholder="Change class…  type to filter"><div id="palList"></div></div></div>
+<div class="toast" id="toast"><span id="toastTxt"></span><button id="undo">Undo</button></div>
+
+<script src="common.js"></script>
+<script>
+const { DURATION, FMAX, SPECIES, SP, STATUSES, STATUS, Player, fmt, fmtHz, confTxt, hexA, clamp, drag } = SED;
+const DARK_ST = { accept: '#5ef38c', reject: '#ff5c7a', uncertain: '#ffd166', unlabeled: '#56607a' };
+const store = SED.createStore();
+const M = SED.renderSpectrogram({ pps: 80, height: 256, cmap: 'magma' });
+const $ = id => document.getElementById(id);
+const tape = $('tape'), tc = tape.querySelector('canvas'), tlayer = $('tlayer'), pop = $('pop');
+let winSec = 10, center = 5, target = 5, animating = false;
+let hidden = new Set(), threshold = 0.2, popHidden = false, playT = null;
+
+// ---------- queue
+function queue() {
+  let l = store.events.filter(e => !hidden.has(e.sp) && (e.conf ?? 1) >= threshold);
+  if ($('hideRev').checked) l = l.filter(e => e.status === 'unlabeled' || e.id === store.activeId);
+  const m = $('mode').value;
+  const by = {
+    time: (a, b) => a.t0 - b.t0,
+    conf: (a, b) => (b.conf ?? 1) - (a.conf ?? 1),
+    species: (a, b) => a.sp.localeCompare(b.sp) || (b.conf ?? 1) - (a.conf ?? 1),
+    uncert: (a, b) => Math.abs((a.conf ?? 1) - 0.5) - Math.abs((b.conf ?? 1) - 0.5),
+  }[m];
+  return l.sort(by);
+}
+const visible = e => !hidden.has(e.sp) && (e.conf ?? 1) >= threshold;
+
+// ---------- tape (centre-locked spectrogram)
+const view = () => [center - winSec / 2, center + winSec / 2];
+function animateTo(t) {
+  target = t;
+  if (animating) return;
+  animating = true;
+  const step = () => {
+    center += (target - center) * 0.2;
+    if (Math.abs(target - center) < 0.002) { center = target; animating = false; }
+    drawTape();
+    if (animating) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function drawTape() {
+  const { w, h } = SED.fitCanvas(tc), g = tc.getContext('2d'), [a, b] = view();
+  g.fillStyle = '#000'; g.fillRect(0, 0, tc.width, tc.height);
+  SED.drawCrop(g, M, a, b, 0, 0, tc.width, tc.height);
+  const X = t => (t - a) / winSec * w, Y = f => (1 - f / FMAX) * h;
+  let html = '';
+  for (const k of [2, 4, 6, 8, 10]) html += `<span class="fax" style="top:${Y(k * 1000)}px">${k}k</span>`;
+  const stp = winSec <= 10 ? 1 : winSec <= 20 ? 2 : 5;
+  for (let t = Math.ceil(a / stp) * stp; t <= b; t += stp) if (t >= 0 && t <= DURATION) html += `<span class="tax" style="left:${X(t)}px">${fmt(t)}</span>`;
+  for (const e of store.events) {
+    if (e.t1 < a || e.t0 > b || hidden.has(e.sp)) continue;
+    const act = e.id === store.activeId;
+    html += `<div class="tbox st-${e.status}${act ? ' active' : ''}${(e.conf ?? 1) < threshold ? ' dim' : ''}" data-id="${e.id}"
+      style="--c:${SP[e.sp].color};left:${X(e.t0)}px;width:${X(e.t1) - X(e.t0)}px;top:${Y(e.f1)}px;height:${Y(e.f0) - Y(e.f1)}px">
+      <span class="lab">${e.sp} ${confTxt(e)}</span>${act ? '<i class="h l" data-edge="t0"></i><i class="h r" data-edge="t1"></i>' : ''}</div>`;
+  }
+  tlayer.innerHTML = html;
+  $('clock').textContent = fmt(clamp(playT ?? center, 0, DURATION));
+  placePop();
+  drawWindowRect();
+}
+function placePop() {
+  const e = store.active;
+  pop.classList.toggle('hidden', !e || popHidden || Player.playing);
+  if (!e) return;
+  const [a] = view(), w = tape.clientWidth, h = tape.clientHeight;
+  const X = t => (t - a) / winSec * w, Y = f => (1 - f / FMAX) * h;
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let left = X(e.t1) + 22;
+  if (left + pw > w - 10) left = X(e.t0) - pw - 22;
+  if (left < 10) left = w - pw - 10;
+  pop.style.left = left + 'px';
+  pop.style.top = clamp((Y(e.f1) + Y(e.f0)) / 2 - ph / 2, 10, h - ph - 10) + 'px';
+}
+tape.addEventListener('mousedown', e => {
+  if (e.target.closest('.pop')) return;
+  const W = tape.clientWidth, box = e.target.closest('.tbox');
+  if (e.target.dataset.edge) {
+    const ev = store.get(box.dataset.id), edge = e.target.dataset.edge, orig = ev[edge];
+    drag(e, dx => {
+      let v = clamp(orig + dx / W * winSec, 0, DURATION);
+      v = edge === 't0' ? Math.min(v, ev.t1 - 0.1) : Math.max(v, ev.t0 + 0.1);
+      store.update(ev.id, { [edge]: v }, 'drag');
+    });
+    return;
+  }
+  if (box) {
+    const id = box.dataset.id;
+    if (store.activeId !== id) { store.select(id); return; }
+    const ev = store.get(id), o0 = ev.t0, o1 = ev.t1;
+    drag(e, dx => { const d = clamp(dx / W * winSec, -o0, DURATION - o1); store.update(id, { t0: o0 + d, t1: o1 + d }, 'drag'); });
+    return;
+  }
+  const c0 = center;
+  tape.style.cursor = 'grabbing';
+  drag(e, dx => { center = target = clamp(c0 - dx / W * winSec, 0, DURATION); drawTape(); }, () => { tape.style.cursor = ''; });
+});
+tape.addEventListener('wheel', e => {
+  if (e.target.closest('.pop')) return;
+  e.preventDefault();
+  center = target = clamp(center + (e.deltaX || e.deltaY) / tape.clientWidth * winSec, 0, DURATION);
+  drawTape();
+}, { passive: false });
+
+// ---------- popover card
+function renderPop(reason) {
+  const e = store.active;
+  if (!e || reason === 'comment') return;
+  if (reason === 'drag') { const m = pop.querySelector('.meta span'); if (m) m.textContent = `${fmt(e.t0)} → ${fmt(e.t1)}`; return; }
+  const s = SP[e.sp];
+  pop.innerHTML = `
+    <div class="hd"><span class="chip" id="chip" style="--c:${s.color}" title="Change class (C)">${s.name}</span><span class="score">${confTxt(e)}</span></div>
+    <div class="meta"><span>${fmt(e.t0)} → ${fmt(e.t1)}</span><span>${fmtHz(e.f0)}–${fmtHz(e.f1)}</span></div>
+    ${e.model_sp && e.model_sp !== e.sp ? `<div class="warn">relabelled · model said ${e.model_sp}</div>` : ''}
+    <div class="stbtns">${STATUSES.map(st => `<button data-st="${st.v}" class="${e.status === st.v ? 'on' : ''}" style="--sc:${DARK_ST[st.v]}"><b>${st.glyph}</b>${st.label}<kbd>${st.key.toUpperCase()}</kbd></button>`).join('')}</div>
+    <input id="cmt" placeholder="comment…" value="${e.comment.replace(/"/g, '&quot;')}">
+    <div class="row"><button id="pl">▶ play</button><button id="plc">▶ ±2 s</button><button class="del" id="del" title="Delete (⌫)">✕</button></div>`;
+  $('chip').onclick = openPalette;
+  pop.querySelectorAll('[data-st]').forEach(b => b.onclick = () => annotate(b.dataset.st));
+  $('cmt').oninput = ev => store.update(e.id, { comment: ev.target.value }, 'comment');
+  $('cmt').onkeydown = ev => { if (ev.key === 'Enter' || ev.key === 'Escape') ev.target.blur(); };
+  $('pl').onclick = () => playEvent(e, 0.3);
+  $('plc').onclick = () => playEvent(e, 2);
+  $('del').onclick = () => del(e.id);
+}
+
+// ---------- filmstrip
+function renderStrip(scroll) {
+  const q = queue(), strip = $('strip');
+  $('qinfo').textContent = `${q.findIndex(e => e.id === store.activeId) + 1 || '–'} / ${q.length} · threshold ${threshold.toFixed(2)}`;
+  strip.innerHTML = q.map((e, i) => `<div class="card${e.id === store.activeId ? ' active' : ''}" data-id="${e.id}" style="--c:${SP[e.sp].color}">
+      <canvas></canvas><span class="rank">#${i + 1}</span>
+      ${e.status !== 'unlabeled' ? `<span class="badge" style="background:${DARK_ST[e.status]}">${STATUS[e.status].glyph}</span>` : ''}
+      <div class="ft"><span style="color:${SP[e.sp].color}">${e.sp}</span><span>${confTxt(e)}</span></div></div>`).join('');
+  strip.querySelectorAll('.card').forEach(cd => {
+    const e = store.get(cd.dataset.id), c = cd.querySelector('canvas');
+    c.width = 248; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+    const f0 = clamp(e.f0 - 800, 0, FMAX), f1 = clamp(e.f1 + 800, 0, FMAX);
+    SED.drawCrop(g, M, e.t0 - 0.2, e.t1 + 0.2, 0, 0, c.width, c.height, f0, f1);
+  });
+  if (scroll) { const a = strip.querySelector('.active'); if (a) a.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
+}
+$('strip').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) store.select(c.dataset.id); });
+
+// ---------- confidence × time scatter with a draggable threshold
+function renderScatter() {
+  const el = $('scatter'), W = el.clientWidth, H = el.clientHeight, L = 34, R = 12, T = 10, B = 18;
+  const X = t => L + t / DURATION * (W - L - R), Y = c => T + (1 - c) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}">`;
+  s += `<rect id="winr" y="${T}" height="${H - T - B}" fill="rgba(125,249,255,.07)" stroke="rgba(125,249,255,.35)"/>`;
+  for (const c of [0, 0.5, 1]) s += `<line x1="${L}" x2="${W - R}" y1="${Y(c)}" y2="${Y(c)}" stroke="#182030"/><text x="${L - 6}" y="${Y(c) + 3}" text-anchor="end">${c.toFixed(1)}</text>`;
+  for (let t = 0; t <= DURATION; t += 15) s += `<text x="${X(t)}" y="${H - 4}" text-anchor="middle">${fmt(t).replace(/\.0$/, '')}</text>`;
+  for (const e of store.events) {
+    if (hidden.has(e.sp)) continue;
+    const x = X((e.t0 + e.t1) / 2), y = Y(e.conf ?? 1), c = SP[e.sp].color, act = e.id === store.activeId;
+    const r = act ? 7 : 4.5, op = (e.conf ?? 1) < threshold ? 0.25 : 1;
+    let mark;
+    if (e.status === 'accept') mark = `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+    else if (e.status === 'reject') mark = `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}" stroke="${c}" stroke-width="2"/>`;
+    else if (e.status === 'uncertain') mark = `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" transform="rotate(45 ${x} ${y})" fill="none" stroke="${c}" stroke-width="2"/>`;
+    else mark = `<circle cx="${x}" cy="${y}" r="${r}" fill="#07090f" stroke="${c}" stroke-width="1.8"/>`;
+    s += `<g class="dot" data-id="${e.id}" opacity="${op}">${act ? `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="#7df9ff" stroke-width="1.5"/>` : ''}${mark}<circle cx="${x}" cy="${y}" r="9" fill="transparent"/></g>`;
+  }
+  s += `<g class="thr" id="thr"><line x1="${L}" x2="${W - R}" y1="${Y(threshold)}" y2="${Y(threshold)}" stroke="#ff4d8d" stroke-dasharray="5 4" stroke-width="1.5"/>
+        <rect x="${L}" y="${Y(threshold) - 6}" width="${W - L - R}" height="12" fill="transparent"/>
+        <text x="${W - R}" y="${Y(threshold) - 5}" text-anchor="end" style="fill:#ff4d8d">threshold ${threshold.toFixed(2)} — drag</text></g></svg>`;
+  el.innerHTML = s;
+  drawWindowRect();
+  el.querySelector('#thr').addEventListener('mousedown', e => {
+    const r = el.getBoundingClientRect();
+    drag(e, (dx, dy, ev) => { threshold = clamp(1 - (ev.clientY - r.top - T) / (H - T - B), 0, 0.95); renderAll(false); });
+  });
+}
+function drawWindowRect() {
+  const r = document.getElementById('winr'); if (!r) return;
+  const el = $('scatter'), W = el.clientWidth, L = 34, R = 12, [a, b] = view();
+  const X = t => L + clamp(t, 0, DURATION) / DURATION * (W - L - R);
+  r.setAttribute('x', X(a)); r.setAttribute('width', Math.max(1, X(b) - X(a)));
+}
+$('scatter').addEventListener('click', e => { const d = e.target.closest('.dot'); if (d) store.select(d.dataset.id); });
+
+// ---------- species rail
+function renderRail() {
+  const c = store.counts(), n = store.events.length;
+  $('totBar').innerHTML = STATUSES.map(s => `<i style="width:${c[s.v] / n * 100}%;background:${DARK_ST[s.v]}"></i>`).join('');
+  $('totLg').innerHTML = STATUSES.map(s => `<span style="color:${DARK_ST[s.v]}">${s.glyph} ${c[s.v]}</span>`).join('');
+  const act = store.active;
+  $('rail').innerHTML = SPECIES.map(s => {
+    const evs = store.events.filter(e => e.sp === s.code);
+    if (!evs.length) return '';
+    const bins = [0, 0, 0, 0, 0]; evs.forEach(e => bins[Math.min(4, Math.floor((e.conf ?? 1) * 5))]++);
+    const mx = Math.max(...bins);
+    const done = evs.filter(e => e.status !== 'unlabeled').length;
+    return `<div class="sp${act && act.sp === s.code ? ' cur' : ''}${hidden.has(s.code) ? ' off' : ''}" data-sp="${s.code}">
+      <span class="stripe" style="background:${s.color}"></span>
+      <span class="nm">${s.name}</span>
+      <button class="eye" data-eye="${s.code}" title="Show/hide">${hidden.has(s.code) ? '○' : '◉'}</button>
+      <span class="ct">${done}/${evs.length} reviewed</span>
+      <span class="hist" title="confidence histogram 0→1">${bins.map((b, i) => `<i style="height:${b ? 3 + b / mx * 13 : 1}px;background:${hexA(s.color, 0.3 + i * 0.17)}"></i>`).join('')}</span>
+    </div>`;
+  }).join('');
+}
+$('rail').addEventListener('click', e => {
+  const eye = e.target.closest('[data-eye]');
+  if (eye) { const k = eye.dataset.eye; hidden.has(k) ? hidden.delete(k) : hidden.add(k); renderAll(false); return; }
+  const sp = e.target.closest('[data-sp]');
+  if (sp) { hidden.delete(sp.dataset.sp); store.select(store.best(sp.dataset.sp).id); }
+});
+
+// ---------- class palette
+let palIdx = 0;
+function palItems() {
+  const q = $('palIn').value.toLowerCase();
+  return SPECIES.filter(s => (s.name + ' ' + s.code + ' ' + s.sci).toLowerCase().includes(q));
+}
+function renderPalette() {
+  const items = palItems(); palIdx = clamp(palIdx, 0, items.length - 1);
+  $('palList').innerHTML = items.map((s, i) => `<div class="opt${i === palIdx ? ' sel' : ''}" data-sp="${s.code}"><i style="background:${s.color}"></i>${s.name}<small>${s.code}</small></div>`).join('');
+}
+function openPalette() { if (!store.active) return; $('palBg').classList.add('open'); $('palIn').value = ''; palIdx = 0; renderPalette(); $('palIn').focus(); }
+function closePalette() { $('palBg').classList.remove('open'); }
+function choose(code) { store.update(store.activeId, { sp: code }); closePalette(); }
+$('palIn').oninput = () => { palIdx = 0; renderPalette(); };
+$('palIn').onkeydown = e => {
+  if (e.key === 'ArrowDown') { palIdx++; renderPalette(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { palIdx--; renderPalette(); e.preventDefault(); }
+  else if (e.key === 'Enter') { const it = palItems()[palIdx]; if (it) choose(it.code); }
+  else if (e.key === 'Escape') closePalette();
+};
+$('palList').onclick = e => { const o = e.target.closest('[data-sp]'); if (o) choose(o.dataset.sp); };
+$('palBg').onclick = e => { if (e.target.id === 'palBg') closePalette(); };
+
+// ---------- actions
+function annotate(st) {
+  const e = store.active; if (!e) return;
+  store.update(e.id, { status: st });
+  if ($('auto').checked && st !== 'unlabeled') store.step(1, queue());
+}
+let lastDeleted = null, toastTimer = 0;
+function del(id) {
+  lastDeleted = store.remove(id);
+  $('toastTxt').textContent = `Deleted ${lastDeleted.sp} @ ${fmt(lastDeleted.t0)}`;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4000);
+}
+$('undo').onclick = () => { if (lastDeleted) store.add(lastDeleted); lastDeleted = null; $('toast').classList.remove('show'); };
+function playEvent(e, pad) {
+  tape.classList.add('playing');
+  Player.play(e.t0 - pad, e.t1 + pad, t => { playT = t; center = target = t; drawTape(); },
+    () => { playT = null; tape.classList.remove('playing'); placePop(); if (store.active) animateTo((store.active.t0 + store.active.t1) / 2); });
+}
+
+document.addEventListener('keydown', e => {
+  if ($('palBg').classList.contains('open')) return;
+  if (SED.isTyping(e)) return;
+  const ev = store.active, k = e.key;
+  const st = STATUSES.find(s => s.key === k.toLowerCase());
+  if (st && !e.metaKey && !e.ctrlKey) { annotate(st.v); return; }
+  if (k === 'ArrowRight' || k === 'j') store.step(1, queue());
+  else if (k === 'ArrowLeft' || k === 'k') store.step(-1, queue());
+  else if (k === ' ') { e.preventDefault(); if (Player.playing) Player.stop(); else if (ev) playEvent(ev, 0.3); }
+  else if (k === 'c' && ev) { e.preventDefault(); openPalette(); }
+  else if (k === 'h') { popHidden = !popHidden; placePop(); }
+  else if (k === 'z' || k === 'x') { const opts = [5, 10, 20, 40]; winSec = opts[clamp(opts.indexOf(winSec) + (k === 'z' ? -1 : 1), 0, 3)]; $('win').value = winSec; drawTape(); }
+  else if ((k === 'Backspace' || k === 'Delete') && ev) del(ev.id);
+  else if (ev && '[]{}'.includes(k)) {
+    const edge = '[]'.includes(k) ? 't0' : 't1', d = '[{'.includes(k) ? -0.05 : 0.05;
+    store.update(ev.id, { [edge]: clamp(ev[edge] + d, 0, DURATION) });
+  }
+});
+$('mode').onchange = () => renderAll(true);
+$('hideRev').onchange = () => renderAll(true);
+$('win').onchange = e => { winSec = +e.target.value; drawTape(); };
+
+function renderAll(scroll) { renderRail(); renderStrip(scroll); renderScatter(); drawTape(); }
+store.on(reason => {
+  if (reason === 'comment') { renderStrip(false); return; }
+  renderPop(reason);
+  if (reason === 'drag') { drawTape(); return; }
+  renderAll(reason === 'select' || reason === 'add' || reason === 'remove');
+  if ((reason === 'select' || reason === 'add' || reason === 'remove') && store.active) animateTo((store.active.t0 + store.active.t1) / 2);
+});
+window.addEventListener('resize', () => renderAll(false));
+const first = queue()[0];
+center = target = (first.t0 + first.t1) / 2;
+store.select(first.id);
+</script>
+</body>
+</html>
