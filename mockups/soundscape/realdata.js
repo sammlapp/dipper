@@ -89,66 +89,126 @@
       }
     }
   }
-  function spectrogram(samples, sampleRate, { nfft, hop }) {
-    const H = nfft / 2, W = Math.max(1, Math.floor((samples.length - nfft) / hop) + 1);
-    const win = Float32Array.from({ length: nfft }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (nfft - 1)));
-    const db = new Float32Array(W * H), re = new Float32Array(nfft), im = new Float32Array(nfft);
-    for (let x = 0; x < W; x++) {
-      for (let i = 0; i < nfft; i++) { re[i] = samples[x * hop + i] * win[i]; im[i] = 0; }
-      fft(re, im);
-      for (let k = 0; k < H; k++) db[(H - 1 - k) * W + x] = 10 * Math.log10(re[k + 1] ** 2 + im[k + 1] ** 2 + 1e-12);
-    }
-    // Plain dB spectrogram: the top of the range is the 99.9th percentile, shown over a fixed dynamic range.
-    const DYNAMIC_RANGE_DB = 50;
-    const sorted = Float32Array.from(db).sort();
-    const hi = sorted[Math.floor(sorted.length * 0.999)], lo = hi - DYNAMIC_RANGE_DB, L = lut(CMAPS.gray);
-    const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    const g = canvas.getContext('2d'), img = g.createImageData(W, H);
-    for (let i = 0; i < W * H; i++) {
-      const k = Math.round(255 * clamp((db[i] - lo) / (hi - lo), 0, 1)) * 3;
-      img.data[i * 4] = L[k]; img.data[i * 4 + 1] = L[k + 1]; img.data[i * 4 + 2] = L[k + 2]; img.data[i * 4 + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    return { canvas, pps: sampleRate / hop, height: H, duration: samples.length / sampleRate, fmax: sampleRate / 2 };
+  // Periodic Tukey window (scipy.signal.get_window(('tukey', alpha), n), the scipy.signal.spectrogram default)
+  function tukeyWindow(n, alpha) {
+    return Float32Array.from({ length: n }, (_, i) => {
+      const x = i / n;   // periodic: a symmetric window of n + 1 points without its last point
+      if (x < alpha / 2) return 0.5 * (1 + Math.cos(2 * Math.PI / alpha * (x - alpha / 2)));
+      if (x > 1 - alpha / 2) return 0.5 * (1 + Math.cos(2 * Math.PI / alpha * (x - 1 + alpha / 2)));
+      return 1;
+    });
   }
 
-  const basename = p => p.split(/[\\/]/).pop();
+  // Power spectrogram in dB, computed like the Dipper backend's /clip endpoint (scipy.signal.spectrogram
+  // defaults: Tukey(0.25) window, per-frame mean removal, one-sided PSD density scaling; 50% overlap),
+  // so the same dB range looks the same in both. Long recordings use a larger hop so the image stays
+  // within maxWidth columns (browsers cap canvas width at ~65k px; a 5-minute 32 kHz file at hop 256 is 37k).
+  // Rows run from the highest frequency bin (top) down to the first bin above DC.
+  function stft(samples, sampleRate, { nfft, maxWidth }) {
+    const hop = Math.max(nfft / 2, Math.ceil((samples.length - nfft) / (maxWidth - 1)));
+    const H = nfft / 2, W = Math.max(1, Math.floor((samples.length - nfft) / hop) + 1);
+    const win = tukeyWindow(nfft, 0.25);
+    const scale = 1 / (sampleRate * win.reduce((a, w) => a + w * w, 0));
+    const db = new Float32Array(W * H), re = new Float32Array(nfft), im = new Float32Array(nfft);
+    for (let x = 0; x < W; x++) {
+      const o = x * hop;
+      let mean = 0;
+      for (let i = 0; i < nfft; i++) mean += samples[o + i];
+      mean /= nfft;
+      for (let i = 0; i < nfft; i++) { re[i] = (samples[o + i] - mean) * win[i]; im[i] = 0; }
+      fft(re, im);
+      for (let k = 1; k <= H; k++) {
+        const onesided = k < H ? 2 : 1;   // the Nyquist bin has no negative-frequency twin
+        db[(H - k) * W + x] = 10 * Math.log10(onesided * scale * (re[k] ** 2 + im[k] ** 2) + 1e-30);
+      }
+    }
+    return { db, W, H, pps: sampleRate / hop };
+  }
 
-  function buildDataset({ wav, csvText, audioName }) {
-    const { samples, sampleRate } = parseWav(wav);
+  // dB values -> greyscale image, with dbRange = [lo, hi] mapped to the ends of the colormap
+  function colorize({ db, W, H }, [lo, hi], canvas) {
+    const L = lut(CMAPS.gray);
+    canvas.width = W; canvas.height = H;
+    const g = canvas.getContext('2d'), img = g.createImageData(W, H), px = img.data;
+    for (let i = 0; i < W * H; i++) {
+      const k = Math.round(255 * clamp((db[i] - lo) / (hi - lo), 0, 1)) * 3;
+      px[i * 4] = L[k]; px[i * 4 + 1] = L[k + 1]; px[i * 4 + 2] = L[k + 2]; px[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }
+
+  // ---- Labels CSV -> one entry per recording (the `file` column). Parsed once; each recording keeps
+  // its own event store so review work survives moving between files.
+  function parseLabels(csvText) {
     const rows = parseCsv(csvText);
-    const cols = Object.keys(rows[0] || {});
-    const need = ['start_time', 'end_time'];
+    if (!rows.length) throw new Error('The labels CSV has no rows');
+    const cols = Object.keys(rows[0]);
+    for (const c of ['file', 'start_time', 'end_time'])
+      if (!cols.includes(c)) throw new Error(`Labels CSV has no "${c}" column (columns: ${cols.join(', ')})`);
     const speciesCol = ['species', 'class', 'label'].find(c => cols.includes(c));
-    for (const c of need) if (!cols.includes(c)) throw new Error(`Labels CSV has no "${c}" column (columns: ${cols.join(', ')})`);
     if (!speciesCol) throw new Error(`Labels CSV needs a species/class/label column (columns: ${cols.join(', ')})`);
     const scoreCol = ['score', 'confidence', 'conf'].find(c => cols.includes(c)) ?? null;
     const freqCols = ['low_f', 'high_f'].every(c => cols.includes(c)) ? ['low_f', 'high_f']
       : ['low_freq', 'high_freq'].every(c => cols.includes(c)) ? ['low_freq', 'high_freq'] : null;
-    // Keep only rows for this recording when the CSV covers several files.
-    const mine = cols.includes('file') ? rows.filter(r => basename(r.file) === audioName) : rows;
-    if (!mine.length) throw new Error(`No labels in the CSV refer to ${audioName}`);
 
-    const M = spectrogram(samples, sampleRate, { nfft: 512, hop: 128 });
-    const names = [...new Set(mine.map(r => r[speciesCol]))];
-    const SPECIES = [], SP = {};
-    names.forEach((name, i) => {
+    // One species catalogue for the whole CSV, so codes and thresholds carry across recordings.
+    const SPECIES = [], SP = {}, codeOf = {};
+    for (const name of [...new Set(rows.map(r => r[speciesCol]))].sort()) {
       let code = alphaCode(name);
       for (let n = 2; SP[code]; n++) code = code.slice(0, 3) + n;
-      const sp = { code, name, sci: '', color: PALETTE[i % PALETTE.length] };
-      SPECIES.push(sp); SP[code] = sp;
+      const sp = { code, name, sci: '', color: PALETTE[0] };
+      SPECIES.push(sp); SP[code] = sp; codeOf[name] = code;
+    }
+
+    const byFile = new Map();
+    rows.forEach((r, i) => {
+      if (!byFile.has(r.file)) byFile.set(r.file, []);
+      byFile.get(r.file).push({
+        id: 'r' + (i + 1), sp: codeOf[r[speciesCol]], model_sp: codeOf[r[speciesCol]],
+        t0: +r.start_time, t1: +r.end_time,
+        f0: freqCols ? +r[freqCols[0]] : null, f1: freqCols ? +r[freqCols[1]] : null,
+        conf: scoreCol ? +r[scoreCol] : null, status: 'unlabeled', comment: '',
+      });
     });
-    const codeOf = Object.fromEntries(SPECIES.map(s => [s.name, s.code]));
-    const events = mine.map((r, i) => ({
-      id: 'r' + (i + 1), sp: codeOf[r[speciesCol]], model_sp: codeOf[r[speciesCol]],
-      t0: +r.start_time, t1: +r.end_time,
-      f0: freqCols ? +r[freqCols[0]] : null, f1: freqCols ? +r[freqCols[1]] : null,
-      conf: scoreCol ? +r[scoreCol] : null, status: 'unlabeled', comment: '',
-    })).sort((a, b) => a.t0 - b.t0);
-    const scores = events.map(e => e.conf).filter(v => v != null);
+    const paths = [...byFile.keys()].sort();
+    // Display names: the part of each path after the directory shared by all of them
+    // (recordings are often all called e.g. 20200425_114000_0s-300s.wav in different folders).
+    const dirs = paths.map(p => p.split(/[\\/]/).slice(0, -1));
+    let common = 0;
+    while (dirs.every(d => d.length > common && d[common] === dirs[0][common])) common++;
+    const files = paths.map(path => ({
+      path, name: path.split(/[\\/]/).slice(common).join('/'), store: createStore(byFile.get(path)),
+    }));
+
     // Scores may be probabilities (0–1) or raw logits; the UI scales bars/thresholds to the observed range.
-    const scoreRange = scores.length ? [Math.min(0, ...scores), Math.max(1, Math.ceil(Math.max(...scores)))] : [0, 1];
+    // (reduce, not Math.min(...scores): a CSV can hold more rows than a call can take arguments)
+    const scores = scoreCol ? rows.map(r => +r[scoreCol]) : [];
+    const scoreRange = scores.length
+      ? [scores.reduce((m, v) => Math.min(m, v), 0), Math.ceil(scores.reduce((m, v) => Math.max(m, v), 1))] : [0, 1];
+    return {
+      files, SPECIES, SP, scoreRange, hasFreq: !!freqCols,
+      model: cols.includes('model') ? rows[0].model : null,
+    };
+  }
+
+  // ---- One recording of a parsed labels CSV, ready for the review UI
+  // specSettings: { windowSize, dbRange } (see setSpectrogram below)
+  function buildRecording(labels, entry, wav, specSettings) {
+    const { samples, sampleRate } = parseWav(wav);
+    // M is what the UI draws from (common.js drawCrop). setSpectrogram updates it in place: a new window
+    // size recomputes the STFT, a new dB range only recolours the cached dB values.
+    const M = { canvas: document.createElement('canvas'), pps: 0, height: 0, duration: samples.length / sampleRate, fmax: sampleRate / 2 };
+    let spec = null, windowSize = null;
+    function setSpectrogram({ windowSize: n, dbRange }) {
+      if (n !== windowSize) { spec = stft(samples, sampleRate, { nfft: n, maxWidth: 32768 }); windowSize = n; }
+      colorize(spec, dbRange, M.canvas);
+      M.pps = spec.pps; M.height = spec.H;
+    }
+    setSpectrogram(specSettings);
+    // Colours are reassigned per recording (in order of first detection) so the species
+    // present in this file stay distinguishable, whatever their number across the whole CSV.
+    const present = [...new Set(entry.store.byTime().map(e => e.sp))];
+    present.forEach((code, i) => { labels.SP[code].color = PALETTE[i % PALETTE.length]; });
 
     const Player = makePlayer(ctx => {
       const buf = ctx.createBuffer(1, samples.length, sampleRate);
@@ -156,11 +216,10 @@
       return buf;
     });
     return {
-      DURATION: M.duration, FMAX: M.fmax, SPECIES, SP, M, Player, store: createStore(events),
-      scoreRange, hasFreq: !!freqCols, audioName, sampleRate,
-      model: cols.includes('model') ? mine[0].model : null,
+      DURATION: M.duration, FMAX: M.fmax, SPECIES: labels.SPECIES, SP: labels.SP, M, setSpectrogram, Player, store: entry.store,
+      scoreRange: labels.scoreRange, hasFreq: labels.hasFreq, audioName: entry.name, sampleRate, model: labels.model,
     };
   }
 
-  window.REAL = { buildDataset, alphaCode };
+  window.REAL = { parseLabels, buildRecording, alphaCode };
 })();

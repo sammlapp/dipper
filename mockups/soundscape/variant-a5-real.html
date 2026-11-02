@@ -19,12 +19,17 @@
   header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; background: var(--ink); color: #e9eef3; flex: none; }
   header .brand { font-weight: 700; letter-spacing: .02em; }
   header .brand span { font-weight: 400; opacity: .6; margin-left: 6px; }
-  header .file { opacity: .85; }
-  header .prog { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  header .file { opacity: .85; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fnav { display: flex; align-items: center; gap: 4px; flex: none; }
+  .fnav button { background: #2b3a4a; border-color: #3b4c5e; color: #e9eef3; padding: 3px 9px; }
+  .fnav button:hover { background: #34465a; }
+  .fnav button:disabled { opacity: .35; cursor: not-allowed; }
+  .fnav select { font: inherit; background: #2b3a4a; color: #e9eef3; border: 1px solid #3b4c5e; border-radius: 6px; padding: 3px 6px; width: 30vw; text-overflow: ellipsis; }
+  header .prog { margin-left: auto; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
   .pbar { width: 220px; height: 8px; border-radius: 4px; background: #2b3a4a; display: flex; overflow: hidden; }
   .pbar i { display: block; height: 100%; }
 
-  .work { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 14px; gap: 6px; }
+  .work { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 14px; gap: 6px; }
   .toolbar { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: nowrap; height: 30px; white-space: nowrap; }
   .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
   .toolbar label { display: flex; gap: 4px; align-items: center; color: var(--muted); }
@@ -214,6 +219,14 @@
   /* ---------- popovers */
   .pop { position: fixed; z-index: 50; width: 280px; background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(15,23,42,.22), 0 0 0 1px var(--line); padding: 14px; display: none; }
   .pop.open { display: block; }
+  .specset { width: 320px; }
+  .specset h4 { margin: 0 0 10px; display: flex; align-items: center; }
+  .specset .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 4px; color: #334155; }
+  .specset .slider { display: grid; grid-template-columns: 52px 1fr 64px; align-items: center; gap: 8px; margin: 2px 0; color: var(--muted); font-size: 12px; }
+  .specset .slider input { width: 100%; accent-color: var(--accent); }
+  .specset .slider b { text-align: right; font-weight: 600; color: var(--ink); }
+  .specset .hint { font-size: 11.5px; color: var(--muted); margin: 8px 0 10px; line-height: 1.4; }
+  #specBtn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .pop .ph { display: flex; gap: 8px; align-items: center; }
   .pop .ph b { font-size: 14px; }
   .pop .ph i { font-style: italic; color: var(--muted); font-size: 11.5px; display: block; }
@@ -251,6 +264,9 @@
   .lcard .hint { font-size: 12px; }
   .lcard code { background: #f1f5f9; padding: 0 4px; border-radius: 3px; }
   .lmsg { color: var(--accent); font-weight: 600; }
+  .busy { position: absolute; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(238,241,244,.72); }
+  .busy.on { display: grid; }
+  .busy div { background: #fff; border-radius: 10px; padding: 14px 20px; box-shadow: 0 10px 30px rgba(15,23,42,.15); max-width: 560px; }
   .err { color: #b91c1c; font-weight: 600; white-space: pre-wrap; }
   .segctl button:disabled { opacity: .35; cursor: not-allowed; }
   kbd { font-family: inherit; font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fafbfc; }
@@ -259,10 +275,12 @@
 <body>
 <header>
   <div class="brand">Dipper <span>Soundscape review · A5 (real data)</span></div>
+  <div class="fnav"><button id="fPrev" title="Previous file (Shift+J)">‹</button><select id="fSel" class="mono" title="Recording"></select><button id="fNext" title="Next file (Shift+K)">›</button></div>
   <div class="file mono" id="fileInfo"></div>
   <div class="prog"><div class="pbar" id="pbar"></div><span id="ptext" class="mono"></span></div>
 </header>
 <section class="work">
+  <div class="busy" id="busy"><div><div class="lmsg" id="busyMsg"></div><div class="err" id="busyErr"></div></div></div>
   <div class="toolbar">
     <button id="transport" title="Play from cursor (Space)">▶</button>
     <span id="clock" class="mono"></span>
@@ -276,6 +294,8 @@
     </span>
     <label><input type="checkbox" id="autoAdv" checked> Auto-advance</label>
     <label title="Prev / next / auto-advance skip events that already have an annotation"><input type="checkbox" id="onlyUnrev"> Unreviewed only</label>
+    <div class="sep"></div>
+    <button id="specBtn" title="Spectrogram settings: window size and dB range">Spectrogram ⚙</button>
     <div class="tb-right">
       <span class="legend"><span><i></i>unreviewed</span><span><i style="border-style:solid;background:#64748b"></i>accepted</span>
         <span><i style="border-style:dashed"></i>uncertain</span><span><i style="border:1px solid #64748b;opacity:.3"></i>rejected</span></span>
@@ -302,22 +322,23 @@
   </div>
 </section>
 <div class="loader" id="loader"><div class="lcard">
-  <h2>Load a recording and its labels</h2>
-  <p>Drop a <b>WAV</b> and an SED <b>labels CSV</b> anywhere on this page, or choose them:</p>
-  <div class="picks">
-    <label class="pick" id="pickWavL"><input type="file" id="pickWav" accept=".wav,audio/wav"><span>🎵</span><b id="wavName">Choose audio…</b></label>
+  <h2>Open a labels CSV</h2>
+  <p>Drop an SED <b>labels CSV</b> anywhere on this page, or choose it. Recordings are opened one at a time, in the order of the CSV's <code>file</code> column; the audio is read through the Dipper backend.</p>
+  <div class="picks" style="grid-template-columns:1fr">
     <label class="pick" id="pickCsvL"><input type="file" id="pickCsv" accept=".csv,text/csv"><span>🏷</span><b id="csvName">Choose labels…</b></label>
   </div>
-  <p class="hint">CSV columns: <code>start_time</code>, <code>end_time</code>, <code>species</code> (or class / label); optional <code>score</code>, <code>file</code> (rows for other files are ignored), <code>low_f</code>/<code>high_f</code>.</p>
+  <p class="hint">CSV columns: <code>file</code> (absolute path to the audio), <code>start_time</code>, <code>end_time</code>, <code>species</code> (or class / label); optional <code>score</code>, <code>model</code>, <code>low_f</code>/<code>high_f</code>. WAV audio only.</p>
   <div class="lmsg" id="loadMsg"></div><div class="err" id="loadErr"></div>
 </div></div>
 <div class="pop" id="pop"></div>
+<div class="pop specset" id="specSet"></div>
 <div class="combo-list" id="clsList"></div>
 <div class="help-bg" id="helpBg"><div class="help">
   <h3>Keyboard &amp; mouse <button id="helpX">✕</button></h3>
   <dl>
     <dt><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Accept / reject / uncertain / unlabeled</dd>
     <dt><kbd>J</kbd> <kbd>K</kbd> or <kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next event (above threshold; within the focused species if focused; unreviewed only if that box is ticked)</dd>
+    <dt><kbd>Shift</kbd> + <kbd>J</kbd> <kbd>K</kbd></dt><dd>Previous / next recording (or ‹ › in the header). Stepping past the last event of a recording opens the next one</dd>
     <dt><kbd>Space</kbd></dt><dd>Play from the cursor / pause (the cursor stays where it stopped)</dd>
     <dt><kbd>P</kbd></dt><dd>Play the selected event only</dd>
     <dt>Click spectrogram or lanes</dt><dd>Set the playback cursor (jumps playback if already playing)</dd>
@@ -340,18 +361,30 @@
 <script src="realdata.js"></script>
 <script>
 const { STATUSES, STATUS, fmt, fmtHz, confTxt, hexA, clamp, drag } = SED;
+// Spectrogram display defaults: the same as the app's review settings (ReviewSettings.js)
+const SPEC_DEFAULTS = { windowSize: 512, dbRange: [-110, -30] };
+const SPEC_WINDOW_SIZES = [256, 512, 1024, 2048];
+const SPEC_DB_LIMITS = [-150, 0], SPEC_MIN_DB_SPAN = 5;
+const SPEC_STORAGE_KEY = 'dipper.soundscape.spectrogram';
 
-// Everything below runs once a recording + labels have been loaded (see the loader at the end).
-function start(D) {
+// One review session per recording (see the file manager at the end). S holds what carries over between
+// recordings (thresholds, display mode, zoom, split height, spectrogram settings). nav.fileStep(dir, enter)
+// opens the previous/next recording and returns false at either end of the list; nav.busy(msg) shows or
+// (with '') hides the loading overlay. Returns a teardown function.
+function start(D, S, nav) {
 const { DURATION, FMAX, SPECIES, SP, M, Player, store } = D;
+// Every listener this session adds to a persistent element goes through `on`, so teardown removes them all.
+const ac = new AbortController();
+const on = (el, type, fn, opts = {}) => el.addEventListener(type, fn, { ...opts, signal: ac.signal });
 // Scores may be probabilities or raw logits: bars, fills, thresholds and histograms use the observed range.
 const [SLO, SHI] = D.scoreRange;
 const sNorm = v => clamp((v - SLO) / (SHI - SLO), 0, 1);
 const fmtThr = v => (SHI - SLO <= 1 ? v.toFixed(2).replace(/^0/, '') : v.toFixed(1));
 const ZOOMS = [2, 4, 8, 15, 30, 60, 90].filter(z => z < DURATION);
-const view = { t: 0, len: Math.min(10, DURATION), f0: 0, f1: FMAX };   // f0/f1: visible frequency range (Hz)
-const thr = Object.fromEntries(SPECIES.map(s => [s.code, SLO]));
-let mode = 'time', focusSp = null, popSp = null;
+const view = { t: 0, len: Math.min(S.viewLen, DURATION), f0: 0, f1: FMAX };   // f0/f1: visible frequency range (Hz)
+const thr = S.thr;
+SPECIES.forEach(s => { if (!(s.code in thr)) thr[s.code] = SLO; });
+let mode = S.mode, focusSp = null, popSp = null;
 let cursorT = 0, playingEventOnly = false, hoverId = null, drafting = null;
 const $ = id => document.getElementById(id);
 const spec = $('spec'), specCanvas = spec.querySelector('canvas'), boxes = $('boxes'), lanes = $('lanes'), lanesWrap = $('lanesWrap');
@@ -368,24 +401,24 @@ const navList = () => store.byTime().filter(e => passes(e) && (!focusSp || e.sp 
   && (!$('onlyUnrev').checked || e.status === 'unlabeled'));
 const unfocused = e => focusSp && e.sp !== focusSp;
 
+// Past the first/last event, stepping continues into the previous/next recording.
 function step(dir) {
   const l = navList(), a = store.active;
-  if (!l.length) return;
   let j;
   if (!a) j = dir > 0 ? 0 : l.length - 1;
   else {
     const i = l.findIndex(e => e.id === a.id);
-    if (i >= 0) j = clamp(i + dir, 0, l.length - 1);
+    if (i >= 0) j = i + dir;
     else if (dir > 0) j = l.findIndex(e => e.t0 > a.t0);
     else j = l.map(e => e.t0 < a.t0).lastIndexOf(true);
-    if (j < 0) return;
   }
-  store.select(l[j].id);
+  if (j >= 0 && j < l.length) { store.select(l[j].id); return; }
+  if (!nav.fileStep(dir, dir > 0 ? 'first' : 'last')) toast(dir > 0 ? 'End of the last recording' : 'Start of the first recording', 'center');
 }
 
 // The lanes end before the spectrogram does, so the view may scroll until the end of the
 // recording reaches the end of the lanes (the spectrogram shows empty space past the end).
-function setView(t, len = view.len) { view.len = len; view.t = clamp(t, 0, Math.max(0, DURATION - lanesSpan())); renderView(); }
+function setView(t, len = view.len) { view.len = S.viewLen = len; view.t = clamp(t, 0, Math.max(0, DURATION - lanesSpan())); renderView(); }
 // Keep the selected event inside the part of the view that the lanes cover.
 function ensureVisible(e) {
   const span = lanesSpan();
@@ -406,7 +439,7 @@ function renderBrush() {
   $('brush').style.width = view.len / DURATION * 100 + '%';
   $('brushLanes').style.width = (1 - lanesWrap.clientWidth / spec.clientWidth) * 100 + '%';
 }
-$('ov').addEventListener('mousedown', e => {
+on($('ov'), 'mousedown', e => {
   const r = $('ov').getBoundingClientRect();
   if (e.target.id !== 'brush') setView((e.clientX - r.left) / r.width * DURATION - view.len / 2);
   const start = view.t;
@@ -459,7 +492,7 @@ function renderBoxes() {
   }
   boxes.innerHTML = html;
 }
-spec.addEventListener('mousedown', e => {
+on(spec, 'mousedown', e => {
   const r = spec.getBoundingClientRect(), W = spec.clientWidth;
   const boxEl = e.target.closest('.box');
   if (e.target.dataset.edge) {
@@ -502,8 +535,8 @@ spec.addEventListener('mousedown', e => {
   drag(e, dx => { spec.style.cursor = 'grabbing'; setView(start - dx / W * view.len); },
     moved => { spec.style.cursor = ''; if (!moved) cursorClick(xToT(x)); });
 });
-spec.addEventListener('mousemove', e => { if (mode === 'box') { const b = e.target.closest('[data-id]'); setHover(b ? b.dataset.id : null); } });
-spec.addEventListener('wheel', e => {
+on(spec, 'mousemove', e => { if (mode === 'box') { const b = e.target.closest('[data-id]'); setHover(b ? b.dataset.id : null); } });
+on(spec, 'wheel', e => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) {
     const r = spec.getBoundingClientRect(), tAt = xToT(e.clientX - r.left);
@@ -516,7 +549,7 @@ spec.addEventListener('wheel', e => {
 const MIN_FREQ_SPAN = 500;   // Hz
 function bindFreqHandle(el, end) {   // end: 'f1' (top) or 'f0' (bottom)
   const prev = $('fprev'), label = prev.querySelector('b');
-  el.addEventListener('mousedown', e => {
+  on(el, 'mousedown', e => {
     e.preventDefault();
     const r = spec.getBoundingClientRect(), H = spec.clientHeight, span = view.f1 - view.f0;
     let f = view[end];
@@ -536,7 +569,7 @@ function bindFreqHandle(el, end) {   // end: 'f1' (top) or 'f0' (bottom)
       if (moved) { view[end] = f; renderView(); }
     });
   });
-  el.addEventListener('dblclick', () => { view[end] = end === 'f1' ? FMAX : 0; renderView(); });
+  on(el, 'dblclick', () => { view[end] = end === 'f1' ? FMAX : 0; renderView(); });
 }
 bindFreqHandle($('fhTop'), 'f1');
 bindFreqHandle($('fhBot'), 'f0');
@@ -583,7 +616,7 @@ function renderChips() {
       <button class="fbtn" data-focus="${s.code}" title="Focus on ${s.name}">${focusSp === s.code ? '◉' : '◎'}</button></span>`;
   }).join('');
 }
-lanes.addEventListener('mousedown', e => {
+on(lanes, 'mousedown', e => {
   const reg = e.target.closest('.reg');
   if (!reg) { cursorClick(xToT(e.clientX - lanes.getBoundingClientRect().left)); return; }
   const id = reg.dataset.id;
@@ -604,11 +637,11 @@ lanes.addEventListener('mousedown', e => {
       moved => { if (moved) pushUndo({ kind: 'edit', id, before, label: `move ${ev.sp}` }); });
   }
 });
-lanes.addEventListener('mousemove', e => { const b = e.target.closest('.reg'); setHover(b ? b.dataset.id : null); });
-lanes.addEventListener('mouseleave', () => setHover(null));
+on(lanes, 'mousemove', e => { const b = e.target.closest('.reg'); setHover(b ? b.dataset.id : null); });
+on(lanes, 'mouseleave', () => setHover(null));
 // Wheel over the lanes: sideways swipe / shift-scroll pans, ⌘/ctrl zooms, plain vertical scroll
 // scrolls the rows when they overflow and otherwise pans like the spectrogram.
-lanesWrap.addEventListener('wheel', e => {
+on(lanesWrap, 'wheel', e => {
   const r = lanesWrap.getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) {
     e.preventDefault();
@@ -626,18 +659,18 @@ lanesWrap.addEventListener('wheel', e => {
 
 // ---------- resizable split between spectrogram and lanes/panel
 const DEFAULT_BOTTOM = 240;
-let bottomH = DEFAULT_BOTTOM;
-function applyBottom() { document.documentElement.style.setProperty('--bottomH', bottomH + 'px'); renderView(); }
-$('splitter').addEventListener('mousedown', e => {
+let bottomH = S.bottomH;
+function applyBottom() { S.bottomH = bottomH; document.documentElement.style.setProperty('--bottomH', bottomH + 'px'); renderView(); }
+on($('splitter'), 'mousedown', e => {
   e.preventDefault();
   const h0 = bottomH, sp = $('splitter');
   sp.classList.add('dragging'); document.body.classList.add('resizing');
   drag(e, (dx, dy) => { bottomH = clamp(h0 - dy, 110, window.innerHeight - 300); applyBottom(); },
     () => { sp.classList.remove('dragging'); document.body.classList.remove('resizing'); });
 });
-$('splitter').addEventListener('dblclick', () => { bottomH = DEFAULT_BOTTOM; applyBottom(); });
+on($('splitter'), 'dblclick', () => { bottomH = DEFAULT_BOTTOM; applyBottom(); });
 let clickTimer = 0;
-$('chips').addEventListener('click', e => {
+on($('chips'), 'click', e => {
   const f = e.target.closest('[data-focus]'), sp = e.target.closest('[data-sp]');
   if (f) toggleFocus(f.dataset.focus);
   else if (sp) {
@@ -646,7 +679,7 @@ $('chips').addEventListener('click', e => {
     clickTimer = setTimeout(() => { const b = store.best(code); if (b) store.select(b.id); openPop(code, el); }, 220);
   }
 });
-$('chips').addEventListener('dblclick', e => {
+on($('chips'), 'dblclick', e => {
   const sp = e.target.closest('.nm'); if (!sp) return;
   clearTimeout(clickTimer); toggleFocus(sp.dataset.sp);
 });
@@ -712,7 +745,66 @@ function renderHist() {
   const above = evs.filter(e => e.conf >= t), rev = above.filter(e => e.status !== 'unlabeled').length;
   $('psum').innerHTML = `<b>${above.length}</b> of ${evs.length} detections above threshold · ${rev} reviewed<br><span class="muted">${evs.length - above.length} hidden from review and navigation</span>`;
 }
-document.addEventListener('mousedown', e => { if (popSp && !e.target.closest('.pop') && !e.target.closest('.nm')) closePop(); });
+on(document, 'mousedown', e => { if (popSp && !e.target.closest('.pop') && !e.target.closest('.nm')) closePop(); });
+
+// ---------- spectrogram settings: window size (recomputes the STFT) and dB range (recolours only).
+// Shared across recordings through S.spec and remembered in localStorage.
+let specRaf = 0;
+function applySpec(recompute) {
+  localStorage.setItem(SPEC_STORAGE_KEY, JSON.stringify(S.spec));
+  cancelAnimationFrame(specRaf);
+  const redraw = () => { D.setSpectrogram(S.spec); renderOverview(); renderView(); };
+  if (recompute) { nav.busy('Computing spectrogram…'); setTimeout(() => { redraw(); nav.busy(''); }, 30); }
+  else specRaf = requestAnimationFrame(redraw);   // slider drags: at most one recolour per frame
+}
+function renderSpecPanel() {
+  const { windowSize, dbRange: [lo, hi] } = S.spec, [MIN, MAX] = SPEC_DB_LIMITS;
+  const sr = D.sampleRate, binHz = sr / windowSize, frameMs = windowSize / sr * 1000;
+  $('specSet').innerHTML = `
+    <h4>Spectrogram <button class="x" id="specX">✕</button></h4>
+    <div class="srow"><span>Window size</span><span class="segctl">${SPEC_WINDOW_SIZES.map(n =>
+      `<button data-win="${n}" class="${n === windowSize ? 'on' : ''}">${n}</button>`).join('')}</span></div>
+    <div class="hint">${windowSize} samples = ${frameMs.toFixed(1)} ms per frame, ${binHz.toFixed(1)} Hz per frequency bin at ${(sr / 1000).toFixed(sr % 1000 ? 2 : 0)} kHz.
+      Smaller windows sharpen timing; larger windows sharpen pitch.</div>
+    <div class="srow"><span>dB range</span></div>
+    <label class="slider"><span>Floor</span><input type="range" id="dbLo" min="${MIN}" max="${MAX}" step="1" value="${lo}"><b class="mono" id="dbLoTxt">${lo} dB</b></label>
+    <label class="slider"><span>Ceiling</span><input type="range" id="dbHi" min="${MIN}" max="${MAX}" step="1" value="${hi}"><b class="mono" id="dbHiTxt">${hi} dB</b></label>
+    <div class="hint">Levels at or below the floor are white, at or above the ceiling black. Lowering both brightens
+      quiet sounds; a narrower range increases contrast.</div>
+    <button id="specReset">Reset to defaults (${SPEC_DEFAULTS.windowSize}, ${SPEC_DEFAULTS.dbRange[0]} to ${SPEC_DEFAULTS.dbRange[1]} dB)</button>`;
+  $('specX').onclick = () => toggleSpecPanel(false);
+  $('specSet').querySelectorAll('[data-win]').forEach(b => b.onclick = () => {
+    S.spec = { ...S.spec, windowSize: +b.dataset.win }; renderSpecPanel(); applySpec(true);
+  });
+  // Each slider pushes the other along to keep the range at least SPEC_MIN_DB_SPAN wide.
+  const onSlide = which => ev => {
+    let [l, h] = S.spec.dbRange, v = +ev.target.value;
+    if (which === 'lo') { l = Math.min(v, MAX - SPEC_MIN_DB_SPAN); h = Math.max(h, l + SPEC_MIN_DB_SPAN); }
+    else { h = Math.max(v, MIN + SPEC_MIN_DB_SPAN); l = Math.min(l, h - SPEC_MIN_DB_SPAN); }
+    S.spec = { ...S.spec, dbRange: [l, h] };
+    $('dbLo').value = l; $('dbHi').value = h;
+    $('dbLoTxt').textContent = l + ' dB'; $('dbHiTxt').textContent = h + ' dB';
+    applySpec(false);
+  };
+  $('dbLo').oninput = onSlide('lo');
+  $('dbHi').oninput = onSlide('hi');
+  $('specReset').onclick = () => {
+    const recompute = S.spec.windowSize !== SPEC_DEFAULTS.windowSize;
+    S.spec = { ...SPEC_DEFAULTS, dbRange: [...SPEC_DEFAULTS.dbRange] }; renderSpecPanel(); applySpec(recompute);
+  };
+}
+function toggleSpecPanel(open) {
+  const el = $('specSet');
+  el.classList.toggle('open', open); $('specBtn').classList.toggle('on', open);
+  if (!open) return;
+  renderSpecPanel();
+  const r = $('specBtn').getBoundingClientRect();
+  el.style.left = clamp(r.left, 8, window.innerWidth - el.offsetWidth - 8) + 'px';
+  el.style.top = r.bottom + 6 + 'px';
+}
+const specOpen = () => $('specSet').classList.contains('open');
+$('specBtn').onclick = () => toggleSpecPanel(!specOpen());
+on(document, 'mousedown', e => { if (specOpen() && !e.target.closest('#specSet') && !e.target.closest('#specBtn')) toggleSpecPanel(false); });
 
 // ---------- event panel
 const timesTxt = e => `${fmt(e.t0)} – ${fmt(e.t1)} · ${(e.t1 - e.t0).toFixed(2)} s${mode === 'box' ? ` · ${fmtHz(e.f0)}–${fmtHz(e.f1)}` : ''}`;
@@ -934,13 +1026,13 @@ $('zoomOut').onclick = () => zoomTo(ZOOMS.find(z => z > view.len + 0.01) ?? DURA
 $('showLabels').onchange = e => spec.classList.toggle('nolabels', !e.target.checked);
 $('showBelow').onchange = () => renderBoxes();
 $('onlyUnrev').onchange = () => renderAll();
-document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; renderAll(); });
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = S.mode = b.dataset.mode; renderAll(); });
 const toggleHelp = on => $('helpBg').classList.toggle('open', on);
 $('helpBtn').onclick = () => toggleHelp(true);
 $('helpX').onclick = () => toggleHelp(false);
 $('helpBg').onclick = e => { if (e.target.id === 'helpBg') toggleHelp(false); };
 
-document.addEventListener('keydown', e => {
+on(document, 'keydown', e => {
   if (SED.isTyping(e)) { if (e.key === 'Escape') e.target.blur(); return; }
   const ev = store.active, k = e.key;
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
@@ -948,12 +1040,13 @@ document.addEventListener('keydown', e => {
   if ($('helpBg').classList.contains('open')) { if (k === 'Escape') toggleHelp(false); return; }
   const st = STATUSES.find(s => s.key === k.toLowerCase());
   if (st && !e.metaKey && !e.ctrlKey) { annotate(st.v); return; }
-  if (k === 'ArrowRight' || k === 'k') step(1);
+  if (k === 'K' || k === 'J') nav.fileStep(k === 'K' ? 1 : -1, 'resume') || toast(k === 'K' ? 'This is the last recording' : 'This is the first recording', 'center');
+  else if (k === 'ArrowRight' || k === 'k') step(1);
   else if (k === 'ArrowLeft' || k === 'j') step(-1);
   else if (k === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 'p') togglePlayEvent();
   else if ((k === 'Backspace' || k === 'Delete') && ev) del(ev);
-  else if (k === 'Escape') { if (popSp) closePop(); else if (focusSp) toggleFocus(focusSp); else store.select(null); }
+  else if (k === 'Escape') { if (specOpen()) toggleSpecPanel(false); else if (popSp) closePop(); else if (focusSp) toggleFocus(focusSp); else store.select(null); }
   else if (ev && '[]{}'.includes(k)) {
     const edge = '[]'.includes(k) ? 't0' : 't1', d = '[{'.includes(k) ? -0.05 : 0.05;
     pushUndo({ kind: 'edit', id: ev.id, before: snap(ev), label: `nudge ${ev.sp}` });
@@ -977,7 +1070,7 @@ function renderAll() {
   renderInspector('settings');
 }
 
-store.on(reason => {
+const unsubscribe = store.on(reason => {
   if (reason === 'select' && store.active) {
     if (Player.playing) Player.stop();
     ensureVisible(store.active);
@@ -989,55 +1082,135 @@ store.on(reason => {
   if (popSp && reason !== 'drag') renderHist();
   renderInspector(reason);
 });
-window.addEventListener('resize', () => { renderOverview(); renderView(); });
+on(window, 'resize', () => { renderOverview(); renderView(); });
 renderAll(); renderView();
-$('fileInfo').innerHTML = `${escHtml(D.audioName)} <span class="muted">· ${fmt(DURATION)} · ${(D.sampleRate / 1000).toFixed(D.sampleRate % 1000 ? 2 : 0)} kHz · ${store.events.length} labels${D.model ? ' · ' + escHtml(D.model) : ''}</span>`;
+$('fileInfo').innerHTML = `<span class="muted">${fmt(DURATION)} · ${(D.sampleRate / 1000).toFixed(D.sampleRate % 1000 ? 2 : 0)} kHz · ${store.events.length} labels${D.model ? ' · ' + escHtml(D.model) : ''}</span>`;
 if (!D.hasFreq) {
   const b = document.querySelector('[data-mode=box]');
   b.disabled = true; b.title = 'These labels have no frequency bounds';
+  if (mode === 'box') mode = S.mode = 'time';
 }
+applyBottom();
 renderAll(); renderView();
-store.select(store.byTime()[0].id);
+// enter: 'first' / 'last' when stepping in from the previous / next recording, 'resume' to return
+// to the event selected on the last visit (or the first one on a first visit).
+const l = navList();
+const entry = nav.enter === 'last' ? l[l.length - 1] : nav.enter === 'resume' && store.active ? store.active : l[0];
+store.select(entry ? entry.id : null);
+
+return function teardown() {
+  ac.abort();
+  unsubscribe();
+  if (Player.playing) Player.stop();
+  if (Player.ctx) Player.ctx.close();
+  closePop(); toggleHelp(false); toggleSpecPanel(false);
+  cancelAnimationFrame(specRaf);
+  $('clsList').classList.remove('open');
+  clearTimeout(toastTimer); $('ltoast').classList.remove('show');
+};
 }
 </script>
 <script>
-// ---------- loader: drop / pick a WAV + labels CSV, or ?audio=…&labels=… when served over http
+// ---------- file manager: open a labels CSV (pick, drop, or ?labels=<url>), then review its recordings one
+// at a time. Audio is read by path through the Dipper backend, which must be running.
 (function () {
+  const BACKEND = 'http://localhost:8000';
   const el = id => document.getElementById(id);
-  const pending = { wav: null, audioName: null, csvText: null };
-  function fail(err) { el('loadErr').textContent = err.message; console.error(err); }
-  function maybeStart() {
-    if (!pending.wav || pending.csvText == null) return;
-    el('loadMsg').textContent = 'Computing spectrogram…';
-    setTimeout(() => {   // let the message paint before the synchronous STFT
-      try {
-        const D = REAL.buildDataset({ wav: pending.wav, csvText: pending.csvText, audioName: pending.audioName });
-        el('loader').remove();
-        start(D);
-      } catch (err) { el('loadMsg').textContent = ''; fail(err); }
-    }, 30);
+  // Carried across recordings (see start())
+  const savedSpec = localStorage.getItem(SPEC_STORAGE_KEY);
+  const shared = { thr: {}, mode: 'time', viewLen: 10, bottomH: 240,
+    spec: savedSpec ? JSON.parse(savedSpec) : { ...SPEC_DEFAULTS, dbRange: [...SPEC_DEFAULTS.dbRange] } };
+  let labels = null, idx = -1, teardown = null, loadSeq = 0;
+
+  // ---- audio, with the next recording prefetched while the current one is reviewed
+  const audio = new Map();   // path -> Promise<ArrayBuffer>
+  function fetchAudio(path) {
+    if (!audio.has(path)) {
+      const p = fetch(`${BACKEND}/files/download?path=${encodeURIComponent(path)}`)
+        .catch(() => { throw new Error(`Could not reach the Dipper backend at ${BACKEND} to read the audio.\nStart it with: cd backend && uv run python app.py`); })
+        .then(r => { if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.arrayBuffer(); });
+      p.catch(() => audio.delete(path));
+      audio.set(path, p);
+    }
+    return audio.get(path);
+  }
+
+  // ---- header navigator
+  function renderFileNav() {
+    const sel = el('fSel');
+    sel.innerHTML = labels.files.map((f, i) => {
+      const c = f.store.counts(), n = f.store.events.length, done = n - c.unlabeled;
+      return `<option value="${i}">${i + 1}/${labels.files.length} · ${f.name} · ${done ? `${done}/${n} reviewed` : `${n} labels`}</option>`;
+    }).join('');
+    sel.value = idx;
+    el('fPrev').disabled = idx <= 0;
+    el('fNext').disabled = idx >= labels.files.length - 1;
+  }
+  el('fSel').onchange = e => openFile(+e.target.value, 'resume');
+  el('fPrev').onclick = () => openFile(idx - 1, 'resume');
+  el('fNext').onclick = () => openFile(idx + 1, 'resume');
+
+  const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  function busy(msg, err = '') {
+    el('busy').classList.toggle('on', !!(msg || err));
+    el('busyMsg').textContent = msg; el('busyErr').textContent = err;
+  }
+
+  async function openFile(i, enter) {
+    const f = labels.files[i];
+    const seq = ++loadSeq;
+    if (teardown) { teardown(); teardown = null; }
+    idx = i; renderFileNav();
+    busy(`Loading ${f.name}…`);
+    try {
+      const wav = await fetchAudio(f.path);
+      if (seq !== loadSeq) return;
+      busy('Computing spectrogram…');
+      await paint();   // let the message show before the synchronous STFT
+      if (seq !== loadSeq) return;
+      const D = REAL.buildRecording(labels, f, wav, shared.spec);
+      for (const p of audio.keys()) if (p !== f.path) audio.delete(p);
+      const next = labels.files[i + 1];
+      if (next) fetchAudio(next.path).catch(() => {});   // errors surface when it is opened
+      busy('');
+      el('loader')?.remove();
+      teardown = start(D, shared, { enter, fileStep, busy });
+    } catch (err) {
+      if (seq !== loadSeq) return;
+      console.error(err);
+      busy('', `${f.name}\n${err.message}\n\nUse ‹ › above to move to another recording.`);
+    }
+  }
+  function fileStep(dir, enter) {
+    const j = idx + dir;
+    if (j < 0 || j >= labels.files.length) return false;
+    openFile(j, enter);
+    return true;
+  }
+
+  function fail(err) { el('loadMsg').textContent = ''; el('loadErr').textContent = err.message; console.error(err); }
+  function openLabels(csvText, name) {
+    el('loadErr').textContent = '';
+    try { labels = REAL.parseLabels(csvText); } catch (err) { fail(err); return; }
+    el('csvName').textContent = name; el('pickCsvL').classList.add('done');
+    el('loadMsg').textContent = `${labels.files.length} recordings · loading the first…`;
+    openFile(0, 'first');
   }
   async function take(files) {
-    el('loadErr').textContent = '';
-    for (const f of files) {
-      if (/\.wav$/i.test(f.name)) { pending.wav = await f.arrayBuffer(); pending.audioName = f.name; el('wavName').textContent = f.name; el('pickWavL').classList.add('done'); }
-      else if (/\.csv$/i.test(f.name)) { pending.csvText = await f.text(); el('csvName').textContent = f.name; el('pickCsvL').classList.add('done'); }
-      else fail(new Error(`Not a .wav or .csv file: ${f.name}`));
-    }
-    maybeStart();
+    const f = [...files].find(x => /\.csv$/i.test(x.name));
+    if (!f) { fail(new Error(`Not a .csv file: ${[...files].map(x => x.name).join(', ')}`)); return; }
+    openLabels(await f.text(), f.name);
   }
-  el('pickWav').onchange = e => take(e.target.files);
   el('pickCsv').onchange = e => take(e.target.files);
   window.addEventListener('dragover', e => { e.preventDefault(); el('loader')?.classList.add('over'); });
   window.addEventListener('dragleave', e => { if (!e.relatedTarget) el('loader')?.classList.remove('over'); });
   window.addEventListener('drop', e => { e.preventDefault(); el('loader')?.classList.remove('over'); if (el('loader')) take(e.dataTransfer.files); });
   const q = new URLSearchParams(location.search);
-  if (q.get('audio') && q.get('labels')) {
+  if (q.get('labels')) {
     el('loadMsg').textContent = 'Loading…';
-    Promise.all([fetch(q.get('audio')).then(r => { if (!r.ok) throw new Error(`${q.get('audio')}: HTTP ${r.status}`); return r.arrayBuffer(); }),
-                 fetch(q.get('labels')).then(r => { if (!r.ok) throw new Error(`${q.get('labels')}: HTTP ${r.status}`); return r.text(); })])
-      .then(([wav, csv]) => { pending.wav = wav; pending.audioName = q.get('audio').split('/').pop(); pending.csvText = csv; maybeStart(); })
-      .catch(err => { el('loadMsg').textContent = ''; fail(err); });
+    fetch(q.get('labels')).then(r => { if (!r.ok) throw new Error(`${q.get('labels')}: HTTP ${r.status}`); return r.text(); })
+      .then(csv => openLabels(csv, q.get('labels').split('/').pop()))
+      .catch(fail);
   }
 })();
 </script>

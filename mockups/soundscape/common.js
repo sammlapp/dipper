@@ -271,7 +271,7 @@
     const subs = new Set();
     const s = {
       events: evs, activeId: null,
-      on(fn) { subs.add(fn); },
+      on(fn) { subs.add(fn); return () => subs.delete(fn); },
       emit(reason) { subs.forEach(f => f(reason)); },
       get(id) { return evs.find(e => e.id === id) || null; },
       get active() { return s.get(s.activeId); },
@@ -324,7 +324,7 @@
 
   window.SED = {
     DURATION, FMAX, SPECIES, SP, STATUSES, STATUS, EVENTS,
-    renderSpectrogram, drawCrop, fitCanvas, Player, makePlayer, createStore, CMAPS, lut, mulberry32,
+    renderSpectrogram, drawCrop, fitCanvas, Player, makePlayer, createStore, CMAPS, lut, mulberry32, makeSyllables, sylFreq,
     fmt, fmtHz, confTxt, hexA, clamp, isTyping, drag,
   };
 })();

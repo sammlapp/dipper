@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Occupancy V1 · Species → group pages</title>
+<link rel="stylesheet" href="occ.css">
+<style>
+  .body { flex: 1; display: flex; min-height: 0; }
+  aside { width: 310px; flex: none; overflow-y: auto; padding: 12px 10px 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  aside h4 { margin: 2px 4px 4px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
+  .spp { display: grid; grid-template-columns: 44px 1fr auto; gap: 4px 10px; align-items: center; padding: 9px 10px; background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  .spp:hover { box-shadow: 0 0 0 1px #b8c2cc; }
+  .spp.sel { box-shadow: 0 0 0 2px var(--ink); }
+  .spp .shot { grid-row: span 3; }
+  .spp .nm { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spp .conf { font-size: 11px; font-weight: 700; color: #2e7342; background: color-mix(in srgb, var(--present) 15%, #fff); padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+  .spp .sbar { grid-column: 2 / 4; }
+  .spp .sub { grid-column: 2 / 4; font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .spp.done .nm::after { content: ' ✓'; color: var(--present); }
+
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 16px 12px 6px; gap: 10px; overflow: hidden; }
+  .sphead { display: flex; gap: 14px; align-items: center; }
+  .sphead h2 { margin: 0; font-size: 20px; }
+  .sphead .sum { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .sphead .opts { margin-left: auto; display: flex; gap: 12px; color: var(--muted); align-items: center; }
+  .sphead label { display: flex; gap: 5px; align-items: center; }
+
+  .pager { display: flex; gap: 8px; align-items: center; background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); padding: 8px 10px; }
+  .pager > button { width: 30px; padding: 4px 0; font-size: 15px; }
+  .pills { flex: 1; display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px; }
+  .pill { font-size: 10.5px; font-weight: 600; padding: 3px 0; text-align: center; border-radius: 5px; cursor: pointer; background: #fff; box-shadow: inset 0 0 0 1px #c3ccd5; color: var(--ink); white-space: nowrap; }
+  .pill.present { background: var(--present); color: #fff; box-shadow: none; }
+  .pill.absent { background: #e2e7ec; color: #5b6673; box-shadow: none; }
+  .pill.none { background: #f3f5f7; color: #b2bbc5; box-shadow: none; }
+  .pill.unresolved { background: color-mix(in srgb, var(--unresolved) 30%, #fff); color: #6b4e0a; box-shadow: inset 0 0 0 1px var(--unresolved); }
+  .pill.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .pill small { font-weight: 400; opacity: .75; }
+
+  .gtitle { display: flex; align-items: baseline; gap: 10px; }
+  .gtitle h3 { margin: 0; font-size: 17px; }
+  .gtitle .hab { color: var(--muted); }
+  .gtitle .verdict { margin-left: auto; font-size: 12.5px; }
+  .grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; align-content: start; padding: 3px; }
+  .empty { padding: 50px; text-align: center; color: var(--muted); font-size: 14px; }
+  .foot { color: var(--muted); font-size: 11.5px; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<header></header>
+<div class="body">
+  <aside id="species"></aside>
+  <main>
+    <div class="sphead" id="sphead"></div>
+    <div class="pager"><button id="gPrev" title="Previous group (J)">‹</button><div class="pills" id="pills"></div><button id="gNext" title="Next group (K)">›</button></div>
+    <div class="gtitle" id="gtitle"></div>
+    <div class="grid" id="grid"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script src="../soundscape/common.js"></script>
+<script src="../headshots/manifest.js"></script>
+<script src="occ-common.js"></script>
+<script>
+const { SPECIES, SP, GROUPS, GP, cell, speciesSummary, settings, STATE_LABEL } = OCC;
+const $ = id => document.getElementById(id);
+let spSel = 'OVEN', gIdx = 0, clipSel = null, autoNext = true;
+
+OCC.mountChrome('V1 · species → group pages', `
+  <p>Pick a species on the left. Each <b>group</b> (stratum from the task file) is a page showing its top-scoring detections.
+  One <b>Accept</b> confirms the species is present in that group; rejecting all of them marks it absent.</p>
+  <dl>
+    <dt><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Accept / reject / uncertain / unlabeled the selected clip</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move between clips</dd>
+    <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Previous / next group page</dd>
+    <dt><kbd>Space</kbd></dt><dd>Play / stop the selected clip</dd>
+    <dt><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd>
+  </dl>`);
+
+const group = () => GROUPS[gIdx];
+const firstOpenGroup = sp => Math.max(0, GROUPS.findIndex(g => ['open', 'unresolved'].includes(cell(g.id, sp).state)));
+
+function renderSpecies() {
+  $('species').innerHTML = `<h4><span>Project species</span><span>groups done</span></h4>` + SPECIES.map(s => {
+    const m = speciesSummary(s.code), seg = k => `<i class="${k}" style="width:${m[k] / m.total * 100}%"></i>`;
+    return `<div class="spp${s.code === spSel ? ' sel' : ''}${m.complete === m.total ? ' done' : ''}" data-sp="${s.code}">
+      ${OCC.shot(s)}<span class="nm">${s.name}</span><span class="conf" title="groups with a confirmed detection">+${m.present}</span>
+      <div class="sbar">${seg('present')}${seg('absent')}${seg('none')}${seg('unresolved')}</div>
+      <div class="sub"><span><b class="mono">${m.complete}/${m.total}</b> groups complete</span>${m.unresolved ? `<span style="color:#8a6512">${m.unresolved} need expert</span>` : ''}</div>
+    </div>`;
+  }).join('');
+}
+$('species').addEventListener('click', e => {
+  const el = e.target.closest('[data-sp]'); if (!el) return;
+  spSel = el.dataset.sp; gIdx = firstOpenGroup(spSel); clipSel = null; render();
+});
+
+function renderMain() {
+  const s = SP[spSel], m = speciesSummary(spSel), g = group(), c = cell(g.id, spSel);
+  $('sphead').innerHTML = `${OCC.shot(s, 'lg')}<div><h2>${s.name}</h2>
+      <div class="sum">${m.complete} of ${m.total} groups complete · present in ${m.present} · absent in ${m.absent} · no detections in ${m.none}${m.unresolved ? ` · ${m.unresolved} need expert` : ''}</div></div>
+    <div class="opts"><label title="Once a group is confirmed present (or all its clips rejected) move on to the next unfinished group"><input type="checkbox" id="autoNext" ${autoNext ? 'checked' : ''}> Next group when resolved</label></div>`;
+  $('autoNext').onchange = e => { autoNext = e.target.checked; };
+  $('pills').innerHTML = GROUPS.map((gr, i) => {
+    const st = cell(gr.id, spSel).state;
+    return `<span class="pill ${st}${i === gIdx ? ' cur' : ''}" data-g="${i}" title="${gr.name} — ${STATE_LABEL[st]}">${gr.site} <small>${gr.period === 'may' ? 'May' : 'Jun'}</small></span>`;
+  }).join('');
+  const verdict = {
+    present: `Confirmed by #${c.accepted?.rank} — no further review needed`,
+    absent: `All ${c.cands.length} reviewed clips rejected`,
+    none: 'The model found no detections in this group',
+    unresolved: `${c.n.uncertain} uncertain, none accepted — flag for an expert`,
+    open: `${c.n.unlabeled} of ${c.cands.length} still unreviewed`,
+  }[c.state];
+  $('gtitle').innerHTML = `<h3>${g.name}</h3><span class="hab">${g.habitat}</span><span class="statepill ${c.state}">${STATE_LABEL[c.state]}</span><span class="verdict muted">${verdict}</span>`;
+  if (!c.cands.length) { $('grid').innerHTML = `<div class="empty">No ${s.name} detections in ${g.name}.</div>`; }
+  else {
+    if (!clipSel || !c.cands.some(x => x.id === clipSel)) clipSel = (c.cands.find(x => x.status === 'unlabeled') || c.cands[0]).id;
+    $('grid').innerHTML = c.cands.map(x => OCC.clipCard(x, { sel: x.id === clipSel })).join('');
+    OCC.paintClips($('grid'));
+  }
+  $('foot').innerHTML = `<span>Group ${gIdx + 1} of ${GROUPS.length} · showing the top ${c.cands.length} of ${c.total} detections (setting: top ${settings.topN})</span><span>Press <kbd>?</kbd> for shortcuts</span>`;
+}
+$('pills').addEventListener('click', e => { const p = e.target.closest('[data-g]'); if (p) { gIdx = +p.dataset.g; clipSel = null; render(); } });
+$('gPrev').onclick = () => goGroup(-1);
+$('gNext').onclick = () => goGroup(1);
+function goGroup(d) { gIdx = (gIdx + d + GROUPS.length) % GROUPS.length; clipSel = null; render(); }
+
+OCC.bindClips($('grid'), {
+  onSelect: c => { clipSel = c.id; document.querySelectorAll('#grid .clip').forEach(el => el.classList.toggle('sel', el.dataset.id === c.id)); },
+  onStatus: (c, st) => annotate(c, st),
+});
+
+function annotate(c, st) {
+  const before = cell(c.g, c.sp).state;
+  OCC.setStatus(c, st);
+  const after = cell(c.g, c.sp);
+  if (after.state !== before && ['present', 'absent', 'unresolved'].includes(after.state)) {
+    OCC.toast(`${GP[c.g].name}: ${STATE_LABEL[after.state]}<small>⌘Z to undo</small>`);
+    if (autoNext && after.state !== 'unresolved') {
+      const order = GROUPS.map((_, i) => (gIdx + 1 + i) % GROUPS.length);
+      const next = order.find(i => cell(GROUPS[i].id, spSel).state === 'open');
+      if (next != null) { gIdx = next; clipSel = null; render(); return; }
+    }
+  }
+  // otherwise move the selection to the next unreviewed clip on this page
+  const nxt = after.cands.find(x => x.status === 'unlabeled' && x.rank > c.rank) || after.cands.find(x => x.status === 'unlabeled');
+  if (nxt && st !== 'unlabeled') clipSel = nxt.id;
+  render();
+}
+
+function moveSel(d) {
+  const cards = [...document.querySelectorAll('#grid .clip')]; if (!cards.length) return;
+  const cols = getComputedStyle($('grid')).gridTemplateColumns.split(' ').length;
+  const i = cards.findIndex(el => el.dataset.id === clipSel);
+  const j = Math.max(0, Math.min(cards.length - 1, i + (d === 'l' ? -1 : d === 'r' ? 1 : d === 'u' ? -cols : cols)));
+  clipSel = cards[j].dataset.id;
+  cards.forEach(el => el.classList.toggle('sel', el.dataset.id === clipSel));
+  cards[j].scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('keydown', e => {
+  if (OCC.isTyping(e) || $('helpBg').classList.contains('open')) return;
+  const k = e.key, c = clipSel && OCC.CLIP[clipSel];
+  if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') {
+    e.preventDefault();
+    const u = OCC.undo();
+    if (u) { spSel = u.sp; gIdx = GROUPS.findIndex(g => g.id === u.g); clipSel = u.id; render(); OCC.toast('↶ Undone'); }
+    return;
+  }
+  const st = OCC.statusForKey(k);
+  if (st && c && !e.metaKey && !e.ctrlKey) { annotate(c, st); return; }
+  if (k === 'ArrowLeft') moveSel('l'); else if (k === 'ArrowRight') moveSel('r');
+  else if (k === 'ArrowUp') { e.preventDefault(); moveSel('u'); } else if (k === 'ArrowDown') { e.preventDefault(); moveSel('d'); }
+  else if (k === 'j') goGroup(-1); else if (k === 'k') goGroup(1);
+  else if (k === ' ' && c) { e.preventDefault(); OCC.togglePlay(c); }
+});
+
+function render() { renderSpecies(); renderMain(); }
+OCC.on(reason => { if (reason === 'settings') render(); });
+window.addEventListener('resize', () => OCC.paintClips($('grid')));
+gIdx = firstOpenGroup(spSel);
+render();
+</script>
+</body>
+</html>
