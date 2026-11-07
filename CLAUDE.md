@@ -306,6 +306,10 @@ Managed through Settings tab, saved/loaded via HTTP endpoints.
 **Build:**
 - Tauri CLI, PyInstaller, uv
 
+## Windows Code Signing
+
+Azure Artifact Signing, in `build-full.yml` only: always on for version tags, a checkbox (default off) for manual runs. `scripts/setup-windows-signing.ps1` generates a Tauri config overlay with a `signCommand` (signtool + Microsoft's dlib), passed with `tauri build --config`. Setup is in RELEASE.md.
+
 ## Version Management
 
 ### Bumping Version

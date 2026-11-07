@@ -74,6 +74,37 @@ The build workflow creates a **GitHub Release** with the app installers attached
 
 ---
 
+## Windows Code Signing
+
+Windows builds are signed with Azure Artifact Signing:
+
+- **Version tag builds:** always signed. If signing fails, the build fails and no release is created.
+- **Manual builds:** signed only if **Sign the Windows build with Azure Artifact Signing** is ticked in the **Run workflow** dialog. This uses the monthly signature quota (about 9 per build), so leave it off for test builds. A manual run on a version tag is always signed, because it creates a release.
+
+`scripts/setup-windows-signing.ps1` installs Microsoft's signing client on the runner and gives `tauri build` a config overlay with a `signCommand`. Tauri then signs the app, the backend executable, the NSIS plugins, the uninstaller and the installer, and the workflow checks the signatures. Local builds are unsigned.
+
+Macs are signed separately with the Apple secrets, on every build.
+
+### One-time setup
+
+1. In the Azure portal, under the Artifact Signing account, note the account name, the endpoint for its region (e.g. `https://eus.codesigning.azure.net`), and create a **Public Trust** certificate profile.
+2. In Microsoft Entra ID, create an App Registration and a client secret for it.
+3. On the Artifact Signing account, use **Access control (IAM)** to give the App Registration the **Artifact Signing Certificate Profile Signer** role.
+4. In GitHub, go to **Settings → Secrets and variables → Actions** and add:
+
+| Type | Name | Value |
+|---|---|---|
+| Secret | `AZURE_CLIENT_ID` | App Registration's Application (client) ID |
+| Secret | `AZURE_TENANT_ID` | Directory (tenant) ID |
+| Secret | `AZURE_CLIENT_SECRET` | The client secret's **Value** |
+| Variable | `AZURE_SIGNING_ENDPOINT` | Account endpoint |
+| Variable | `AZURE_SIGNING_ACCOUNT` | Account name |
+| Variable | `AZURE_SIGNING_CERTIFICATE_PROFILE` | Certificate profile name |
+
+Client secrets expire (24 months at most), so note the date; signed builds fail once it passes. A client secret is used instead of GitHub OIDC because signing happens late in a long build step, after the short-lived OIDC token used by `azure/login` may have expired.
+
+---
+
 ## Version Numbers
 
 Three files must stay in sync — `npm run version-bump` handles all three:
@@ -106,7 +137,7 @@ To enable it the first time:
 
 To rebuild without creating a new tag:
 1. **Actions** tab → select workflow
-2. Click **Run workflow** → select branch → **Run workflow**
+2. Click **Run workflow** → select branch → tick the signing box if the Windows build should be signed (see [Windows Code Signing](#windows-code-signing)) → **Run workflow**
 
 ---
 
@@ -123,6 +154,10 @@ cd backend && uv run --isolated --no-project python build_pyinstaller.py   # rep
 ```bash
 cd frontend && npm run tauri:build:all   # reproduce locally
 ```
+
+**Windows signing fails**
+- `403 Forbidden`: the endpoint does not match the account's region, the account or profile name is wrong, or the App Registration lacks the signer role
+- Authentication errors: check the three `AZURE_*` secrets and whether the client secret has expired
 
 **Release draft not created**
 - Release is only created for tag pushes starting with `v`

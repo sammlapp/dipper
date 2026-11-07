@@ -44,6 +44,8 @@ This directory contains automated build workflows for Dipper across multiple pla
 - App installers for each platform (~100-200MB); only these are attached to the release (the PyInstaller backend artifacts are build inputs)
 - The ML environment is not included: the app installs it on first use from `backend/ml_env/uv.lock` (bundled with the backend, along with the `uv` executable)
 
+**Windows code signing:** Always on for version tags; a checkbox (off by default) for manual runs. See [Windows Code Signing](../../RELEASE.md#windows-code-signing) in RELEASE.md.
+
 **Use this for:** Full production releases with ML capabilities
 
 **Note:** The app installs the ML environment on first use with `uv sync` from the bundled lockfile. Before a release, the `test-built-backend` job installs the environment through each freshly built backend executable (CPU on all platforms, CUDA on Windows/Linux) and fails the release if that does not work.
@@ -201,6 +203,7 @@ For full production releases with code signing:
 | `APPLE_CERTIFICATE_PASSWORD` | Certificate password | macOS production builds |
 | `APPLE_ID` | Notarization | macOS production builds |
 | `APPLE_TEAM_ID` | Team identifier | macOS production builds |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_CLIENT_SECRET` | Windows code signing (plus the `AZURE_SIGNING_*` variables, see RELEASE.md) | Signed Windows builds |
 
 Currently, workflows use ad-hoc signing for development builds.
 
