@@ -196,7 +196,7 @@ logging:
 - `GET /xeno-canto/search` - Search Xeno-Canto recordings
 - `GET /xeno-canto/clip` - Fetch XC recording, return spectrogram + audio base64
 
-The `/clip` endpoint supports arbitrary `start_time`/`end_time` ranges. Focus mode uses this to load a configurable context window (default ±4 s) around each annotation clip. `FocusView` receives both the extended window bounds (`start_time`/`end_time`) and the original clip bounds (`clip_start_time`/`clip_end_time`), and renders a highlight overlay on the spectrogram with the audio cursor starting at the annotation clip's position within the wider window.
+The `/clip` endpoint supports arbitrary `start_time`/`end_time` ranges and returns the spectrogram's `frequency_range`, which the UI uses to draw overlays (reference-frequency line, bounding boxes).
 
 ### File Management (Server Mode)
 
@@ -410,14 +410,11 @@ npm run tauri:dev
 - `TrainingTab.js` - Model training UI
 - `ExtractionTab.js` - Clip extraction/annotation task creation (`ExtractionTaskCreationForm.js`)
 - `ExploreTab.js` - Results exploration and visualization
-- `ReviewTab.js` - Audio clip annotation interface (grid + focus mode)
-- `FocusView.js` - Single-clip focus mode with context audio window and spectrogram highlight
-- `ReviewSettings.js` - Settings panel for ReviewTab (visualization, focus mode, annotation)
+- `ReviewTab.js` - Clip review interface (task bins or plain-CSV pages); panels in `review/`, label storage in `hooks/useAnnotationStore.js`, task logic in `utils/reviewTask.js`
 - `AnnotationCard.js` - Grid-mode annotation card component
 - `BoundingBoxOverlay.js` - Bounding box drawing overlay for spectrograms
 - `SpectrogramContextMenu.js` - Right-click context menu on spectrograms
 - `HttpAudioLoader.js` - Hook for fetching audio clips and spectrograms from backend
-- `ClassifierGuidedPanel.js` - Classifier-guided annotation mode UI
 - `TaskMonitor.js` - Task queue and status display
 - `TaskCreationForm.js` / `TrainingTaskCreationForm.js` - Job configuration forms
 - `SettingsTab.js` - App-wide settings

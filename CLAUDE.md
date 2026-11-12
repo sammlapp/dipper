@@ -113,7 +113,7 @@ dipper/
 ├── frontend/
 │   ├── src/
 │   │   ├── App.js                    # Main React app
-│   │   ├── components/               # React components (tabs, FocusView, ReviewSettings, etc.)
+│   │   ├── components/               # React components (tabs; review/ holds the Review tab's panels)
 │   │   └── utils/TaskManager.js      # Task orchestration
 │   ├── src-tauri/                    # Tauri Rust backend (desktop builds)
 │   ├── python-dist/                  # PyInstaller backend executable
@@ -161,8 +161,14 @@ Backend reads these files and returns via status endpoints. Frontend displays in
 └── model.pt              # Training results
 ```
 
-### Focus Mode Context Window (ReviewTab)
-Focus mode loads a configurable amount of audio before and after each annotation clip (default ±4 s, set via "Focus mode: context (seconds)" in ReviewSettings). `loadFocusClipSpectrogram` in ReviewTab expands `start_time`/`end_time` and passes the original clip bounds as `clip_start_time`/`clip_end_time`. `FocusView` uses these to draw a highlight overlay on the spectrogram, position the playback cursor at the annotation clip start, and display original clip times in the info row. No backend changes are needed — `/clip` already accepts arbitrary time windows.
+### Review tab: tasks, bins, and the annotation store
+- **Review task** (`utils/reviewTask.js` documents the JSON schema): points at a static review set (CSV of candidate clips, one combined file with a class column), names the species/site/date columns that stratify it into bins, the ordering, `max_clips_per_bin`, and the stopping rule (`positives`/`negatives` counts, or all clips reviewed). Bin states (present/absent/unresolved/open/none) come from `binProgress`. The UI follows the task: species panel if species-stratified; group matrix with **site = columns, date = rows**.
+- **Plain CSV** (no task) opens as pages of clips with filtering and sorting. Annotations are binary (yes/no/uncertain) in one column; multi-class is gone.
+- **`hooks/useAnnotationStore.js`** is the only place that holds clips, applies label edits, keeps undo, and saves. The UI talks only to its interface, so a project-database store can replace the CSV one (see the file header).
+- **Reference-frequency line** is drawn by `FrequencyLine` over the spectrogram from the clip's `frequency_range`; the backend no longer burns it into the image.
+- **Species headshots**: `POST /species/headshots` maps class names (any name type `birdnames` knows) to `backend/data/headshots/<slug>.jpg`, served by `GET /species/headshot/{filename}`; the UI shows a chip when there is none.
+- Keys: J/K clips, U/I bins (pages in a plain CSV), Shift+U/I species, N next unfinished bin, Cmd/Ctrl+Z undo.
+- The old focus mode was removed; the soundscape "lanes" view (`mockups/soundscape/variant-a4-lanes.html`) will replace it.
 
 ### Environment Management
 - **Backend env**: PyInstaller executable (bundled with app). Its dependencies are a uv project in `backend/` (`pyproject.toml` + `uv.lock`): `uv sync` then `uv run python app.py` to develop; `uv run --isolated --no-project python build_pyinstaller.py` to build (it runs `uv sync --frozen --group build`). Change dependencies with `uv lock` and commit both files. No system Python is needed; uv installs Python 3.13.

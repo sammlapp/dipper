@@ -309,7 +309,8 @@ function App() {
       </Drawer>
       <Box component="main" sx={{
         flexGrow: 1,
-        p: 3,
+        // The Review tab is full-bleed (its toolbar sits flush against the page edge); other tabs are padded
+        p: activeTab === 'review' ? 0 : 3,
         marginLeft: isDrawerOpen ? 0 : 0, // Remove any margin conflicts
         width: '100%', // Ensure full width
         display: 'flex',

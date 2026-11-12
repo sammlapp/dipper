@@ -13,7 +13,7 @@ Suggested citation:
 
 - **Run species detection models** on folders of recordings. Choose a pre-trained model from the [bioacoustics model zoo](https://github.com/kitzeslab/bioacoustics-model-zoo/) (Perch, BirdNET, HawkEars and others), or a signal-processing detector such as RIBBIT for pulsed calls. Dipper handles the audio, batching, and writing the results.
 - **Create annotation tasks from detections.** Select clips to review, for example the highest-scoring detections for each species, spread across folders or dates.
-- **Review and annotate clips** with spectrograms and audio playback. Label clips with presence/absence or multi-class labels, in a grid for quick review or a focused view with surrounding context.
+- **Review and annotate clips** with spectrograms and audio playback. Label clips yes / no / uncertain in a grid. Open a review task to review by species, site and date with per-bin stopping rules, or open a plain CSV to page through clips with filtering and sorting.
 - **Queue long-running jobs.** Tasks run in the background and report progress in the Task Queue, so you can keep working.
 - **Use your own computer or a remote server.** Use the desktop app locally, or run Dipper on a GPU server and use it from a web browser ([Server Mode](#server-mode)).
 

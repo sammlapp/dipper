@@ -13,6 +13,7 @@ import json
 import argparse
 import asyncio
 import os
+import re
 import tempfile
 import logging
 import base64
@@ -333,6 +334,17 @@ def _bundle_dir():
     if getattr(sys, "frozen", False):
         return sys._MEIPASS
     return os.path.dirname(os.path.abspath(__file__))
+
+
+def get_headshot_dir():
+    """Directory of bundled species headshots (<slug>.jpg, slug from the English common name)."""
+    return os.path.join(_bundle_dir(), "data", "headshots")
+
+
+def headshot_slug(common_name):
+    """Headshot file stem: lower-case, apostrophes removed, other non-alphanumerics -> '-'."""
+    name = re.sub(r"['\u2019]", "", common_name.lower())
+    return re.sub(r"[^a-z0-9]+", "-", name).strip("-")
 
 
 def get_uv_executable():
@@ -1823,23 +1835,6 @@ def process_single_clip(clip_data, settings):
             spectrogram = spectrogram[lowest_index : highest_index + 1, :]
             frequencies = frequencies[lowest_index : highest_index + 1]
 
-        # Show reference frequency line if requested (after bandpass filtering)
-        if settings.get("show_reference_frequency", False):
-            ref_freq = settings.get("reference_frequency", 1000)
-            # Only add reference line if frequency is within the current range
-            if frequencies.min() <= ref_freq <= frequencies.max():
-                closest_index = np.abs(frequencies - ref_freq).argmin()
-                db_range = settings.get("dB_range", [-80, -20])
-                # Make the reference line very prominent
-                spectrogram[closest_index, :] = db_range[1]
-                logger.info(
-                    f"Added reference line at {ref_freq}Hz (index {closest_index})"
-                )
-            else:
-                logger.warning(
-                    f"Reference frequency {ref_freq}Hz is outside frequency range {frequencies.min()}-{frequencies.max()}Hz"
-                )
-
         # Convert spectrogram to image array
         colormap = settings.get("spectrogram_colormap", "greys_r")
         img_array = spec_to_image(
@@ -2012,6 +2007,10 @@ class DipperServer:
             "/extraction/scan-predictions", self.scan_predictions_folder
         )
         self.app.router.add_post("/review/load-task", self.load_review_task)
+        self.app.router.add_post("/species/headshots", self.species_headshots)
+        self.app.router.add_get(
+            "/species/headshot/{filename}", self.species_headshot_image
+        )
         self.app.router.add_post("/extraction/run", self.run_extraction)
         self.app.router.add_post("/extraction/run-inline", self.run_extraction_inline)
         self.app.router.add_get(
@@ -2262,46 +2261,32 @@ class DipperServer:
             logger.error(f"Error loading scores: {e}")
             return web.json_response({"error": str(e), "scores": {}}, status=500)
 
-    def _multihot_to_class_list(self, series, classes, threshold=0):
-        """Helper function to convert multi-hot row to list of class names"""
-        labels = series[classes]
-        # Convert to numeric, treating non-numeric values as 0
-        labels = pd.to_numeric(labels, errors="coerce").fillna(0)
-        return labels[labels > threshold].index.to_list()
-
     async def load_review_task(self, request):
-        """Load extraction task CSV file for the Review tab"""
+        """Load an annotation CSV (a review set) for the Review tab.
+
+        Annotations are binary (yes/no/uncertain) and stored in `annotation_column`,
+        which is created empty if the CSV does not have it yet.
+        """
         try:
             data = await request.json()
             csv_path = data.get("csv_path")
-            threshold = data.get("threshold", 0)
-            wide_format = data.get("wide_format", False)
-            annotation_column = data.get("annotation_column", None)
-            # mode: 'binary', 'multiclass', or 'wide' — sent by frontend dialog
-            mode = data.get("mode", None)
-            # Derive from legacy params if mode not provided
-            if mode is None:
-                if wide_format:
-                    mode = "wide"
-                elif annotation_column:
-                    mode = "binary"
-                else:
-                    mode = "binary"  # safe default
+            annotation_column = data.get("annotation_column")
 
             if not csv_path:
                 return web.json_response({"error": "csv_path is required"}, status=400)
+            if not annotation_column:
+                return web.json_response(
+                    {"error": "annotation_column is required"}, status=400
+                )
 
             if not os.path.exists(csv_path):
                 return web.json_response(
                     {"error": f"File not found: {csv_path}"}, status=404
                 )
 
-            logger.info(f"Loading extraction task CSV: {csv_path}")
-
-            # Read CSV file
+            logger.info(f"Loading review set CSV: {csv_path}")
             df = pd.read_csv(csv_path)
 
-            # Validate required columns
             required_columns = ["file", "start_time"]
             missing_columns = [col for col in required_columns if col not in df.columns]
             if missing_columns:
@@ -2312,15 +2297,12 @@ class DipperServer:
                     status=400,
                 )
 
-            logger.info(f"Found {len(df)} clips in CSV")
-            logger.info(f"Columns: {list(df.columns)}")
+            logger.info(f"Found {len(df)} clips, columns: {list(df.columns)}")
 
-            # Convert numeric columns to proper types
             df["start_time"] = pd.to_numeric(df["start_time"], errors="coerce")
             if "end_time" in df.columns:
                 df["end_time"] = pd.to_numeric(df["end_time"], errors="coerce")
 
-            # Determine clip duration if end time is provided
             if (
                 "end_time" in df.columns
                 and len(df) > 0
@@ -2330,118 +2312,32 @@ class DipperServer:
             else:
                 duration = None
 
-            # Fill missing values
             df["id"] = list(range(len(df)))
             if "comments" in df.columns:
                 df["comments"] = df["comments"].fillna("")
             else:
                 df["comments"] = ""
 
-            classes = None
+            if annotation_column not in df.columns:
+                df[annotation_column] = ""
+            df[annotation_column] = (
+                df[annotation_column]
+                .fillna("")
+                .astype(str)
+                .str.strip()
+                .str.lower()
+                .replace("nan", "")
+            )
 
-            def parse_labels(x):
-                if pd.isna(x) or x == "":
-                    return []
-                elif isinstance(x, list):
-                    return x
-                elif isinstance(x, str):
-                    if x.startswith("[") and x.endswith("]"):
-                        try:
-                            return json.loads(x.replace("'", '"'))
-                        except:
-                            return []
-                    else:
-                        return [
-                            label.strip() for label in x.split(",") if label.strip()
-                        ]
-                return []
+            standard_cols = ["file", "start_time"]
+            if "end_time" in df.columns:
+                standard_cols.append("end_time")
+            standard_cols.extend([annotation_column, "comments"])
+            extra_cols = [c for c in df.columns if c not in standard_cols and c != "id"]
+            df = df[standard_cols + extra_cols + ["id"]]
 
-            if mode == "binary":
-                # Binary mode: use the specified annotation column, create if missing
-                col = annotation_column or "annotation"
-                if col not in df.columns:
-                    df[col] = ""
-                df[col] = (
-                    df[col]
-                    .fillna("")
-                    .astype(str)
-                    .str.strip()
-                    .str.lower()
-                    .replace("nan", "")
-                )
-
-                standard_cols = ["file", "start_time"]
-                if "end_time" in df.columns:
-                    standard_cols.append("end_time")
-                standard_cols.extend([col, "comments"])
-                extra_cols = [
-                    c for c in df.columns if c not in standard_cols and c != "id"
-                ]
-                df = df[standard_cols + extra_cols + ["id"]]
-
-            elif mode == "multiclass":
-                # Multi-class mode: use labels column, create if missing
-                if "labels" not in df.columns:
-                    df["labels"] = ""
-                df["labels"] = df["labels"].fillna("")
-                df["labels"] = df["labels"].apply(parse_labels)
-
-                # Extract unique classes
-                classes = set()
-                for labels_list in df["labels"]:
-                    if isinstance(labels_list, list):
-                        classes.update(labels_list)
-                classes = sorted(list(classes)) if classes else None
-
-                if "annotation_status" not in df.columns:
-                    df["annotation_status"] = "unreviewed"
-                else:
-                    df["annotation_status"] = df["annotation_status"].fillna(
-                        "unreviewed"
-                    )
-
-                standard_cols = ["file", "start_time"]
-                if "end_time" in df.columns:
-                    standard_cols.append("end_time")
-                standard_cols.extend(["labels", "annotation_status", "comments"])
-                extra_cols = [
-                    c for c in df.columns if c not in standard_cols and c != "id"
-                ]
-                df = df[standard_cols + extra_cols + ["id"]]
-
-                df["labels"] = df["labels"].apply(
-                    lambda x: json.dumps(x) if isinstance(x, list) else "[]"
-                )
-
-            elif mode == "wide":
-                # Wide-format: convert one-hot/score columns to multiclass labels
-                non_data_cols = {"file", "start_time", "end_time", "comments", "id"}
-                classes = [c for c in df.columns if c not in non_data_cols]
-                df["labels"] = df.apply(
-                    self._multihot_to_class_list, axis=1, args=(classes, threshold)
-                )
-                df["labels"] = df["labels"].apply(
-                    lambda x: json.dumps(x) if isinstance(x, list) else "[]"
-                )
-                df["annotation_status"] = "unreviewed"
-
-                standard_cols = ["file", "start_time"]
-                if "end_time" in df.columns:
-                    standard_cols.append("end_time")
-                standard_cols.extend(["labels", "annotation_status", "comments"])
-                extra_cols = [
-                    c
-                    for c in df.columns
-                    if c not in standard_cols and c not in classes and c != "id"
-                ]
-                df = df[standard_cols + extra_cols + ["id"]]
-
-            # Convert to JSON
             clips = df.to_dict(orient="records")
-
-            # Handle NaN values
-            for i, clip in enumerate(clips):
-                clip["id"] = i
+            for clip in clips:
                 for key, value in clip.items():
                     if pd.isna(value):
                         clip[key] = None
@@ -2451,7 +2347,6 @@ class DipperServer:
                 "total_clips": len(clips),
                 "columns": list(df.columns),
                 "duration": duration,
-                "classes": classes,
             }
 
             return self.json_response_with_nan_handling(result)
@@ -2464,8 +2359,42 @@ class DipperServer:
                 {"error": f"Failed to parse CSV: {str(e)}"}, status=400
             )
         except Exception as e:
-            logger.error(f"Error loading extraction task: {e}")
+            logger.error(f"Error loading review set: {e}")
             return web.json_response({"error": str(e)}, status=500)
+
+    async def species_headshots(self, request):
+        """Map class names (any name type birdnames understands) to bundled headshots.
+
+        Request: {"names": [...]}. Response: {"headshots": {name: "<slug>.jpg" | null}};
+        the image itself is served by /species/headshot/{filename}.
+        """
+        try:
+            data = await request.json()
+            names = data.get("names")
+            if not isinstance(names, list):
+                return web.json_response({"error": "names must be a list"}, status=400)
+            if not names:
+                return web.json_response({"headshots": {}})
+
+            available = set(os.listdir(get_headshot_dir()))
+            common_names = birdnames.common(names, unmatched_names_behavior="ignore")
+            headshots = {}
+            for name, common_name in zip(names, common_names):
+                filename = f"{headshot_slug(common_name)}.jpg" if common_name else None
+                headshots[name] = filename if filename in available else None
+            return web.json_response({"headshots": headshots})
+        except Exception as e:
+            logger.error(f"Error resolving headshots: {e}")
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def species_headshot_image(self, request):
+        """Serve one bundled headshot image."""
+        filename = request.match_info["filename"]
+        directory = get_headshot_dir()
+        # Only plain file names inside the headshot directory
+        if os.path.basename(filename) != filename or filename not in os.listdir(directory):
+            return web.json_response({"error": "Headshot not found"}, status=404)
+        return web.FileResponse(os.path.join(directory, filename))
 
     async def count_file_rows(self, request):
         """Count rows in a CSV or PKL file"""
