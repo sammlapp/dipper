@@ -1,30 +1,31 @@
 /**
- * Review tasks: a JSON file that defines what is reviewed and how.
+ * Annotation tasks: what is reviewed and how.
  *
- * A task points at a static review set (a CSV of candidate clips), says which columns
- * stratify the clips into bins (species, site, date), how clips are ordered within a bin,
- * and when a bin is finished (the stopping rule). The Review tab holds no stratification
- * settings of its own: everything comes from the task.
+ * A task is a JSON file in the project's annotation_tasks/ folder, created from the project
+ * database (backend/project_db.py). It lists candidate clips as database keys (recording,
+ * start, end, class); the backend resolves them against the database when the task is opened
+ * (POST /project/tasks/load), adding file names and the current user's annotations. The task
+ * says which columns stratify the clips into bins (species, site, date), how clips are ordered
+ * within a bin, and when a bin is finished (the stopping rule). The Review tab holds no
+ * stratification settings of its own: everything comes from the task.
  *
- * Task file (version 1):
+ * The task definition returned by the backend (version 2; the clip list is sent separately):
  * {
- *   "version": 1,
- *   "review_set": "clips.csv",            // path, relative to the task file or absolute
- *   "annotation_column": "annotation",    // yes / no / uncertain
- *   "score_column": "score",              // required when sort is "score_desc"
+ *   "version": 2,
+ *   "task_id": "owls_20261113T101500",
+ *   "annotation_column": "annotation",    // yes / no / uncertain (a column of the loaded clips)
+ *   "score_column": "score",
  *   "sort": "score_desc",                 // "score_desc" | "original" | "random"
  *   "max_clips_per_bin": 6,
  *   "stratification": {
- *     "species": { "column": "class" },   // or null
- *     "site":    { "column": "audio_file_group" },
+ *     "species": { "column": "class_name" },   // or null
+ *     "site":    { "column": "deployment" },
  *     "date":    { "column": "date_group" }
  *   },
  *   "stopping": { "positives": 1, "negatives": 3 }   // either may be null; a bin always ends
  * }                                                  // once every clip in it is annotated
  */
-import { dirname, isAbsolute, join } from 'pathe';
-
-export const TASK_VERSION = 1;
+export const TASK_VERSION = 2;
 export const SORT_STRATEGIES = ['score_desc', 'original', 'random'];
 export const AXES = ['species', 'site', 'date'];
 
@@ -32,11 +33,11 @@ function requireField(condition, message) {
   if (!condition) throw new Error(`Invalid review task: ${message}`);
 }
 
-/** Validate a parsed task JSON and resolve its review-set path. Throws on any problem. */
+/** Validate a task definition from the backend. Throws on any problem. */
 export function parseReviewTask(taskJson, taskPath) {
   requireField(taskJson && typeof taskJson === 'object', 'not a JSON object');
   requireField(taskJson.version === TASK_VERSION, `unsupported version ${taskJson.version} (expected ${TASK_VERSION})`);
-  requireField(typeof taskJson.review_set === 'string' && taskJson.review_set, '"review_set" is required');
+  requireField(typeof taskJson.task_id === 'string' && taskJson.task_id, '"task_id" is required');
   requireField(typeof taskJson.annotation_column === 'string' && taskJson.annotation_column, '"annotation_column" is required');
   requireField(SORT_STRATEGIES.includes(taskJson.sort), `"sort" must be one of ${SORT_STRATEGIES.join(', ')}`);
   requireField(Number.isInteger(taskJson.max_clips_per_bin) && taskJson.max_clips_per_bin > 0, '"max_clips_per_bin" must be a positive integer');
@@ -62,7 +63,6 @@ export function parseReviewTask(taskJson, taskPath) {
 
   return {
     ...taskJson,
-    reviewSetPath: isAbsolute(taskJson.review_set) ? taskJson.review_set : join(dirname(taskPath), taskJson.review_set),
     taskPath,
   };
 }
@@ -165,6 +165,11 @@ export function binProgress(task, clips) {
   if (!complete) return { counts, complete, state: 'open' };
   const state = counts.yes > 0 ? 'present' : counts.uncertain > 0 ? 'unresolved' : 'absent';
   return { counts, complete, state };
+}
+
+/** A site bin's name for display: tasks stratified by audio file have full file paths as sites. */
+export function siteName(task, site) {
+  return task.stratification.site && task.stratification.site.column === 'file' ? site.split(/[\\/]/).pop() : site;
 }
 
 export const STATE_LABEL = {

@@ -21,7 +21,6 @@ export const DEFAULT_REVIEW_SETTINGS = {
   show_comments: false,
   show_file_name: false,
   show_binary_controls: true,
-  enable_bounding_boxes: false,
   // Behavior
   keyboard_shortcuts_enabled: true,
   autoplay_on_advance: false,
@@ -44,4 +43,35 @@ export function validateDbRange([min, max]) {
   if (!(min < max)) throw new Error('dB min must be below dB max');
   if (min < -200 || max > 50) throw new Error('dB range must stay between -200 and 50');
   if (max - min < 5) throw new Error('dB range must span at least 5 dB');
+}
+
+export const REVIEW_SETTINGS_KEY = 'review_settings';
+export const VISUALIZATION_KEY = 'visualization_settings'; // shared with the Explore tab
+
+/** The spectrogram display settings that the grid view (Review tab) and the Soundscape tab share. */
+export const SPECTROGRAM_KEYS = ['spec_window_size', 'dB_range', 'spectrogram_colormap'];
+
+function readStoredJson(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) || {};
+  } catch (e) {
+    console.warn(`Could not read saved settings (${key}):`, e);
+    return {};
+  }
+}
+
+/** The saved spectrogram settings, defaults where none were saved. */
+export function readSpectrogramSettings() {
+  const stored = readStoredJson(REVIEW_SETTINGS_KEY);
+  return Object.fromEntries(SPECTROGRAM_KEYS.map(key => [key, key in stored ? stored[key] : DEFAULT_REVIEW_SETTINGS[key]]));
+}
+
+/** Save changed spectrogram settings where the Review tab keeps its settings. */
+export function writeSpectrogramSettings(changes) {
+  try {
+    localStorage.setItem(REVIEW_SETTINGS_KEY, JSON.stringify({ ...readStoredJson(REVIEW_SETTINGS_KEY), ...changes }));
+    localStorage.setItem(VISUALIZATION_KEY, JSON.stringify({ ...readStoredJson(VISUALIZATION_KEY), ...changes }));
+  } catch (e) {
+    console.warn('Could not save spectrogram settings:', e);
+  }
 }

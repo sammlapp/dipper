@@ -4,7 +4,6 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import QuestionMarkIcon from '@mui/icons-material/QuestionMark';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import BoundingBoxOverlay from './BoundingBoxOverlay';
 import FrequencyLine, { NEAR_BLACK, NEAR_WHITE } from './FrequencyLine';
 import SpectrogramContextMenu from './SpectrogramContextMenu';
 
@@ -32,7 +31,7 @@ const AnnotationCard = memo(function AnnotationCard({
   isMultiSelect = false,
   onAnnotationChange, // (label) => void; label is 'yes' | 'no' | 'uncertain' | null (reset)
   onCommentChange,
-  onBoundingBoxChange,
+  onCommentCommit,
   onCardClick,
   onPlayPause, // receives {togglePlayPause, pause, play} while this card is the active one
   audioRootPath = '',
@@ -57,8 +56,6 @@ const AnnotationCard = memo(function AnnotationCard({
   } = clipData;
 
   const annotation = clipData[annotationColumn] || null;
-  const bboxFields = ['start_time', 'end_time', 'low_freq', 'high_freq'].map(f => clipData[`${annotationColumn}_${f}`] ?? null);
-  const hasBox = bboxFields.every(v => v !== null);
 
   const audioUrl = audio_base64 ? `data:audio/wav;base64,${audio_base64}` : null;
 
@@ -124,6 +121,12 @@ const AnnotationCard = memo(function AnnotationCard({
     clearTimeout(commentTimeout.current);
     commentTimeout.current = setTimeout(() => onCommentChange && onCommentChange(text), 500);
   };
+  // Leaving the text box sends the comment to the store right away and asks it to save
+  const handleCommentBlur = () => {
+    clearTimeout(commentTimeout.current);
+    if (onCommentChange) onCommentChange(localComment);
+    if (onCommentCommit) onCommentCommit();
+  };
 
   const handleCardClick = useCallback((event) => {
     const interactive = event.target.closest('button, input, textarea');
@@ -164,14 +167,6 @@ const AnnotationCard = memo(function AnnotationCard({
               <img src={`data:image/png;base64,${spectrogram_base64}`} alt="Spectrogram" />
               {referenceFrequency !== null && (
                 <FrequencyLine frequency={referenceFrequency} frequencyRange={frequency_range} color={referenceLineLight ? NEAR_WHITE : NEAR_BLACK} />
-              )}
-              {onBoundingBoxChange && time_range && frequency_range && (
-                <BoundingBoxOverlay
-                  boundingBox={hasBox ? { start_time: bboxFields[0], end_time: bboxFields[1], low_freq: bboxFields[2], high_freq: bboxFields[3] } : null}
-                  onBoundingBoxChange={onBoundingBoxChange}
-                  timeRange={time_range}
-                  frequencyRange={frequency_range}
-                />
               )}
             </div>
           ) : (
@@ -239,6 +234,7 @@ const AnnotationCard = memo(function AnnotationCard({
                 placeholder="Add comments..."
                 value={localComment}
                 onChange={handleCommentChange}
+                onBlur={handleCommentBlur}
                 className="comment-textarea"
                 rows={2}
               />

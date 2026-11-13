@@ -6966,3 +6966,61 @@ body.dark-mode ::-webkit-scrollbar-thumb:hover {
   display: inline-block;
   animation: xc-spin 0.8s linear infinite;
 }
+/* Running task progress (Task Queue) */
+.task-progress-block {
+  margin: 8px 0 10px;
+}
+
+.task-progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.2);
+  overflow: hidden;
+}
+
+.task-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #2196f3;
+  transition: width 0.5s ease;
+}
+
+/* Before the first report there is nothing to measure: a faint full-width bar that fades slowly */
+.task-progress-bar.indeterminate .task-progress-fill {
+  width: 100%;
+  opacity: 0.35;
+  animation: task-progress-fade 2.4s ease-in-out infinite;
+}
+
+@keyframes task-progress-fade {
+  50% { opacity: 0.1; }
+}
+
+.task-progress-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-progress-percent {
+  font-weight: 600;
+  color: inherit;
+}
+
+.task-progress-text {
+  margin-top: 3px;
+  font-size: 0.78rem;
+  color: var(--medium-gray);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-progress-fill,
+  .task-progress-bar.indeterminate .task-progress-fill {
+    animation: none;
+    transition: none;
+  }
+}

@@ -4,7 +4,7 @@ import { STATE_LABEL } from '../../utils/reviewTask';
  * Bins of the selected species: sites are columns and dates are rows, so the date bins of one
  * site stack in a column. An axis the task does not use collapses to a single row or column.
  */
-function GroupMatrix({ sites, dates, cellAt, current, onSelect }) {
+function GroupMatrix({ sites, dates, cellAt, current, onSelect, siteName }) {
   const hasSite = !(sites.length === 1 && sites[0] === '');
   const hasDate = !(dates.length === 1 && dates[0] === '');
   return (
@@ -14,7 +14,7 @@ function GroupMatrix({ sites, dates, cellAt, current, onSelect }) {
           <thead>
             <tr>
               {hasDate && <th />}
-              {sites.map(site => <th key={site}>{site}</th>)}
+              {sites.map(site => <th key={site} title={site}>{siteName(site)}</th>)}
             </tr>
           </thead>
         )}
@@ -24,7 +24,7 @@ function GroupMatrix({ sites, dates, cellAt, current, onSelect }) {
               {hasDate && <th className="row">{date}</th>}
               {sites.map(site => {
                 const { state, text } = cellAt(site, date);
-                const label = [site, date].filter(Boolean).join(' · ');
+                const label = [siteName(site), date].filter(Boolean).join(' · ');
                 const isCurrent = site === current.site && date === current.date;
                 return (
                   <td key={site}>

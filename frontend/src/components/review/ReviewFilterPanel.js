@@ -5,27 +5,20 @@ const INTERNAL = new Set(['id', 'spectrogram_base64', 'audio_base64', 'clip_id',
 const LABELS = ['yes', 'no', 'uncertain', 'unlabeled'];
 const EMPTY_FILTERS = {
   annotation: { enabled: false, values: [] },
-  bounding_box: { enabled: false, value: 'has' },
   numeric_range: { enabled: false, column: null, min: null, max: null },
   categorical: { enabled: false, column: null, values: [] },
 };
 export const EMPTY_SORT = { column: null, direction: 'desc', random: false, order: null };
 
 const labelOf = (clip, annotationColumn) => clip[annotationColumn] || 'unlabeled';
-const hasBox = (clip, annotationColumn) => {
-  const v = clip[`${annotationColumn}_start_time`];
-  return v !== null && v !== undefined && !Number.isNaN(parseFloat(v));
-};
-
 function isActive(f) {
-  return (f.annotation.enabled && f.annotation.values.length > 0) || f.bounding_box.enabled
+  return (f.annotation.enabled && f.annotation.values.length > 0)
     || (f.numeric_range.enabled && f.numeric_range.column !== null)
     || (f.categorical.enabled && f.categorical.column !== null && f.categorical.values.length > 0);
 }
 
 function matches(clip, f, annotationColumn) {
   if (f.annotation.enabled && f.annotation.values.length > 0 && !f.annotation.values.includes(labelOf(clip, annotationColumn))) return false;
-  if (f.bounding_box.enabled && hasBox(clip, annotationColumn) !== (f.bounding_box.value === 'has')) return false;
   if (f.numeric_range.enabled && f.numeric_range.column) {
     const v = parseFloat(clip[f.numeric_range.column]);
     if (Number.isNaN(v)) return false;
@@ -87,7 +80,6 @@ function ReviewFilterPanel({ clips, annotationColumn, taskMode, visibleCount, fi
     const sample = clips.slice(0, 10);
     return sample.filter(c => c[col] !== null && c[col] !== undefined && !Number.isNaN(parseFloat(c[col]))).length > sample.length / 2;
   }), [columns, clips]);
-  const bboxPresent = clips.length > 0 && `${annotationColumn}_start_time` in clips[0];
 
   const numCol = filters.numeric_range.column;
   const bounds = useMemo(() => {
@@ -117,23 +109,6 @@ function ReviewFilterPanel({ clips, annotationColumn, taskMode, visibleCount, fi
           </FormControl>
         )}
       </div>
-
-      {bboxPresent && (
-        <div className="filter-group">
-          <label className="filter-checkbox">
-            <input type="checkbox" checked={filters.bounding_box.enabled} onChange={(e) => patch('bounding_box', { enabled: e.target.checked })} />
-            Filter by bounding box
-          </label>
-          {filters.bounding_box.enabled && (
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={filters.bounding_box.value} onChange={(e) => patch('bounding_box', { value: e.target.value })}>
-                <MenuItem value="has">Has bounding box</MenuItem>
-                <MenuItem value="does_not_have">No bounding box</MenuItem>
-              </Select>
-            </FormControl>
-          )}
-        </div>
-      )}
 
       {numericColumns.length > 0 && (
         <div className="filter-group">

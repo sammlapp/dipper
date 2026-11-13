@@ -1,5 +1,5 @@
 import { SpeciesShot } from './SpeciesPanel';
-import { STATE_LABEL, describeStopping } from '../../utils/reviewTask';
+import { STATE_LABEL, describeStopping, siteName } from '../../utils/reviewTask';
 
 /**
  * Title area for the current bin: species (if stratified by species), site/date, state and counts.
@@ -7,7 +7,7 @@ import { STATE_LABEL, describeStopping } from '../../utils/reviewTask';
  */
 function BinHeader({ task, bin, progress, speciesSummary, headshotUrl, collapsed, onToggleCollapsed }) {
   const { counts, state } = progress;
-  const label = [bin.values.site, bin.values.date].filter(Boolean).join(' · ');
+  const label = [siteName(task, bin.values.site), bin.values.date].filter(Boolean).join(' · ');
   const shown = bin.clipIds.length;
   const hasSpecies = task.stratification.species !== null;
   const verdict = {

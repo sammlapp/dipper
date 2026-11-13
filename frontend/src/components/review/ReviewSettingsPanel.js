@@ -81,7 +81,6 @@ function ReviewSettingsPanel({
             <SwitchField label="Comment boxes" checked={settings.show_comments} onChange={(v) => set('show_comments', v)} hint="Ctrl/Cmd + Shift + C toggles." />
             <SwitchField label="File name and time" checked={settings.show_file_name} onChange={(v) => set('show_file_name', v)} />
             <SwitchField label="Yes / no / uncertain buttons" checked={settings.show_binary_controls} onChange={(v) => set('show_binary_controls', v)} />
-            <SwitchField label="Bounding boxes" checked={settings.enable_bounding_boxes} onChange={(v) => set('enable_bounding_boxes', v)} hint="Click and drag on a spectrogram." />
           </SettingsSection>
         </>
       )}

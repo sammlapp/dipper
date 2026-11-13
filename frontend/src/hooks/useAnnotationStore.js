@@ -2,7 +2,7 @@
  * Annotation store for the Review tab: the single place that holds the clips under review,
  * applies label edits, tracks undo, and persists to disk.
  *
- * The Review UI only talks to this interface (clips, setLabel, setComment, setBoundingBox,
+ * The Review UI only talks to this interface (clips, setLabel, setComment,
  * undo, save/autosave), never to CSV details. This is the CSV-file implementation. A
  * project-database implementation can replace it behind the same interface:
  *   - clips are loaded from a task's query/review set instead of a CSV;
@@ -23,18 +23,12 @@ const INTERNAL_COLUMNS = new Set([
 ]);
 const STANDARD_COLUMNS = ['file', 'start_time', 'end_time'];
 
-const bboxColumns = (annotationColumn) => [
-  `${annotationColumn}_start_time`, `${annotationColumn}_end_time`,
-  `${annotationColumn}_low_freq`, `${annotationColumn}_high_freq`,
-];
-
 export function exportToCSV(clips, annotationColumn) {
   if (clips.length === 0) return '';
   const annotationCols = [annotationColumn, 'comments'];
-  const bboxCols = bboxColumns(annotationColumn);
-  const excluded = new Set([...INTERNAL_COLUMNS, ...STANDARD_COLUMNS, ...annotationCols, ...bboxCols]);
+  const excluded = new Set([...INTERNAL_COLUMNS, ...STANDARD_COLUMNS, ...annotationCols]);
   const extraCols = Object.keys(clips[0]).filter(col => !excluded.has(col));
-  const headers = [...STANDARD_COLUMNS, ...annotationCols, ...bboxCols, ...extraCols];
+  const headers = [...STANDARD_COLUMNS, ...annotationCols, ...extraCols];
 
   const encode = (value) => {
     if (value === null || value === undefined || value === '' || Number.isNaN(value)) return '';
@@ -60,11 +54,12 @@ export function useAnnotationStore({ annotationColumn }) {
 
   const clipById = useMemo(() => new Map(clips.map(clip => [clip.id, clip])), [clips]);
 
-  const load = useCallback((loadedClips, loadedFrom) => {
+  /** `loadedSavePath`: where to save without asking (an exported task package's annotations.csv); default: ask on first save. */
+  const load = useCallback((loadedClips, loadedFrom, loadedSavePath = null) => {
     setClips(loadedClips);
     setLoadVersion(v => v + 1);
     setSourcePath(loadedFrom);
-    setSavePath(null);
+    setSavePath(loadedSavePath);
     setDirty(false);
     undoStack.current = [];
     setUndoDepth(0);
@@ -109,15 +104,8 @@ export function useAnnotationStore({ annotationColumn }) {
     setDirty(true);
   }, []);
 
-  /** `box` is {start_time, end_time, low_freq, high_freq}, or null to clear. */
-  const setBoundingBox = useCallback((clipId, box) => {
-    const [startCol, endCol, lowCol, highCol] = bboxColumns(annotationColumn);
-    const values = box
-      ? { [startCol]: box.start_time, [endCol]: box.end_time, [lowCol]: box.low_freq, [highCol]: box.high_freq }
-      : { [startCol]: null, [endCol]: null, [lowCol]: null, [highCol]: null };
-    setClips(prev => prev.map(clip => (clip.id === clipId ? { ...clip, ...values } : clip)));
-    setDirty(true);
-  }, [annotationColumn]);
+  // Comments are saved with the file, like every other edit: nothing to do when a comment is finished
+  const commitComment = useCallback(() => {}, []);
 
   /** Add an empty annotation column to every clip. */
   const addColumn = useCallback((name) => {
@@ -163,6 +151,6 @@ export function useAnnotationStore({ annotationColumn }) {
 
   return {
     clips, clipById, loadVersion, dirty, savePath, sourcePath, canUndo: undoDepth > 0,
-    load, close, setLabel, undo, setComment, setBoundingBox, addColumn, save, saveAs, autosave,
+    load, close, setLabel, undo, setComment, commitComment, addColumn, save, saveAs, autosave,
   };
 }

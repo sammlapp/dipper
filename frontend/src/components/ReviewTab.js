@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Drawer, IconButton, Menu, MenuItem } from '@mui/material';
+import { Divider, Drawer, IconButton, ListSubheader, Menu, MenuItem } from '@mui/material';
 import {
   BarChart as BarChartIcon,
   Cancel as CancelIcon,
@@ -40,19 +40,23 @@ import ReviewFilterPanel, { EMPTY_SORT } from './review/ReviewFilterPanel';
 import ShortcutsHelp from './review/ShortcutsHelp';
 import AnnotationColumnDialog from './review/AnnotationColumnDialog';
 import './review/review.css';
-import { parseReviewTask, validateReviewSet, buildBins, binKey, binProgress, STATE_LABEL } from '../utils/reviewTask';
-import { DEFAULT_REVIEW_SETTINGS, pickRenderSettings } from '../utils/reviewSettings';
+import { parseReviewTask, validateReviewSet, buildBins, binKey, binProgress, siteName, STATE_LABEL } from '../utils/reviewTask';
+import {
+  DEFAULT_REVIEW_SETTINGS, pickRenderSettings, readSpectrogramSettings, REVIEW_SETTINGS_KEY as SETTINGS_KEY, VISUALIZATION_KEY,
+} from '../utils/reviewSettings';
 import { useAnnotationStore } from '../hooks/useAnnotationStore';
+import { useProjectAnnotationStore } from '../hooks/useProjectAnnotationStore';
+import { getUserId } from '../utils/userId';
+import { useProjectContext } from '../hooks/useProject';
 import { selectCSVFiles, selectFolder, selectJSONFiles, saveFile, writeFile, readFile } from '../utils/fileOperations';
 import { isLocalMode } from '../utils/mode';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { useBackendUrl } from '../hooks/useBackendUrl';
 import { dirname, basename, isAbsolute, join } from 'pathe';
 
-const SETTINGS_KEY = 'review_settings';
-const VISUALIZATION_KEY = 'visualization_settings'; // shared with the Explore tab
 const NO_AXIS = [''];
 const EMPTY_SHOWN = { ids: [], key: '', data: new Map() };
+const UNDO_TOAST_MS = 5000; // the bin-completed toast offers Undo, so it stays longer than other toasts
 const MAX_CACHED_CLIPS = 100; // rendered clips (spectrogram + audio) kept for instant revisits
 
 const decodeSpectrogram = (result) => {
@@ -88,13 +92,15 @@ const isTypingTarget = (target) => target.tagName === 'TEXTAREA'
   || (target.tagName === 'INPUT' && ['text', 'number', 'search'].includes(target.type))
   || target.isContentEditable;
 
-function ReviewTab({ drawerOpen = false, isActive = true }) {
+function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) {
   const backendUrl = useBackendUrl();
   const { darkMode, toggle: toggleDarkMode } = useDarkMode();
   const httpLoader = useHttpAudioLoader(backendUrl);
+  const { project } = useProjectContext();
 
   const [settings, setSettings] = useState(loadStoredSettings);
   const [task, setTask] = useState(null); // validated review task, or null when a plain CSV is open
+  const [packageTask, setPackageTask] = useState(false); // the task is an exported package: annotations are saved to its CSV, not the project database
   const [groupView, setGroupView] = useState(true); // false: ignore the task's bins and page through every clip
   const grouped = task !== null && groupView;
   const hasSpecies = task !== null && task.stratification.species !== null;
@@ -103,10 +109,15 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
   const toggleHeaderCollapsed = () => setHeaderCollapsed(prev => { localStorage.setItem('review_header_collapsed', String(!prev)); return !prev; });
   const toggleSpeciesCollapsed = () => setSpeciesCollapsed(prev => { localStorage.setItem('review_species_collapsed', String(!prev)); return !prev; });
   const annotationColumn = task ? task.annotation_column : settings.annotation_column;
-  const store = useAnnotationStore({ annotationColumn });
+  // A project annotation task is stored in the project database; a plain CSV or an exported task package is stored in its file
+  const csvStore = useAnnotationStore({ annotationColumn });
+  const dbStore = useProjectAnnotationStore({ annotationColumn, taskId: task ? task.task_id : null });
+  const usesDb = task !== null && !packageTask;
+  const store = usesDb ? dbStore : csvStore;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => { if (dbStore.writeError) setError(dbStore.writeError); }, [dbStore.writeError]);
   const [toast, setToast] = useState('');
   const [rootAudioPath, setRootAudioPath] = useState('');
   const [csvColumns, setCsvColumns] = useState([]);
@@ -147,10 +158,10 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
   const pendingActiveRef = useRef(null);
   const toastTimer = useRef(null);
 
-  const showToast = useCallback((message) => {
+  const showToast = useCallback((message, durationMs = 2200) => {
     setToast(message);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), 2200);
+    toastTimer.current = setTimeout(() => setToast(''), durationMs);
   }, []);
 
   // ---------------------------------------------------------------- settings persistence
@@ -176,6 +187,14 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
       console.warn('Could not update shared visualization settings:', e);
     }
   }, [settings]);
+
+  // The Soundscape tab shares the spectrogram settings: pick up changes made there
+  useEffect(() => {
+    if (!isActive) return;
+    const shared = readSpectrogramSettings();
+    setSettings(prev => (Object.entries(shared).every(([key, value]) => JSON.stringify(prev[key]) === JSON.stringify(value))
+      ? prev : { ...prev, ...shared }));
+  }, [isActive]);
 
   // Spectrogram colormap follows dark/light mode unless the user picked a custom one
   useEffect(() => {
@@ -233,15 +252,18 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
     setHeadshotUrls({});
   };
 
-  const adoptReviewSet = (data, csvPath, nextTask) => {
+  // `packageDir`: the folder of an exported task package, whose clips are relative to it and whose annotations.csv is the save target
+  const adoptReviewSet = (data, csvPath, nextTask, packageDir = null) => {
     resetView();
     setTask(nextTask);
-    setRootAudioPath(dirname(csvPath));
+    setPackageTask(packageDir !== null);
+    setRootAudioPath(packageDir ?? (nextTask ? '' : dirname(csvPath))); // project task clips have absolute paths
     setCsvColumns(data.columns);
     if (data.duration !== null && data.duration !== undefined && !Number.isNaN(data.duration)) {
       setSettings(prev => ({ ...prev, clip_duration: data.duration }));
     }
-    store.load(data.clips, csvPath);
+    if (nextTask && packageDir === null) dbStore.load(data.clips, csvPath);
+    else csvStore.load(data.clips, csvPath, packageDir && join(packageDir, 'annotations.csv'));
   };
 
   const fetchHeadshots = async (names) => {
@@ -281,23 +303,60 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
 
   const loadTask = async (taskPath) => {
     if (!(await settleUnsavedChanges())) return;
+    const userId = getUserId();
+    if (!userId) {
+      setError('Set your user ID in the Project tab before opening an annotation task: it is recorded with each annotation you make.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-      const parsed = parseReviewTask(JSON.parse(await readFile(taskPath)), taskPath);
-      const data = await fetchReviewSet(parsed.reviewSetPath, parsed.annotation_column);
+      const response = await fetch(`${backendUrl}/project/tasks/load`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_path: taskPath, user_id: userId }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.error) throw new Error(data.error || `HTTP error ${response.status}`);
+      const parsed = parseReviewTask(data.task, taskPath);
       validateReviewSet(parsed, data.clips);
-      adoptReviewSet(data, parsed.reviewSetPath, parsed);
-      if (parsed.stratification.species) {
-        const column = parsed.stratification.species.column;
-        fetchHeadshots([...new Set(data.clips.map(clip => String(clip[column])))]);
-      }
+      adoptReviewSet({ clips: data.clips, columns: Object.keys(data.clips[0]), duration: data.duration }, taskPath, parsed);
+      fetchHeadshots([...new Set(data.clips.map(clip => String(clip[parsed.stratification.species.column])))]);
     } catch (err) {
-      setError(describeLoadError(err, 'review task'));
+      setError(describeLoadError(err, 'annotation task'));
     } finally {
       setLoading(false);
     }
   };
+
+  // An exported task package (its task.json): needs no project and no user id, annotations go to the package's annotations.csv
+  const loadPackage = async (taskPath) => {
+    if (!(await settleUnsavedChanges())) return;
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch(`${backendUrl}/package/load`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_path: taskPath }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.error) throw new Error(data.error || `HTTP error ${response.status}`);
+      const parsed = parseReviewTask(data.task, taskPath);
+      validateReviewSet(parsed, data.clips);
+      adoptReviewSet({ clips: data.clips, columns: Object.keys(data.clips[0]), duration: data.duration }, taskPath, parsed, dirname(taskPath));
+      fetchHeadshots([...new Set(data.clips.map(clip => String(clip[parsed.stratification.species.column])))]);
+    } catch (err) {
+      setError(describeLoadError(err, 'task package'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Open the task requested from another tab (the Project tab's task list)
+  useEffect(() => {
+    if (taskRequest && backendUrl) loadTask(taskRequest.path);
+  }, [taskRequest, backendUrl]);
 
   const loadCsv = async (csvPath, column) => {
     if (!(await settleUnsavedChanges())) return;
@@ -314,10 +373,39 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
     }
   };
 
+  // The open project's annotation tasks, offered next to the file-picker options
+  const [projectTasks, setProjectTasks] = useState([]);
+  const projectFolder = project ? project.folder : null;
+  const userId = getUserId();
+  useEffect(() => {
+    if (!projectFolder || !userId || !backendUrl || !isActive) {
+      setProjectTasks([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`${backendUrl}/project/tasks?user_id=${encodeURIComponent(userId)}`)
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok || data.error) throw new Error(data.error || `HTTP error ${response.status}`);
+        if (!cancelled) setProjectTasks(data.tasks);
+      })
+      .catch(err => { if (!cancelled) setError(`Could not list the project's annotation tasks: ${err.message}`); });
+    return () => { cancelled = true; };
+  }, [projectFolder, userId, backendUrl, isActive, task]);
+
   const openTask = async () => {
     try {
       const files = await selectJSONFiles();
       if (files && files.length > 0) await loadTask(files[0]);
+    } catch (err) {
+      if (err.message) setError('Failed to select file: ' + err.message);
+    }
+  };
+
+  const openPackage = async () => {
+    try {
+      const files = await selectJSONFiles();
+      if (files && files.length > 0) await loadPackage(files[0]);
     } catch (err) {
       if (err.message) setError('Failed to select file: ' + err.message);
     }
@@ -337,6 +425,7 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
   const closeReviewSet = () => {
     store.close();
     setTask(null);
+    setPackageTask(false);
     setError('');
     resetView();
     setCsvColumns([]);
@@ -437,9 +526,23 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
     return map;
   }, [task, binning, store.clipById]);
 
-  const speciesList = binning ? binning.species : NO_AXIS;
   const sites = binning ? binning.sites : NO_AXIS;
   const dates = binning ? binning.dates : NO_AXIS;
+  // Species needing work (a bin still in review, or one with only uncertain labels) come first.
+  // The list is re-sorted only when a species moves between "needs work" and "done", not on every
+  // label, so rows stay put while a species is being worked through.
+  const pendingSpecies = useMemo(() => {
+    if (!binning) return '';
+    return binning.species.filter(species => sites.some(site => dates.some(date => {
+      const state = progressByKey.get(binKey({ species, site, date }))?.state;
+      return state === 'open' || state === 'unresolved';
+    }))).join('\u0001');
+  }, [binning, sites, dates, progressByKey]);
+  const speciesList = useMemo(() => {
+    if (!binning) return NO_AXIS;
+    const pending = new Set(pendingSpecies.split('\u0001'));
+    return [...binning.species.filter(species => pending.has(species)), ...binning.species.filter(species => !pending.has(species))];
+  }, [binning, pendingSpecies]);
   const stateAt = useCallback(
     (species, site, date) => progressByKey.get(binKey({ species, site, date }))?.state ?? 'none',
     [progressByKey],
@@ -677,7 +780,7 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
       const before = binProgress(task, viewClips);
       const after = binProgress(task, viewClips.map(c => (c.id === targets[0].id ? { ...c, [annotationColumn]: label } : c)));
       if (!before.complete && after.complete && after.state !== 'unresolved') {
-        showToast(`${[currentBin.values.species, currentBin.values.site, currentBin.values.date].filter(Boolean).join(' · ')}: ${STATE_LABEL[after.state]}  (Ctrl/Cmd+Z to undo)`);
+        showToast(`${[currentBin.values.species, currentBin.values.site, currentBin.values.date].filter(Boolean).join(' · ')}: ${STATE_LABEL[after.state]}  (Ctrl/Cmd+Z to undo)`, UNDO_TOAST_MS);
         if (settings.autoplay_on_advance) autoplayNext.current = true;
         const target = nextOpenBin();
         if (target) goTo({ selection: target });
@@ -898,7 +1001,7 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
             else store.setLabel([clip.id], label || '');
           }}
           onCommentChange={(comment) => store.setComment(clip.id, comment)}
-          onBoundingBoxChange={settings.enable_bounding_boxes ? (box) => store.setBoundingBox(clip.id, box) : undefined}
+          onCommentCommit={() => store.commitComment(clip.id)}
           onCardClick={(event) => handleCardClick(index, event)}
           onPlayPause={isActiveClip && !isMultiSelect ? (controls) => { activeAudioRef.current = controls; } : undefined}
           audioRootPath={rootAudioPath}
@@ -942,9 +1045,10 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
         <div className="drawer-content">
           <div className="tray-section">
             <div className="button-group">
-              <button onClick={openTask} disabled={loading}>Open review task…</button>
+              <button onClick={openTask} disabled={loading}>Open annotation task…</button>
+              <button onClick={openPackage} disabled={loading}>Open exported task package…</button>
               <button onClick={openCsv} disabled={loading}>Open annotation CSV…</button>
-              {hasData && <button onClick={() => guardedSave(store.save)} className="primary-button" disabled={!store.dirty}>{store.dirty ? 'Save annotations *' : 'Save annotations'}</button>}
+              {hasData && !usesDb && <button onClick={() => guardedSave(store.save)} className="primary-button" disabled={!store.dirty}>{store.dirty ? 'Save annotations *' : 'Save annotations'}</button>}
               {hasData && <button onClick={closeReviewSet} className="secondary-button">Close</button>}
             </div>
             {store.sourcePath && <div className="selected-file">Loaded: {basename(store.sourcePath)}</div>}
@@ -1030,8 +1134,14 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
         />
       )}
       <Menu anchorEl={openMenuAnchor} open={Boolean(openMenuAnchor)} onClose={() => setOpenMenuAnchor(null)}>
-        <MenuItem onClick={() => { setOpenMenuAnchor(null); openTask(); }}>Open review task…</MenuItem>
+        <MenuItem onClick={() => { setOpenMenuAnchor(null); openTask(); }}>Open annotation task…</MenuItem>
+        <MenuItem onClick={() => { setOpenMenuAnchor(null); openPackage(); }}>Open exported task package…</MenuItem>
         <MenuItem onClick={() => { setOpenMenuAnchor(null); openCsv(); }}>Open annotation CSV…</MenuItem>
+        {projectTasks.length > 0 && <Divider />}
+        {projectTasks.length > 0 && <ListSubheader disableSticky>Project annotation tasks</ListSubheader>}
+        {projectTasks.map(t => (
+          <MenuItem key={t.task_id} onClick={() => { setOpenMenuAnchor(null); loadTask(t.path); }}>{t.name}</MenuItem>
+        ))}
       </Menu>
 
       <div className="review-main-content">
@@ -1041,11 +1151,11 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
             <button ref={openButtonRef} className="toolbar-btn" onClick={(e) => setOpenMenuAnchor(e.currentTarget)} title="Open (Ctrl/Cmd+O)" disabled={loading}>
               <FolderOpenIcon fontSize="small" />
             </button>
-            {toolbarButton(store.savePath ? `Save to ${basename(store.savePath)} (Ctrl/Cmd+S)` : 'Save (Ctrl/Cmd+S)', () => guardedSave(store.save), <SaveIcon fontSize="small" />, { disabled: !hasData })}
-            {toolbarButton('Save as…', () => guardedSave(store.saveAs), <SaveAsIcon fontSize="small" />, { disabled: !hasData })}
-            {toolbarButton(`Auto-save ${autoSaveEnabled ? 'ON' : 'OFF'}: saves when you move to another ${grouped ? 'bin' : 'page'}`, () => setAutoSaveEnabled(!autoSaveEnabled),
+            {!usesDb && toolbarButton(store.savePath ? `Save to ${basename(store.savePath)} (Ctrl/Cmd+S)` : 'Save (Ctrl/Cmd+S)', () => guardedSave(store.save), <SaveIcon fontSize="small" />, { disabled: !hasData })}
+            {!usesDb && toolbarButton('Save as…', () => guardedSave(store.saveAs), <SaveAsIcon fontSize="small" />, { disabled: !hasData })}
+            {!usesDb && toolbarButton(`Auto-save ${autoSaveEnabled ? 'ON' : 'OFF'}: saves when you move to another ${grouped ? 'bin' : 'page'}`, () => setAutoSaveEnabled(!autoSaveEnabled),
               autoSaveEnabled ? <SyncIcon fontSize="small" /> : <SyncDisabledIcon fontSize="small" />, { active: autoSaveEnabled, disabled: !hasData })}
-            {hasData && (
+            {hasData && !usesDb && (
               <div className="save-status-indicator">
                 <span title={store.dirty ? 'Unsaved changes' : 'All changes saved'}>
                   {store.dirty ? <EditIcon fontSize="small" className="unsaved" /> : <CheckCircleIcon fontSize="small" className="saved" />}
@@ -1106,9 +1216,17 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
             <div className="placeholder-container">
               <div className="placeholder-content">
                 <div className="placeholder-actions">
-                  <button onClick={openTask} className="primary-button load-csv-button">Open review task…</button>
+                  <button onClick={openTask} className="primary-button load-csv-button">Open annotation task…</button>
                   <button onClick={openCsv} className="secondary-button load-csv-button" style={{ marginLeft: 12 }}>Open annotation CSV…</button>
-                  <p className="load-button-help"><small>A review task (JSON) defines the species, site and date bins and when each bin is finished. A plain CSV opens as pages of clips with filtering and sorting.</small></p>
+                  {projectTasks.length > 0 && (
+                    <div style={{ marginTop: 16 }}>
+                      <div style={{ marginBottom: 6, fontWeight: 600 }}>Project annotation tasks</div>
+                      {projectTasks.map(t => (
+                        <button key={t.task_id} onClick={() => loadTask(t.path)} className="secondary-button load-csv-button" style={{ margin: '0 8px 8px 0' }}>{t.name}</button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="load-button-help"><small>An annotation task (created in the Annotation Tasks tab, or opened from the Project tab) defines the species, site and date bins and when each bin is finished; annotations are saved to the project database as you make them. A plain CSV opens as pages of clips with filtering and sorting.</small></p>
                 </div>
                 <div className="format-section" style={{ marginTop: 20 }}>
                   <p><strong>Annotation CSV columns:</strong> file, start_time, end_time (optional), plus any metadata. Annotations are yes / no / uncertain in one column.</p>
@@ -1131,7 +1249,7 @@ function ReviewTab({ drawerOpen = false, isActive = true }) {
                       <BinHeader task={task} bin={currentBin} progress={curProgress} speciesSummary={speciesSummaries[sel.species]} headshotUrl={headshotUrls[sel.species]}
                         collapsed={headerCollapsed} onToggleCollapsed={toggleHeaderCollapsed} />
                       {!headerCollapsed && sites.length * dates.length > 1 && (
-                        <GroupMatrix sites={sites} dates={dates} current={sel}
+                        <GroupMatrix sites={sites} dates={dates} current={sel} siteName={site => siteName(task, site)}
                           cellAt={(site, date) => cellAt(sel.species, site, date)}
                           onSelect={(site, date) => goTo({ selection: { species: sel.species, site, date } })} />
                       )}

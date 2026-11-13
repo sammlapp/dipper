@@ -42,7 +42,7 @@ function SpeciesPanel({ species, summaries, selected, onSelect, headshotUrls, co
         {species.map(name => {
           const s = summaries[name];
           return (
-            <button key={name} className={`rv-sp-mini${name === selected ? ' sel' : ''}`} onClick={() => onSelect(name)}
+            <button key={name} className={`rv-sp-mini${name === selected ? ' sel' : ''}${s.complete === s.total ? ' done' : ''}`} onClick={() => onSelect(name)}
               title={`${name}: ${s.complete}/${s.total} bins complete, +${s.present}`}>
               <SpeciesShot name={name} headshotUrl={headshotUrls[name]} />
               <StateBar summary={s} />
