@@ -40,7 +40,7 @@ from io import BytesIO
 
 from scripts import scan_folder
 from scripts import load_scores
-from scripts import clip_extraction
+from project_api import ProjectApi
 
 import birdnames  # for taxonomy and naming conversions
 
@@ -1124,7 +1124,7 @@ def setup_environment(env_dir=None, torch_variant="auto"):
 
 
 # Process Management Functions
-def start_inference_process(job_id, config_path, env_python_path):
+def start_inference_process(job_id, config_path, env_python_path, backend_url):
     """Start inference process in background and return immediately"""
     try:
         # Resolve paths to absolute paths
@@ -1162,7 +1162,14 @@ def start_inference_process(job_id, config_path, env_python_path):
         inference_script = os.path.join(
             os.path.dirname(__file__), "scripts", "inference.py"
         )
-        cmd = [env_python_path, inference_script, "--config", config_path]
+        cmd = [
+            env_python_path,
+            inference_script,
+            "--config",
+            config_path,
+            "--backend-url",
+            backend_url,
+        ]
 
         logger.info(f"Running command: {' '.join(cmd)}")
         if log_file_path:
@@ -1415,93 +1422,6 @@ def start_training_process(job_id, config_path, env_python_path):
         return {"status": "error", "error": str(e)}
 
 
-def start_extraction_process(job_id, config_path, env_python_path):
-    """Start extraction process in background and return immediately"""
-    try:
-        # Resolve paths to absolute paths
-        config_path = resolve_path(config_path)
-        env_python_path = resolve_path(env_python_path)
-
-        logger.info(f"Starting extraction job {job_id} with config: {config_path}")
-        logger.info(f"Using Python environment: {env_python_path}")
-
-        # Verify environment exists
-        if not os.path.exists(env_python_path):
-            return {
-                "status": "error",
-                "error": f"Python environment not found: {env_python_path}",
-            }
-
-        # Verify config file exists
-        if not os.path.exists(config_path):
-            return {"status": "error", "error": f"Config file not found: {config_path}"}
-
-        # Load config to get log file path and job folder
-        log_file_path = None
-        job_folder = None
-        try:
-            import json
-
-            with open(config_path, "r") as f:
-                config_data = json.load(f)
-                log_file_path = config_data.get("log_file_path")
-                job_folder = config_data.get("job_folder")
-        except Exception as e:
-            logger.warning(f"Could not read config data: {e}")
-
-        # Run clip_extraction.py with the specified Python environment
-        extraction_script = os.path.join(
-            os.path.dirname(__file__), "scripts", "clip_extraction.py"
-        )
-        cmd = [env_python_path, extraction_script, config_path]
-
-        logger.info(f"Running command: {' '.join(cmd)}")
-        if log_file_path:
-            logger.info(f"Redirecting output to: {log_file_path}")
-
-        # Prepare output redirection
-        if log_file_path:
-            # Ensure the directory exists
-            os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
-            # Open log file for writing or appending (append if resuming existing task)
-            file_mode = "a" if os.path.exists(log_file_path) else "w"
-            log_file = open(log_file_path, file_mode)
-            stdout_target = log_file
-            stderr_target = (
-                subprocess.STDOUT
-            )  # Redirect stderr to stdout (which goes to log file)
-        else:
-            # Fallback to PIPE if no log file specified
-            stdout_target = subprocess.PIPE
-            stderr_target = subprocess.PIPE
-
-        # Start the process (non-blocking)
-        process = subprocess.Popen(
-            cmd,
-            stdout=stdout_target,
-            stderr=stderr_target,
-            text=True,
-            cwd=os.path.dirname(os.path.abspath(__file__)),
-            env=env_python_subprocess_env(),
-        )
-
-        # Store log file handle with process if we opened one
-        if log_file_path:
-            process._log_file = log_file
-
-        return {
-            "status": "started",
-            "job_id": job_id,
-            "process": process,
-            "system_pid": process.pid,
-            "command": " ".join(cmd),
-            "message": "Extraction process started successfully",
-            "log_file_path": log_file_path,
-            "job_folder": job_folder,
-        }
-
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
 
 
 def check_training_status(process, job_info=None):
@@ -1603,116 +1523,6 @@ def check_training_status(process, job_info=None):
         return {"status": "error", "error": str(e)}
 
 
-def check_extraction_status(process, job_info=None):
-    """Check status of running extraction process"""
-    try:
-        if process is None:
-            return {"status": "error", "error": "No process to check"}
-
-        # Check if process is still running
-        return_code = process.poll()
-
-        if return_code is None:
-            # Process is still running
-            status_response = {
-                "status": "running",
-                "message": "Extraction process is still running",
-            }
-
-            # Try to read detailed status from .status file
-            if job_info and "job_folder" in job_info:
-                status_file = os.path.join(job_info["job_folder"], ".status")
-                if os.path.exists(status_file):
-                    try:
-                        with open(status_file, "r") as f:
-                            status_data = json.load(f)
-                            # Merge status file data into response
-                            if "stage" in status_data:
-                                status_response["stage"] = status_data["stage"]
-                            if "progress" in status_data:
-                                status_response["progress"] = status_data["progress"]
-                            if "message" in status_data:
-                                status_response["message"] = status_data["message"]
-                            if "metadata" in status_data:
-                                status_response["metadata"] = status_data["metadata"]
-                    except Exception as e:
-                        logger.debug(f"Could not read status file: {e}")
-
-            return status_response
-        else:
-            # Process has completed
-            # Close log file if it was opened
-            if hasattr(process, "_log_file"):
-                try:
-                    process._log_file.close()
-                except:
-                    pass
-
-            # Get output - may be None if redirected to file
-            stdout, stderr = process.communicate()
-
-            logger.info(f"Extraction process completed with exit code: {return_code}")
-            if stdout:
-                logger.info(f"Stdout: {stdout[:500]}...")  # Log first 500 chars
-            if stderr:
-                logger.error(f"Stderr: {stderr[:500]}...")  # Log first 500 chars
-
-            # Check if job was cancelled before checking exit code
-            if job_info and job_info.get("status") == "cancelled":
-                return {
-                    "status": "cancelled",
-                    "message": "Extraction was cancelled by user",
-                    "exit_code": return_code,
-                }
-            elif return_code == 0:
-                # Try to parse extraction files from stdout if available
-                extraction_files = []
-                if stdout and "SUCCESS:" in stdout:
-                    # Extract any created files info from stdout
-                    try:
-                        lines = stdout.split("\n")
-                        for line in lines:
-                            if "extraction_task_" in line and ".csv" in line:
-                                extraction_files.append(line.strip())
-                    except:
-                        pass
-
-                return {
-                    "status": "completed",
-                    "message": "Extraction completed successfully",
-                    "output": stdout or "Output redirected to log file",
-                    "stdout": stdout or "Output redirected to log file",
-                    "stderr": stderr if stderr else "",
-                    "exit_code": return_code,
-                    "extraction_files": extraction_files,
-                }
-            else:
-                # Try to get the actual error from log file
-                error_message = f"Extraction failed with exit code {return_code}"
-                log_file_path = None
-
-                # Try to get log file path from job_info
-                if job_info and "log_file_path" in job_info:
-                    log_file_path = job_info["log_file_path"]
-
-                # Try to get actual error from log file
-                if log_file_path:
-                    last_error = get_last_error_from_log(log_file_path)
-                    if last_error:
-                        error_message = (
-                            f"{last_error} (see log file for full error message)"
-                        )
-
-                return {
-                    "status": "failed",
-                    "error": error_message,
-                    "exit_code": return_code,
-                    "stdout": stdout or "Output redirected to log file",
-                    "stderr": stderr or "Error output redirected to log file",
-                }
-
-    except Exception as e:
-        return {"status": "error", "error": str(e)}
 
 
 def spec_to_image(spectrogram, range=None, colormap=None, channels=3, shape=None):
@@ -1924,6 +1734,9 @@ class DipperServer:
         )  # Track running inference jobs: {job_id: {process, task, status, result}}
         # Background env install state: idle | downloading | extracting | ready | error
         self._env_install_state = {"stage": "idle", "message": "", "error": None}
+        # The open project (see project_db.py); owns the project database connection
+        self.project_api = ProjectApi()
+        self.app.on_shutdown.append(lambda app: self.project_api.close_current())
         self.setup_routes()
         self.setup_cors()
 
@@ -1967,6 +1780,8 @@ class DipperServer:
         """Setup HTTP routes"""
         self.app.router.add_get("/", self.root_handler)
         self.app.router.add_get("/health", self.health_check)
+        self.project_api.register(self.app.router)
+        self.app.router.add_post("/project/model-classes", self.project_model_classes)
         self.app.router.add_post("/scan_folder", self.scan_folder)
         self.app.router.add_post("/load_scores", self.load_scores)
         self.app.router.add_get("/clip", self.clip_single)
@@ -2002,21 +1817,11 @@ class DipperServer:
         self.app.router.add_get("/training/status/{job_id}", self.get_training_status)
         self.app.router.add_post("/training/cancel/{job_id}", self.cancel_training)
 
-        # Extraction routes
-        self.app.router.add_post(
-            "/extraction/scan-predictions", self.scan_predictions_folder
-        )
         self.app.router.add_post("/review/load-task", self.load_review_task)
         self.app.router.add_post("/species/headshots", self.species_headshots)
         self.app.router.add_get(
             "/species/headshot/{filename}", self.species_headshot_image
         )
-        self.app.router.add_post("/extraction/run", self.run_extraction)
-        self.app.router.add_post("/extraction/run-inline", self.run_extraction_inline)
-        self.app.router.add_get(
-            "/extraction/status/{job_id}", self.get_extraction_status
-        )
-        self.app.router.add_post("/extraction/cancel/{job_id}", self.cancel_extraction)
 
         # File counting routes
         self.app.router.add_post("/files/count-glob", self.count_files_glob)
@@ -2205,12 +2010,10 @@ class DipperServer:
                 "capabilities": [
                     "scan_folder",
                     "load_scores",
-                    "load_extraction_task",
                     "config_management",
                     "env_management",
                     "inference_runner",
                     "training_runner",
-                    "extraction_runner",
                 ],
             }
         )
@@ -2360,6 +2163,38 @@ class DipperServer:
             )
         except Exception as e:
             logger.error(f"Error loading review set: {e}")
+            return web.json_response({"error": str(e)}, status=500)
+
+    async def project_model_classes(self, request):
+        """Class names of a local model file (loads the model in the ML environment)."""
+        try:
+            data = await request.json()
+            env_result = check_environment(get_default_env_path())
+            if env_result["status"] != "ready":
+                return web.json_response(
+                    {"error": env_not_ready_message(env_result)}, status=503
+                )
+            script = os.path.join(os.path.dirname(__file__), "scripts", "model_classes.py")
+            loop = asyncio.get_running_loop()
+            completed = await loop.run_in_executor(
+                None,
+                lambda: subprocess.run(
+                    [env_result["python_path"], script, data["model_path"], data["model_source"]],
+                    capture_output=True,
+                    text=True,
+                    cwd=os.path.dirname(script),
+                    env=env_python_subprocess_env(),
+                ),
+            )
+            if completed.returncode != 0:
+                return web.json_response(
+                    {"error": f"Could not load the model: {completed.stderr[-1500:]}"},
+                    status=400,
+                )
+            # the script prints one JSON line last; earlier lines may be library output
+            return web.json_response(json.loads(completed.stdout.strip().splitlines()[-1]))
+        except Exception as e:
+            logger.error(f"Error in project_model_classes: {e}")
             return web.json_response({"error": str(e)}, status=500)
 
     async def species_headshots(self, request):
@@ -2829,8 +2664,12 @@ class DipperServer:
 
             # Start inference process (non-blocking)
             logger.info(f"Starting inference process for job {job_id}...")
+            # The script writes its scores to the project database through this backend
             result = start_inference_process(
-                job_id, config_path, env_result["python_path"]
+                job_id,
+                config_path,
+                env_result["python_path"],
+                backend_url=f"http://localhost:{self.port}",
             )
 
             if result["status"] == "started":
@@ -3231,273 +3070,10 @@ class DipperServer:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
     # Annotation Process Management Routes
-    async def scan_predictions_folder(self, request):
-        """Scan folder for prediction files and extract available classes"""
-        try:
-            data = await request.json()
-            folder_path = data.get("folder_path")
 
-            if not folder_path:
-                return web.json_response(
-                    {"error": "folder_path is required"}, status=400
-                )
 
-            # Call the scan function from the extraction script
-            result = clip_extraction.scan_predictions_folder(folder_path)
 
-            return web.json_response({"status": "success", **result})
 
-        except Exception as e:
-            logger.error(f"Error scanning predictions folder: {e}")
-            return web.json_response({"status": "error", "error": str(e)}, status=500)
-
-    async def run_extraction(self, request):
-        """Start extraction process and return immediately with job ID"""
-        try:
-            data = await request.json()
-            config_path = data.get("config_path")
-            env_path = data.get("env_path")
-            job_id = data.get(
-                "job_id",
-                f"extraction_job_{int(asyncio.get_event_loop().time() * 1000)}",
-            )
-
-            logger.info(f"Annotation request received:")
-            logger.info(f"  job_id: {job_id}")
-            logger.info(f"  config_path: {config_path}")
-            logger.info(f"  env_path: {env_path if env_path else 'default'}")
-
-            if not config_path:
-                return web.json_response({"error": "config_path required"}, status=400)
-
-            # Check environment is ready — install via Settings if missing
-            resolved_env = env_path if env_path else get_default_env_path()
-            env_result = check_environment(resolved_env)
-            if env_result["status"] != "ready":
-                logger.error(f"Environment not ready: {env_result}")
-                return web.json_response(
-                    {
-                        "status": "error",
-                        "error": env_not_ready_message(env_result),
-                        "env_status": env_result["status"],
-                    },
-                    status=503,
-                )
-
-            # Start extraction process (non-blocking)
-            result = start_extraction_process(
-                job_id, config_path, env_result["python_path"]
-            )
-
-            if result["status"] == "started":
-                # Store job info for status tracking
-                self.running_jobs[job_id] = {
-                    "process": result["process"],
-                    "status": "running",
-                    "job_id": job_id,
-                    "system_pid": result["system_pid"],
-                    "command": result["command"],
-                    "started_at": asyncio.get_event_loop().time(),
-                    "job_type": "extraction",
-                    "log_file_path": result.get("log_file_path"),
-                    "job_folder": result.get("job_folder"),
-                }
-
-                return web.json_response(
-                    {
-                        "status": "started",
-                        "job_id": job_id,
-                        "message": "Extraction started successfully. Use /extraction/status/{job_id} to check progress.",
-                    }
-                )
-            else:
-                return web.json_response(result, status=500)
-
-        except Exception as e:
-            logger.error(f"Error starting extraction: {e}")
-            return web.json_response({"status": "error", "error": str(e)}, status=500)
-
-    async def run_extraction_inline(self, request):
-        """Run extraction synchronously in the backend thread (no subprocess).
-        Faster for small jobs since it skips Python startup and library import time."""
-        try:
-            data = await request.json()
-            config_path = data.get("config_path")
-
-            if not config_path:
-                return web.json_response({"error": "config_path required"}, status=400)
-
-            config_path = resolve_path(config_path)
-            if not os.path.exists(config_path):
-                return web.json_response(
-                    {"error": f"Config file not found: {config_path}"}, status=400
-                )
-
-            logger.info(f"Running extraction inline from config: {config_path}")
-
-            # Ensure job folder exists before extract_clips tries to write into it
-            import json as _json
-
-            with open(config_path, "r") as _f:
-                _cfg = _json.load(_f)
-            job_folder = _cfg.get("job_folder")
-            if job_folder:
-                os.makedirs(job_folder, exist_ok=True)
-
-            # Run in a thread pool so we don't block the event loop
-            loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(
-                None, clip_extraction.extract_clips, config_path
-            )
-
-            if result.get("status") == "success":
-                return web.json_response(
-                    {
-                        "status": "completed",
-                        "extraction_files": result.get("extraction_files", []),
-                        "total_clips": result.get("total_clips", 0),
-                        "summary_file": result.get("summary_file", ""),
-                    }
-                )
-            else:
-                logger.error(f"Inline extraction failed: {result.get('error')}")
-                return web.json_response(
-                    {"status": "error", "error": result.get("error", "Unknown error")},
-                    status=500,
-                )
-
-        except Exception as e:
-            import traceback
-
-            logger.error(
-                f"Error running inline extraction: {e}\n{traceback.format_exc()}"
-            )
-            return web.json_response({"status": "error", "error": str(e)}, status=500)
-
-    async def get_extraction_status(self, request):
-        """Get status of running extraction job"""
-        try:
-            job_id = request.match_info["job_id"]
-
-            if job_id not in self.running_jobs:
-                return web.json_response(
-                    {"status": "error", "error": f"Annotation job {job_id} not found"},
-                    status=404,
-                )
-
-            job_info = self.running_jobs[job_id]
-            process = job_info["process"]
-
-            # Check if job is already in a final state
-            if job_info["status"] in ["cancelled", "completed", "failed"]:
-                # Job is already finished, don't check process status again
-                if job_info["status"] == "cancelled":
-                    status_result = {
-                        "status": "cancelled",
-                        "message": "Job was cancelled by user",
-                    }
-                elif job_info["status"] == "completed":
-                    status_result = {
-                        "status": "completed",
-                        "message": "Annotation completed successfully",
-                        "extraction_files": job_info.get("extraction_files", []),
-                    }
-                else:  # failed
-                    status_result = {"status": "failed", "message": "Annotation failed"}
-            else:
-                # Check current status
-                status_result = check_extraction_status(process, job_info)
-
-                # Update job info
-                job_info["status"] = status_result["status"]
-
-                # Store extraction files if completed
-                if (
-                    status_result["status"] == "completed"
-                    and "extraction_files" in status_result
-                ):
-                    job_info["extraction_files"] = status_result["extraction_files"]
-
-            job_info["last_checked"] = asyncio.get_event_loop().time()
-
-            # If completed, failed, or cancelled, add final results and optionally clean up
-            if status_result["status"] in ["completed", "failed", "cancelled"]:
-                job_info.update(status_result)
-                # Keep job info for a while so frontend can retrieve results
-                # Could add cleanup logic here if needed
-
-            return web.json_response(
-                {
-                    "job_id": job_id,
-                    "system_pid": job_info.get("system_pid"),
-                    "job_type": "extraction",
-                    "started_at": job_info["started_at"],
-                    "last_checked": job_info["last_checked"],
-                    **status_result,
-                }
-            )
-
-        except Exception as e:
-            logger.error(f"Error checking extraction status: {e}")
-            return web.json_response({"status": "error", "error": str(e)}, status=500)
-
-    async def cancel_extraction(self, request):
-        """Cancel a running extraction job"""
-        try:
-            job_id = request.match_info["job_id"]
-
-            if job_id not in self.running_jobs:
-                return web.json_response(
-                    {"status": "error", "error": f"Annotation job {job_id} not found"},
-                    status=404,
-                )
-
-            job_info = self.running_jobs[job_id]
-            process = job_info["process"]
-
-            try:
-                # Terminate the process
-                process.terminate()
-                # Give it a moment to terminate gracefully
-                import time
-
-                time.sleep(0.5)
-
-                # If still running, force kill
-                if process.poll() is None:
-                    process.kill()
-
-                # Close log file if it was opened
-                if hasattr(process, "_log_file"):
-                    try:
-                        process._log_file.close()
-                    except:
-                        pass
-
-                # Update job status
-                job_info["status"] = "cancelled"
-                job_info["cancelled_at"] = asyncio.get_event_loop().time()
-
-                logger.info(f"Annotation job {job_id} cancelled successfully")
-
-                return web.json_response(
-                    {
-                        "status": "cancelled",
-                        "job_id": job_id,
-                        "message": "Annotation job cancelled successfully",
-                    }
-                )
-
-            except Exception as e:
-                logger.error(f"Error cancelling extraction job {job_id}: {e}")
-                return web.json_response(
-                    {"status": "error", "error": f"Failed to cancel job: {str(e)}"},
-                    status=500,
-                )
-
-        except Exception as e:
-            logger.error(f"Error in cancel_extraction: {e}")
-            return web.json_response({"status": "error", "error": str(e)}, status=500)
 
     async def count_files_glob(self, request):
         """Count files matching glob patterns"""

@@ -1,0 +1,223 @@
+"""Tests for recording_view (events, spectrogram tiles, audio segments) and the Soundscape
+methods of project_db.Project.
+
+Run from the backend/ directory:
+    uv run python -m unittest tests.test_recording_view -v
+"""
+
+import io
+import shutil
+import struct
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import scipy.signal
+import soundfile as sf
+
+import recording_view
+from project_db import Project, ProjectError
+
+SAMPLE_RATE = 16000
+CLASSES = ["a", "b"]
+
+
+def det(i, class_name, start, end, score=0.5):
+    return {"id": i, "class_name": class_name, "start_time": start, "end_time": end, "score": score}
+
+
+def ann(i, class_name, start, end, label="yes", low=None, high=None):
+    return {"id": i, "class_name": class_name, "start_time": start, "end_time": end,
+            "low_freq": low, "high_freq": high, "label": label}
+
+
+def write_tone(path, seconds, frequency, sample_rate=SAMPLE_RATE):
+    t = np.arange(int(seconds * sample_rate)) / sample_rate
+    sf.write(path, (0.5 * np.sin(2 * np.pi * frequency * t)).astype(np.float32), sample_rate, subtype="PCM_16")
+
+
+def unpack(blob):
+    (n,) = struct.unpack("<I", blob[:4])
+    header = json.loads(blob[4:4 + n])
+    data = np.frombuffer(blob[4 + n:], dtype=np.uint8)
+    return header, data.reshape(header["rows"], header["cols"]) if header["cols"] else data
+
+
+class PairEventsTest(unittest.TestCase):
+    def test_unannotated_detections_are_unreviewed_events(self):
+        events = recording_view.pair_events([det(1, "a", 3, 6), det(2, "a", 0, 3)], [])
+        self.assertEqual([e["detection_id"] for e in events], [2, 1])  # sorted by start
+        self.assertTrue(all(e["annotation_id"] is None and e["label"] == "" for e in events))
+
+    def test_refined_annotation_stays_with_its_detection(self):
+        events = recording_view.pair_events([det(1, "a", 0, 3)], [ann(7, "a", 0.8, 1.6, low=2000, high=4000)])
+        (event,) = events
+        self.assertEqual((event["detection_id"], event["annotation_id"]), (1, 7))
+        self.assertEqual((event["start_time"], event["end_time"], event["low_freq"]), (0.8, 1.6, 2000))
+        self.assertEqual(event["model_class"], "a")
+        self.assertEqual(event["comment_key"], ["a", 0, 3])  # the detection's window, whatever the annotation did
+
+    def test_other_class_or_no_overlap_is_a_separate_event(self):
+        events = recording_view.pair_events(
+            [det(1, "a", 0, 3)], [ann(7, "b", 0, 3), ann(8, "a", 3, 6)])  # touching is not overlapping
+        self.assertEqual(len(events), 3)
+        drawn = [e for e in events if e["detection_id"] is None]
+        self.assertEqual({e["annotation_id"] for e in drawn}, {7, 8})
+        self.assertTrue(all(e["model_class"] is None and e["score"] is None for e in drawn))
+
+    def test_two_boxes_in_one_window_keep_both(self):
+        events = recording_view.pair_events([det(1, "a", 0, 3)], [ann(7, "a", 0, 1), ann(8, "a", 1.5, 2.5)])
+        self.assertEqual(len(events), 2)
+        self.assertEqual(sorted(e["annotation_id"] for e in events), [7, 8])
+        self.assertEqual(sum(e["detection_id"] is not None for e in events), 1)
+
+    def test_best_overlap_wins_and_is_one_to_one(self):
+        detections = [det(1, "a", 0, 3), det(2, "a", 3, 6)]
+        events = recording_view.pair_events(detections, [ann(7, "a", 2.5, 5.5), ann(8, "a", 0, 3)])
+        by_detection = {e["detection_id"]: e["annotation_id"] for e in events if e["detection_id"]}
+        self.assertEqual(by_detection, {1: 8, 2: 7})  # the exact match is not stolen by the larger overlap
+
+
+class TileTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.path = str(self.tmp / "tone.wav")
+        write_tone(self.path, 70, 2000)  # 70 s: tiles 0, 1 and a short tile 2
+
+    def test_tone_lands_in_the_expected_row(self):
+        header, pixels = unpack(recording_view.spectrogram_tile(self.path, 0, 512))
+        self.assertEqual((header["rows"], header["fmax"]), (256, 8000))
+        row = pixels.mean(axis=1).argmax()
+        frequency = (255 - row + 1) * SAMPLE_RATE / 512  # row 0 is the top (highest) bin; bins start at 1
+        self.assertAlmostEqual(frequency, 2000, delta=SAMPLE_RATE / 512)
+
+    def test_tiles_join_without_gaps_and_match_the_whole_file(self):
+        window = 512
+        t0, t1 = (unpack(recording_view.spectrogram_tile(self.path, k, window))[0] for k in (0, 1))
+        cols0 = t0["cols"]
+        self.assertAlmostEqual(t1["t0"], cols0 * t0["column_seconds"], places=6)
+        samples, _ = sf.read(self.path, dtype="float32")
+        _, _, power = scipy.signal.spectrogram(samples, fs=SAMPLE_RATE, nperseg=window, noverlap=window // 2, nfft=window)
+        db = 10 * np.log10(power[1:] + 1e-30)
+        expected = np.round(np.clip((db + 150) / 150, 0, 1)[::-1] * 255)
+        _, tile1 = unpack(recording_view.spectrogram_tile(self.path, 1, window))
+        np.testing.assert_allclose(tile1[:, :50], expected[:, cols0:cols0 + 50], atol=1)
+
+    def test_last_tile_is_shorter_and_past_the_end_is_an_error(self):
+        window = 1024
+        full, _ = unpack(recording_view.spectrogram_tile(self.path, 0, window))
+        last, pixels = unpack(recording_view.spectrogram_tile(self.path, 2, window))
+        self.assertLess(last["cols"], full["cols"])
+        self.assertEqual(pixels.shape, (512, last["cols"]))
+        with self.assertRaises(recording_view.RecordingError):
+            recording_view.spectrogram_tile(self.path, 3, window)
+
+    def test_invalid_window_size(self):
+        with self.assertRaises(recording_view.RecordingError):
+            recording_view.spectrogram_tile(self.path, 0, 500)
+
+    def test_audio_segment(self):
+        wav = recording_view.audio_segment(self.path, 10.0, 12.5)
+        samples, rate = sf.read(io.BytesIO(wav))
+        self.assertEqual(rate, SAMPLE_RATE)
+        self.assertEqual(len(samples), int(2.5 * SAMPLE_RATE))
+        with self.assertRaises(recording_view.RecordingError):
+            recording_view.audio_segment(self.path, 0, recording_view.MAX_SEGMENT_SECONDS + 1)
+        with self.assertRaises(recording_view.RecordingError):
+            recording_view.audio_segment(self.path, 100, 101)
+
+
+class ProjectRecordingsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.project = Project.create(self.tmp / "proj", "Test", {"model": "x"}, CLASSES)
+        self.addCleanup(self.project.close)
+        self.audio = str(self.tmp / "rec1.wav")
+        write_tone(self.audio, 12, 1000)
+        info = self.project.begin_ingest("site1")
+        scores = np.array([[0.9, 0.1], [0.2, 0.7], [0.3, 0.2], [0.05, 0.1]], dtype=np.float16)
+        self.project.ingest_batch(info["deployment_id"], [self.audio] * 4, [0, 3, 6, 9], [3, 6, 9, 12], scores)
+        self.project.commit_ingest(info["deployment_id"])
+        self.project.create_detections(0.5)
+        self.rid = self.project.list_recordings("alice", None, 0, 10)["recordings"][0]["id"]
+
+    def events(self, user="alice"):
+        return self.project.recording_events(self.rid, user)
+
+    def test_detections_and_recording_list(self):
+        listed = self.project.list_recordings("alice", None, 0, 10)
+        self.assertEqual(listed["total"], 1)
+        self.assertEqual((listed["recordings"][0]["detections"], listed["recordings"][0]["annotations"]), (2, 0))
+        result = self.events()
+        self.assertEqual(result["recording"]["duration"], 12)
+        self.assertEqual([(e["class_name"], e["start_time"]) for e in result["events"]], [("a", 0), ("b", 3)])
+        again = self.project.create_detections(0.5)  # idempotent
+        self.assertEqual(again["total"], 2)
+
+    def test_annotation_lifecycle(self):
+        first = self.events()["events"][0]
+        base = {"annotation_id": None, "detection_id": first["detection_id"], "class_name": "a",
+                "start_time": 0.0, "end_time": 3.0, "low_freq": None, "high_freq": None, "label": "yes"}
+        annotation_id = self.project.save_annotation("alice", self.rid, base)
+        event = self.events()["events"][0]
+        self.assertEqual((event["annotation_id"], event["label"]), (annotation_id, "yes"))
+        self.assertEqual(self.events("bob")["events"][0]["label"], "")  # annotations are per user
+
+        refined = {**base, "annotation_id": annotation_id, "start_time": 0.5, "end_time": 1.5,
+                   "low_freq": 800.0, "high_freq": 1200.0, "label": "uncertain"}
+        self.assertEqual(self.project.save_annotation("alice", self.rid, refined), annotation_id)
+        event = self.events()["events"][0]
+        self.assertEqual((event["start_time"], event["low_freq"], event["label"]), (0.5, 800.0, "uncertain"))
+        self.assertEqual(event["detection_id"], first["detection_id"])  # still attached
+        self.assertEqual(self.project.list_recordings("alice", None, 0, 10)["recordings"][0]["annotations"], 1)
+
+        self.project.delete_annotation("alice", self.rid, annotation_id, first["detection_id"])
+        event = self.events()["events"][0]
+        self.assertEqual((event["annotation_id"], event["label"], event["start_time"]), (None, "", 0))
+
+    def test_drawn_event_and_its_comment_follow_the_annotation(self):
+        drawn = {"annotation_id": None, "detection_id": None, "class_name": "b", "start_time": 7.0, "end_time": 8.0,
+                 "low_freq": 500.0, "high_freq": 900.0, "label": "yes"}
+        annotation_id = self.project.save_annotation("alice", self.rid, drawn)
+        event = next(e for e in self.events()["events"] if e["annotation_id"] == annotation_id)
+        self.assertIsNone(event["detection_id"])
+        key = dict(zip(("class_name", "start_time", "end_time"), event["comment_key"]))
+        self.project.set_comments("alice", None, [{**key, "recording_id": self.rid, "comment": "weak call"}])
+        moved = {**drawn, "annotation_id": annotation_id, "class_name": "a", "start_time": 7.5}
+        self.project.save_annotation("alice", self.rid, moved)
+        event = next(e for e in self.events()["events"] if e["annotation_id"] == annotation_id)
+        self.assertEqual((event["class_name"], event["comment"]), ("a", "weak call"))
+        self.project.delete_annotation("alice", self.rid, annotation_id, None)
+        self.assertEqual(len(self.events()["events"]), 2)
+        comments = self.project.db.db.execute("SELECT COUNT(*) FROM clip_comments").fetchone()[0]
+        self.assertEqual(comments, 0)
+
+    def test_comment_on_an_unreviewed_detection(self):
+        event = self.events()["events"][1]
+        key = dict(zip(("class_name", "start_time", "end_time"), event["comment_key"]))
+        self.project.set_comments("alice", None, [{**key, "recording_id": self.rid, "comment": "check"}])
+        self.assertEqual(self.events()["events"][1]["comment"], "check")
+        self.assertEqual(self.project.dashboard("alice")["annotations"]["total"], 0)
+
+    def test_save_validation(self):
+        base = {"annotation_id": None, "detection_id": None, "class_name": "a", "start_time": 1.0, "end_time": 2.0,
+                "low_freq": None, "high_freq": None, "label": "yes"}
+        for bad in ({"class_name": "zzz"}, {"label": "maybe"}, {"end_time": 1.0},
+                    {"low_freq": 500.0}, {"low_freq": 900.0, "high_freq": 500.0}):
+            with self.assertRaises(ProjectError, msg=bad):
+                self.project.save_annotation("alice", self.rid, {**base, **bad})
+        with self.assertRaises(ProjectError):
+            self.project.save_annotation("", self.rid, base)
+        mine = self.project.save_annotation("alice", self.rid, base)
+        with self.assertRaises(ProjectError):  # another user's annotation cannot be edited or deleted
+            self.project.save_annotation("bob", self.rid, {**base, "annotation_id": mine})
+        with self.assertRaises(ProjectError):
+            self.project.delete_annotation("bob", self.rid, mine, None)
+
+
+if __name__ == "__main__":
+    unittest.main()

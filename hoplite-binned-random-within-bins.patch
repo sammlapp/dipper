@@ -1,0 +1,195 @@
+From 59c7d97718f8814d98beebc6ebb355574e62ff7e Mon Sep 17 00:00:00 2001
+From: sammlapp <sammlapp@gmail.com>
+Date: Fri, 13 Nov 2026 08:21:28 +0200
+Subject: [PATCH] select_scores/select_detections: draw randomly within each
+ score bin
+
+selection='binned' ranked rows by score inside each percentile bin, so it
+returned the highest-scoring rows of every bin instead of a sample of the bin
+(and the top bin duplicated selection='top'). Rows are now ranked by the same
+seeded random key that selection='random' uses, so random_seed makes the draw
+reproducible. Adds tests and updates the docstrings and design doc.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ perch_hoplite/db/PARQUET_SCORES_DESIGN.md     |  4 +-
+ perch_hoplite/db/parquet_scores_impl.py       | 37 ++++++++++---------
+ .../db/tests/parquet_scores_impl_test.py      | 34 +++++++++++++++++
+ 3 files changed, 56 insertions(+), 19 deletions(-)
+
+diff --git a/perch_hoplite/db/PARQUET_SCORES_DESIGN.md b/perch_hoplite/db/PARQUET_SCORES_DESIGN.md
+index f21ed8a..3464eb6 100644
+--- a/perch_hoplite/db/PARQUET_SCORES_DESIGN.md
++++ b/perch_hoplite/db/PARQUET_SCORES_DESIGN.md
+@@ -176,7 +176,9 @@ file and no `recordings` update.
+ `select_scores` arguments:
+ - `selection='top'|'random'|'binned'`, with `n` rows per stratum (per bin for
+   `'binned'`). `'binned'` takes `bin_edges` as percentiles in `[0, 1]`; cut
+-  points come from `quantile_cont` within each stratum.
++  points come from `quantile_cont` within each stratum, and the `n` rows of each
++  bin are drawn uniformly at random (reproducibly with `random_seed`), not taken
++  from the top of the bin.
+ - Stratification options can be combined: `by_deployment` (shorthand for
+   `by_deployment_fields=['id']`), `by_deployment_fields` (any `deployments`
+   columns, including extra columns; each one also becomes an output column),
+diff --git a/perch_hoplite/db/parquet_scores_impl.py b/perch_hoplite/db/parquet_scores_impl.py
+index f1dc97b..b11a78f 100644
+--- a/perch_hoplite/db/parquet_scores_impl.py
++++ b/perch_hoplite/db/parquet_scores_impl.py
+@@ -2581,14 +2581,15 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+ 
+     Returns:
+       A tuple `(order_expr, random_select)`: `order_expr` is what to
+-      `ORDER BY` within each stratum (`'score DESC'` for `'top'`/`'binned'`,
+-      `'random_key'` for `'random'`), and `random_select` is an extra
++      `ORDER BY` within each stratum (`'score DESC'` for `'top'`,
++      `'random_key'` for `'random'`; `'binned'` also ranks by `'random_key'`,
++      within each score bin), and `random_select` is an extra
+       `, ... AS random_key` clause to splice into the `SELECT` list (empty
+-      string unless `selection='random'`).
++      string for `'top'`).
+     """
+-    order_expr = 'random_key' if selection == 'random' else 'score DESC'
+-    if selection != 'random':
+-      return order_expr, ''
++    if selection == 'top':
++      return 'score DESC', ''
++    order_expr = 'random_key'
+ 
+     if random_seed is not None:
+       # `ORDER BY random()` is NOT reproducible in DuckDB across repeated
+@@ -2682,10 +2683,10 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+         result):
+           - `'top'`: the `n` highest-scoring rows.
+           - `'random'`: `n` uniformly random rows (see `random_seed`).
+-          - `'binned'`: `n` rows from *each* percentile bin defined by
+-            `bin_edges`, selected by highest score within the bin. Bin
+-            cutpoints are computed from the (stratum-local, if stratified)
+-            score distribution via `quantile_cont`, not fixed score values.
++          - `'binned'`: `n` uniformly random rows from *each* percentile bin
++            defined by `bin_edges` (see `random_seed`). Bin cutpoints are
++            computed from the (stratum-local, if stratified) score
++            distribution via `quantile_cont`, not fixed score values.
+       n: Rows to select (per stratum and, for `'binned'`, per bin). Required
+         for all selection modes.
+       bin_edges: Percentile bin edges in `[0, 1]`, e.g. `[0, .5, .75, .875,
+@@ -2733,7 +2734,7 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+         `insert_recording`).
+       end_date: If provided, only recordings with `datetime <= end_date`.
+         Must be timezone-aware; a naive datetime is rejected.
+-      random_seed: Only used when `selection='random'`. If provided, makes
++      random_seed: Only used when `selection` is `'random'` or `'binned'`. If provided, makes
+         the sample reproducible (same seed + same data -> same rows).
+ 
+     Returns:
+@@ -2777,7 +2778,7 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+           max_score=0.95,
+           start_date=dt.datetime(2024, 6, 1, tzinfo=dt.timezone.utc),
+           end_date=dt.datetime(2024, 9, 1, tzinfo=dt.timezone.utc),
+-          random_seed=0,  # Unused for selection='binned'; harmless to pass.
++          random_seed=0,  # Makes the random draw within each bin reproducible.
+       )
+       # result columns: deployment_id, deployment_name, recording_id,
+       # recording_filename, recording_datetime, start_time, end_time,
+@@ -2936,7 +2937,7 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+             ),
+             ranked AS (
+                 SELECT *, ROW_NUMBER() OVER (
+-                    PARTITION BY stratum, bin_idx ORDER BY score DESC
++                    PARTITION BY stratum, bin_idx ORDER BY random_key
+                 ) AS rn
+                 FROM binned
+                 WHERE bin_idx IS NOT NULL
+@@ -3007,8 +3008,8 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+         class are considered.
+       selection: Same as `select_scores()`: `'top'` (the `n` highest-scoring
+         detections), `'random'` (`n` uniformly random detections, see
+-        `random_seed`), or `'binned'` (`n` detections from each percentile
+-        bin defined by `bin_edges`).
++        `random_seed`), or `'binned'` (`n` uniformly random detections from
++        each percentile bin defined by `bin_edges`; see `random_seed`).
+       n: Detections to select (per stratum and, for `'binned'`, per bin).
+         Required for all selection modes.
+       bin_edges: Percentile bin edges in `[0, 1]`. Required (and only used)
+@@ -3045,7 +3046,7 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+         start_date`. Must be timezone-aware; a naive datetime is rejected.
+       end_date: If provided, only recordings with `datetime <= end_date`.
+         Must be timezone-aware; a naive datetime is rejected.
+-      random_seed: Only used when `selection='random'`. If provided, makes
++      random_seed: Only used when `selection` is `'random'` or `'binned'`. If provided, makes
+         the sample reproducible (same seed + same data -> same rows).
+ 
+     Returns:
+@@ -3091,7 +3092,7 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+           max_score=0.95,
+           start_date=dt.datetime(2024, 6, 1, tzinfo=dt.timezone.utc),
+           end_date=dt.datetime(2024, 9, 1, tzinfo=dt.timezone.utc),
+-          random_seed=0,  # Unused for selection='binned'; harmless to pass.
++          random_seed=0,  # Makes the random draw within each bin reproducible.
+       )
+       # result columns: detection_id, deployment_id, deployment_name,
+       # recording_id, recording_filename, recording_datetime, start_time,
+@@ -3235,7 +3236,7 @@ class ParquetScoresDB(interface.HopliteDBInterface):
+             ),
+             ranked AS (
+                 SELECT *, ROW_NUMBER() OVER (
+-                    PARTITION BY stratum, bin_idx ORDER BY score DESC
++                    PARTITION BY stratum, bin_idx ORDER BY random_key
+                 ) AS rn
+                 FROM binned
+                 WHERE bin_idx IS NOT NULL
+diff --git a/perch_hoplite/db/tests/parquet_scores_impl_test.py b/perch_hoplite/db/tests/parquet_scores_impl_test.py
+index 0b1beea..3ff39cf 100644
+--- a/perch_hoplite/db/tests/parquet_scores_impl_test.py
++++ b/perch_hoplite/db/tests/parquet_scores_impl_test.py
+@@ -1107,6 +1107,20 @@ class ParquetScoresDBTest(parameterized.TestCase):
+     for bin_idx in sorted(bin_maxes.index)[:-1]:
+       self.assertLessEqual(bin_maxes[bin_idx], bin_mins[bin_idx + 1] + 1e-6)
+ 
++  def test_select_detections_binned_draws_randomly_within_bins(self):
++    db, _ = self.make_multi_deployment_detections(
++        num_recordings=200, num_deployments=1
++    )
++    kwargs = dict(selection='binned', n=5, bin_edges=[0, 0.5, 1])
++    first = db.select_detections(random_seed=1, **kwargs)
++    again = db.select_detections(random_seed=1, **kwargs)
++    other = db.select_detections(random_seed=2, **kwargs)
++    keys = lambda df: set(zip(df['recording_id'], df['start_time']))
++    self.assertEqual(keys(first), keys(again))
++    self.assertNotEqual(keys(first), keys(other))
++    overall_top = db.select_detections(selection='top', n=5)['score']
++    self.assertLess(first[first['bin_idx'] == 1]['score'].min(), overall_top.min())
++
+   def test_select_detections_by_date_week(self):
+     db, _ = self.make_multi_deployment_detections(
+         num_recordings=14, num_deployments=1
+@@ -2068,6 +2082,26 @@ class ParquetScoresDBTest(parameterized.TestCase):
+     for bin_idx in sorted(bin_maxes.index)[:-1]:
+       self.assertLessEqual(bin_maxes[bin_idx], bin_mins[bin_idx + 1] + 1e-6)
+ 
++  def test_select_scores_binned_draws_randomly_within_bins(self):
++    db, _, _ = self.make_multi_deployment_scores(
++        num_recordings=200, num_deployments=1
++    )
++    kwargs = dict(selection='binned', n=5, bin_edges=[0, 0.5, 1])
++
++    def draw(seed):
++      result = db.select_scores('alpha', random_seed=seed, **kwargs)
++      return result, set(zip(result['recording_id'], result['start_time']))
++
++    first, first_keys = draw(1)
++    self.assertEqual(len(first), 10)  # 5 per bin
++    self.assertEqual(first_keys, draw(1)[1])  # reproducible with a seed
++    self.assertNotEqual(first_keys, draw(2)[1])  # and different across seeds
++    # The top bin's draw is not simply the highest scores overall (a random
++    # draw of 5 from ~100 rows is essentially never the 5 highest).
++    top_bin_scores = first[first['bin_idx'] == 1]['score']
++    overall_top = db.select_scores('alpha', selection='top', n=5)['score']
++    self.assertLess(top_bin_scores.min(), overall_top.min())
++
+   def test_select_scores_binned_stratified_by_deployment(self):
+     db, deployment_ids, _ = self.make_multi_deployment_scores(
+         num_recordings=20, num_deployments=2
+-- 
+2.50.1 (Apple Git-155)
+

@@ -3,8 +3,10 @@
 Inference script for bioacoustics models from model zoo or local model file
 """
 
+import gc
 import argparse
 import json
+import time
 import sys
 import os
 import logging
@@ -18,6 +20,8 @@ from file_selection import resolve_files_from_config
 import opensoundscape as opso
 
 from config_utils import load_config_file
+from filepath_grouping import group_name
+from project_client import ProjectClient
 
 # Set up logging
 logging.basicConfig(
@@ -41,8 +45,6 @@ def update_status(
         message: Human-readable status message
         **metadata: Additional metadata to include in status file
     """
-    import time
-
     status_file = Path(job_folder) / ".status"
     status_data = {"status": status, "timestamp": time.time()}
     if stage:
@@ -71,9 +73,8 @@ def run_inference(files, model, config_data):
     - anything else: model.predict() (BMZ / local file / hoplite)
     """
     model_source = config_data.get("model_source", "bmz")
-    total_files = len(files)
     job_folder = config_data["job_folder"]
-    logger.info(f"Processing {total_files} audio files (model_source='{model_source}')")
+    logger.info(f"Processing {len(files)} audio files (model_source='{model_source}')")
 
     try:
         if model_source == "ribbit":
@@ -83,44 +84,16 @@ def run_inference(files, model, config_data):
             predictions = _run_cwt(files, config_data)
 
         else:
-            logger.info(f"Inference config: {config_data['inference_settings']}")
             logger.info("Starting model prediction...")
             if config_data.get("mode") == "classify_from_hoplite":
                 predictions = classify_from_hoplite_embeddings(
                     files, model, config_data
                 )
             else:
-                # handle default batch size for GPU vs CPU
-                if config_data["inference_settings"]["batch_size"] is None:
-                    config_data["inference_settings"]["batch_size"] = (
-                        get_default_batch_size(config_data)
-                    )
-                if config_data["inference_settings"]["num_workers"] is None:
-                    config_data["inference_settings"][
-                        "num_workers"
-                    ] = get_default_num_workers()
                 predictions = model.predict(files, **config_data["inference_settings"])
-                # subset classes if species_filter is enabled
-                if config_data.get("species_filter", {}).get("enabled", False):
-                    selected_species = config_data["species_filter"].get(
-                        "selected_species", []
-                    )
-                    if selected_species:
-                        # subset columns to only include selected species
-                        class_subset = list(
-                            set(selected_species).intersection(predictions.columns)
-                        )
-                        predictions = predictions[class_subset]
 
-        logger.info(f"Progress: 100% ({total_files}/{total_files})")
+        predictions = select_project_classes(predictions, config_data["class_labels"])
         logger.info(f"Predictions generated with shape: {predictions.shape}")
-        update_status(
-            job_folder,
-            "running",
-            stage="processing_files",
-            progress=100,
-            message=f"Completed processing {total_files} files",
-        )
         return predictions
 
     except Exception as e:
@@ -137,97 +110,49 @@ def run_inference(files, model, config_data):
         raise
 
 
-def save_results(predictions, output_file, config_data):
-    """Save predictions to file, optionally as sparse format"""
-
-    # Check sparse outputs configuration (no defaults - require field to exist)
-    sparse_outputs = config_data["sparse_outputs"]
-    sparse_enabled = sparse_outputs["enabled"]
-    sparse_threshold = sparse_outputs["threshold"]
-
-    if output_file:
-        try:
-            job_folder = config_data["job_folder"]
-            update_status(
-                job_folder,
-                "running",
-                stage="saving_results",
-                message=f"Saving predictions to {os.path.basename(output_file)}",
-            )
-
-            # save a plain text class list to avoid needing to load the sparse df just to get the class names
-            # only need to do this once per inference task
-            class_list_file = Path(job_folder) / ("predicted_classes.txt")
-            with open(class_list_file, "w") as f:
-                for class_name in predictions.columns:
-                    f.write(f"{class_name}\n")
-            logger.info(f"Class list saved to: {class_list_file}")
-
-            if not sparse_enabled:
-                # save all scores for all classes and clips
-                predictions.to_csv(output_file)
-            else:
-                # create sparse dataframe discarding clip scores below threshold
-                # save as pickle
-                predictions[predictions < sparse_threshold] = np.nan
-                sparse_df = predictions.astype(
-                    pd.SparseDtype("float", fill_value=np.nan)
-                )
-                sparse_df.to_pickle(output_file)
-
-                # Note: Load this pickled sparse df from file using:
-                # sparse_df_loaded = pd.read_pickle("sparse_df.pkl")
-            logger.info(f"Predictions saved to: {output_file}")
-        except Exception as e:
-            logger.error(f"Failed to save predictions: {e}")
-            update_status(
-                job_folder,
-                "error",
-                stage="saving_results",
-                message=f"Failed to save predictions: {str(e)}",
-            )
-            raise
+def resolve_inference_settings(config_data):
+    """Replace "auto" (None) batch size and worker count with defaults for the model and device."""
+    settings = config_data["inference_settings"]
+    if settings["batch_size"] is None:
+        settings["batch_size"] = get_default_batch_size(config_data)
+    if settings["num_workers"] is None:
+        settings["num_workers"] = get_default_num_workers(config_data)
+    logger.info(
+        f"Inference settings: {settings} (device: {_get_available_device()})"
+    )
 
 
-def group_files_by_subfolder(files):
+def select_project_classes(predictions, class_labels):
+    """Columns of `predictions` in the project's class order.
+
+    The project database stores scores for exactly the project's classes, so every one of
+    them must be present in the model output.
     """
-    Group files by their immediate parent directory (subfolder).
+    missing = [c for c in class_labels if c not in predictions.columns]
+    if missing:
+        raise ValueError(
+            f"{len(missing)} project class(es) are not in the model's output, e.g. {missing[:5]}. "
+            "Was the project created with a different model?"
+        )
+    return predictions[list(class_labels)]
 
-    Args:
-        files: List of file paths
 
-    Returns:
-        Dictionary mapping subfolder names to lists of files
+def assign_deployments(files, deployment_config):
+    """Group files by deployment name.
+
+    deployment_config is {"mode": "single", "name": str} (every file in one deployment) or
+    {"mode": "grouping", "grouping": <option of filepath_grouping.GROUPING_FUNCS>}.
+    Returns {deployment name: [files]} ordered by name.
     """
-    from collections import defaultdict
-
-    subfolder_groups = defaultdict(list)
-    subfolder_dirs = {}
-
-    for file_path in files:
-        # Get the immediate parent directory name
-        parent_dir = os.path.dirname(file_path)
-        subfolder_name = os.path.basename(parent_dir) if parent_dir else "root"
-
-        # Handle edge cases
-        if not subfolder_name or subfolder_name == ".":
-            subfolder_name = "root"
-
-        # Raise an error if there is another subfolder with the same name
-        if subfolder_name in subfolder_groups:
-            # Same folder name: ensure parent directories are identical
-            # otherwise we have a naming conflict where multiple
-            # subfolders have the same name
-            assert (
-                parent_dir == subfolder_dirs[subfolder_name]
-            ), f"Duplicate subfolder name '{subfolder_name}' found"
-        else:
-            subfolder_dirs[subfolder_name] = parent_dir
-
-        subfolder_groups[subfolder_name].append(file_path)
-
-    # Convert to regular dict
-    return dict(subfolder_groups)
+    mode = deployment_config["mode"]
+    if mode == "single":
+        return {deployment_config["name"]: list(files)}
+    if mode == "grouping":
+        groups = {}
+        for f in files:
+            groups.setdefault(group_name(f, deployment_config["grouping"]), []).append(f)
+        return dict(sorted(groups.items()))
+    raise ValueError(f"Unknown deployment mode '{mode}'")
 
 
 def _run_ribbit(files, config_data):
@@ -322,192 +247,133 @@ def _run_cwt(files, config_data):
     ).set_index(["file", "start_time", "end_time"])
 
 
+def release_device_memory():
+    """Return memory that the finished batch left cached on the GPU to the system.
+
+    PyTorch keeps freed GPU blocks cached for reuse. On Apple Silicon the GPU shares the
+    machine's memory, so a cache that keeps growing pushes the system into swap and inference
+    slows down dramatically.
+    """
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    elif torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
+
 def run_classification(model, files, config_data):
-    # Extract values from config file (no defaults - require fields to exist)
-    inference_config = config_data.get("inference_settings", {})
-    logger.info(f"Inference Configuration: {inference_config}")
+    """Run the model on `files` and write the scores into the project database.
 
+    Files are processed in batches of `db_write.files_per_batch` files. After each batch the
+    scores are sent to the backend (which owns the database); every
+    `db_write.batches_per_commit` batches the backend writes them to disk and commits. Nothing
+    accumulates in this process, and a crashed or cancelled run keeps everything that was
+    committed: re-running skips files that already have scores.
+    """
     job_folder = config_data["job_folder"]
+    class_labels = config_data["class_labels"]
+    resolve_inference_settings(config_data)
+    files_per_batch = config_data["db_write"]["files_per_batch"]
+    batches_per_commit = config_data["db_write"]["batches_per_commit"]
+    client = ProjectClient(config_data["backend_url"])
 
-    # Determine output filename based on sparse outputs configuration
-    sparse_outputs = config_data["sparse_outputs"]
-    sparse_enabled = sparse_outputs["enabled"]
-    out_name = "sparse_preds.pkl" if sparse_enabled else "predictions.csv"
-    summary = {}
+    deployments = assign_deployments(files, config_data["deployment"])
+    logger.info(
+        f"{len(files)} files in {len(deployments)} deployment(s): {list(deployments)[:10]}"
+    )
 
-    # Check if we should split by subfolder
-    split_by_subfolder = config_data["split_by_subfolder"]
-
-    if split_by_subfolder:
-        logger.info("Splitting inference task by subfolders")
-
-        # Group files by subfolder
-        subfolder_groups = group_files_by_subfolder(files)
+    # Register every deployment first, so the total number of files to process in this run
+    # (excluding files that already have scores) is known for the progress report
+    plan = []  # (deployment name, deployment id, files to process)
+    files_skipped = 0
+    for deployment_name, deployment_files in deployments.items():
+        deployment_id, already_scored = client.begin_deployment(deployment_name)
+        todo = [f for f in deployment_files if f not in already_scored]
+        skipped = len(deployment_files) - len(todo)
+        files_skipped += skipped
         logger.info(
-            f"Found {len(subfolder_groups)} subfolders: {list(subfolder_groups.keys())}"
+            f"Deployment '{deployment_name}': {len(todo)} files to process, {skipped} already scored"
         )
+        plan.append((deployment_name, deployment_id, todo))
+    files_total = sum(len(todo) for _, _, todo in plan)
 
-        all_results = []
-        output_files = []
+    started = time.time()
+    files_done = 0
+    clips_written = 0
 
-        for i, (subfolder_name, files_subset) in enumerate(subfolder_groups.items()):
-            logger.info(
-                f"Processing subfolder {i+1} of {len(subfolder_groups)} ('{subfolder_name}') with {len(files_subset)} files"
-            )
-            update_status(
-                job_folder,
-                "running",
-                stage=f"processing_{subfolder_name}",
-                progress=int((i / len(subfolder_groups)) * 100),
-                message=f"Processing subfolder {i+1} of {len(subfolder_groups)}: '{subfolder_name}'",
-            )
+    def report_progress(deployment_index, deployment_name):
+        """Write progress: counts, elapsed time, and the estimated time remaining.
 
-            # Generate output file name for this subfolder
-            output_file = Path(job_folder) / f"{subfolder_name}_{out_name}"
-            output_files.append(str(output_file))
-
-            # Run inference on this subset
-            # check if output file already exists; if so, skip
-            if output_file.exists():
-                logger.info(
-                    f"Output file {output_file} already exists; skipping inference for this subfolder"
-                )
-                all_results.append(
-                    {
-                        "subfolder": subfolder_name,
-                        "file_count": len(files_subset),
-                        "output_file": str(output_file),
-                        "status": "skipped",
-                    }
-                )
-                continue
-            try:
-                predictions = run_inference(files_subset, model, config_data)
-                save_results(
-                    predictions,
-                    config_data=config_data,
-                    output_file=str(output_file),
-                )
-                all_results.append(
-                    {
-                        "subfolder": subfolder_name,
-                        "file_count": len(files_subset),
-                        "output_file": str(output_file),
-                        "status": "success",
-                    }
-                )
-                logger.info(f"Completed subfolder '{subfolder_name}' -> {output_file}")
-            except Exception as e:
-                logger.error(f"Failed to process subfolder '{subfolder_name}': {e}")
-                all_results.append(
-                    {
-                        "subfolder": subfolder_name,
-                        "file_count": len(files_subset),
-                        "output_file": str(output_file),
-                        "status": "error",
-                        "error": str(e),
-                    }
-                )
-
-        # Create summary of all subfolder results
-        failed_results = [r for r in all_results if r.get("status") == "error"]
-        succeeded_results = [r for r in all_results if r.get("status") == "success"]
-        overall_status = "failed" if failed_results else "success"
-        if failed_results:
-            logger.error(
-                f"{len(failed_results)} of {len(all_results)} subfolders failed: "
-                + ", ".join(r["subfolder"] for r in failed_results)
-            )
-        summary.update(
-            {
-                "status": overall_status,
-                "files_processed": sum(r["file_count"] for r in succeeded_results),
-                "split_by_subfolder": True,
-                "subfolders_processed": len(subfolder_groups),
-                "subfolders_succeeded": len(succeeded_results),
-                "subfolders_failed": len(failed_results),
-                "output_files": output_files,
-                "total_files": len(files),
-                "subfolder_results": all_results,
-            }
-        )
-
-    else:
-        # Run inference normally (single output)
-        model_name = (
-            config_data["model"]
-            if config_data["model_source"] == "bmz"
-            else "local model"
-        )
-        logger.info(f"Starting inference with model: {model_name}")
-
-        # Define output file path
-        output_file = Path(job_folder) / out_name
-
-        # Check if output file already exists (resume mode)
-        if output_file.exists():
-            logger.info(f"Output file {output_file} already exists; skipping inference")
-            summary.update(
-                {
-                    "split_by_subfolder": False,
-                    "total_files": len(files),
-                    "output_file": str(output_file),
-                    "status": "skipped",
-                    "files_processed": 0,
-                }
-            )
-            print(json.dumps(summary))
-            return
-
-        # Show progress
-        total_files = len(files)
-        logger.info(f"Progress: 0% (0/{total_files})")
+        The estimate extrapolates the average time per file of this run; it is None until
+        the first batch has finished.
+        """
+        elapsed = time.time() - started
+        eta = elapsed * (files_total - files_done) / files_done if files_done else None
         update_status(
             job_folder,
             "running",
             stage="processing_files",
-            progress=0,
-            message=f"Processing {total_files} audio files",
+            progress=int(100 * files_done / files_total) if files_total else 100,
+            message=f"Deployment '{deployment_name}': {files_done} of {files_total} files",
+            files_done=files_done,
+            files_total=files_total,
+            files_skipped=files_skipped,
+            clips_written=clips_written,
+            deployment=deployment_name,
+            deployment_index=deployment_index + 1,
+            deployments_total=len(plan),
+            elapsed_s=elapsed,
+            eta_s=eta,
         )
 
-        predictions = run_inference(files, model, config_data)
-        save_results(predictions, output_file, config_data)
+    for deployment_index, (deployment_name, deployment_id, todo) in enumerate(plan):
+        report_progress(deployment_index, deployment_name)
+        batches_since_commit = 0
+        for i in range(0, len(todo), files_per_batch):
+            batch_files = todo[i : i + files_per_batch]
+            predictions = run_inference(batch_files, model, config_data)
+            release_device_memory()
+            index = predictions.index
+            client.send_batch(
+                deployment_id,
+                index.get_level_values("file"),
+                index.get_level_values("start_time"),
+                index.get_level_values("end_time"),
+                predictions.to_numpy(),
+            )
+            files_done += len(batch_files)
+            batches_since_commit += 1
+            if batches_since_commit == batches_per_commit:
+                clips_written += client.commit(deployment_id)
+                batches_since_commit = 0
+            report_progress(deployment_index, deployment_name)
+        clips_written += client.commit(deployment_id)
 
-        # summary of task completed
-        summary.update(
+    logger.info("Inference completed successfully")
+    update_status(
+        job_folder,
+        "completed",
+        stage="finished",
+        progress=100,
+        message="Inference completed successfully",
+        files_done=files_done,
+        files_total=files_total,
+        files_skipped=files_skipped,
+        clips_written=clips_written,
+        elapsed_s=time.time() - started,
+        eta_s=0,
+    )
+    print(
+        json.dumps(
             {
-                "split_by_subfolder": False,
-                "total_files": len(files),
-                "output_file": str(output_file),
                 "status": "success",
-                "files_processed": len(files),
-                "predictions_shape": list(predictions.shape),
+                "total_files": len(files),
+                "files_skipped": files_skipped,
+                "deployments": len(deployments),
+                "clips_written": clips_written,
             }
         )
-
-    if summary.get("status") == "failed":
-        n_ok = summary.get("subfolders_succeeded", 0)
-        n_fail = summary.get("subfolders_failed", 0)
-        msg = f"Inference failed: {n_fail} of {n_ok + n_fail} subfolders failed"
-        logger.error(msg)
-        update_status(
-            job_folder,
-            "failed",
-            stage="finished",
-            progress=100,
-            message=msg,
-        )
-    else:
-        logger.info("Inference completed successfully")
-        update_status(
-            job_folder,
-            "completed",
-            stage="finished",
-            progress=100,
-            message="Inference completed successfully",
-        )
-
-    print(json.dumps(summary))
+    )
 
 
 def embed_hoplite(model, files, config_data):
@@ -596,13 +462,18 @@ def _get_cores():
         return os.cpu_count()
 
 
+def _model_zoo_name(config_data):
+    """Name of the bioacoustics model zoo model being run, or None for other model sources."""
+    return config_data["model"] if config_data["model_source"] == "bmz" else None
+
+
 def get_default_batch_size(config_data):
     """select reasonable or empirically determined default parameters for inference based on the model name and available device"""
     # defaults for cpu: 1 batch size and 0 workers
     # revisit these defaults as we gather more empirical data on inference performance across different models and hardware
     batch_size = 1
     device = _get_available_device()
-    model_name = config_data.get("model_name")
+    model_name = _model_zoo_name(config_data)
     if device == "cuda":
         # defaults for CUDA GPU without model-specific tuning
         batch_size = 128
@@ -642,10 +513,16 @@ def main():
     parser.add_argument(
         "--config", required=True, help="Path to inference configuration file"
     )
+    parser.add_argument(
+        "--backend-url",
+        required=True,
+        help="URL of the Dipper backend, which owns the project database",
+    )
     args = parser.parse_args()
 
     # Load configuration from file
     config_data = load_config_file(args.config, logger=logger)
+    config_data["backend_url"] = args.backend_url
 
     # Get job folder for status updates
     job_folder = Path(config_data["job_folder"])
@@ -681,8 +558,6 @@ def main():
                 message="Loading and initializing model",
             )
             model = load_model(config_data, logger)
-
-        logger.info(f"Output directory: {config_data['output_dir']}")
 
         # missing_files = [f for f in files if not os.path.exists(f)]
         # if missing_files:

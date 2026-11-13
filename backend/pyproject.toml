@@ -59,6 +59,13 @@ dependencies = [
     # Configuration and validation
     "pydantic>=1.8.0",
 
+    # Project database (ParquetScoresDB): ML scores, detections and annotations.
+    # Pinned to a commit as a GitHub archive (not a git source) so installing does not need git.
+    # Its heavy base dependencies are removed in [tool.uv] override-dependencies below.
+    "perch-hoplite @ https://github.com/sammlapp/perch-hoplite/archive/acb79d2ee0e9ee87187b7670a596dd3ed4e78afd.tar.gz",
+    "duckdb>=1.0,<2.0",
+    "pyarrow>=17.0",
+
     # Standard library enhancements
     "click>=8.0.0",
     "python-dateutil>=2.8.0",
@@ -72,3 +79,19 @@ build = ["pyinstaller>=6.14.2"]
 [tool.uv]
 package = false
 default-groups = ["dev"]
+# perch-hoplite declares embedding-search, notebook and audio dependencies in its base
+# requirements. The backend only uses db/parquet_scores_impl.py (needs etils, ml_collections,
+# absl-py, numpy, duckdb), so the rest are neutralised with an always-false marker, and
+# pandas is re-requested without its [gcp] extra and without the <3 pin.
+override-dependencies = [
+    "huggingface_hub",
+    "pandas>=3.0.0",
+    "ipywidgets; python_version < '0'",
+    "kagglehub; python_version < '0'",
+    "librosa; python_version < '0'",
+    "notebook; python_version < '0'",
+    "usearch; python_version < '0'",
+    "s2geometry; python_version < '0'",
+    "geopandas; python_version < '0'",
+    "imageio; python_version < '0'",
+]

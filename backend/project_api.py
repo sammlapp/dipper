@@ -1,0 +1,366 @@
+"""HTTP endpoints for the open project (see project_db.py for what a project is).
+
+Registered by BackendServer.setup_routes via `ProjectApi(...).register(router)`. The backend
+owns the project database: the frontend and the inference script (running in the ML
+environment) both go through these endpoints, so DuckDB's single read-write connection lives
+in this process.
+"""
+
+import asyncio
+import base64
+import logging
+
+import numpy as np
+from aiohttp import web
+
+from project_db import Project, ProjectError
+import recording_view
+import site_metadata
+import task_export
+from scripts.file_selection import resolve_files_from_config
+from scripts.filepath_grouping import GROUPING_FUNCS, group_name
+
+logger = logging.getLogger(__name__)
+
+
+def _error(message, status):
+    return web.json_response({"error": message}, status=status)
+
+
+def handle_errors(handler):
+    """Turn ProjectError / missing fields into 4xx responses and anything else into a 500."""
+
+    async def wrapped(self, request):
+        try:
+            return await handler(self, request)
+        except (ProjectError, task_export.PackageError, recording_view.RecordingError, site_metadata.SiteMetadataError) as e:
+            return _error(str(e), 400)
+        except KeyError as e:
+            return _error(f"Missing required field: {e}", 400)
+        except Exception as e:
+            logger.exception(f"Error in {handler.__name__}")
+            return _error(str(e), 500)
+
+    return wrapped
+
+
+class ProjectApi:
+    def __init__(self):
+        self.project = None
+
+    def register(self, router):
+        router.add_post("/project/create", self.create_project)
+        router.add_post("/project/open", self.open_project)
+        router.add_post("/project/close", self.close_project)
+        router.add_get("/project/current", self.current_project)
+        router.add_get("/project/dashboard", self.dashboard)
+        router.add_get("/project/deployments", self.deployments)
+        router.add_get("/project/tasks", self.list_tasks)
+        router.add_get("/project/site-metadata", self.site_metadata_columns)
+        router.add_post("/project/site-metadata/read", self.read_site_metadata)
+        router.add_post("/project/site-metadata/preview", self.preview_site_metadata)
+        router.add_post("/project/site-metadata/import", self.import_site_metadata)
+        router.add_post("/project/deployment-preview", self.deployment_preview)
+        router.add_post("/project/ingest/begin", self.ingest_begin)
+        router.add_post("/project/ingest/batch", self.ingest_batch)
+        router.add_post("/project/ingest/commit", self.ingest_commit)
+        router.add_post("/project/tasks/create", self.create_task)
+        router.add_post("/project/tasks/load", self.load_task)
+        router.add_post("/project/tasks/export", self.export_task)
+        router.add_post("/project/annotations/import", self.import_annotations)
+        router.add_post("/package/load", self.load_package)
+        router.add_post("/project/annotations/set", self.set_annotations)
+        router.add_post("/project/comments/set", self.set_comments)
+        router.add_post("/project/detections/create", self.create_detections)
+        router.add_post("/project/recordings/list", self.list_recordings)
+        router.add_post("/project/recordings/events", self.recording_events)
+        router.add_post("/project/recordings/annotation", self.save_event_annotation)
+        router.add_post("/project/recordings/annotation/delete", self.delete_event_annotation)
+        router.add_get("/project/recordings/spectrogram", self.spectrogram_tile)
+        router.add_get("/project/recordings/audio", self.audio_segment)
+
+    def _require_project(self):
+        if self.project is None:
+            raise ProjectError("No project is open: create or open a project in the Project tab")
+        return self.project
+
+    async def _replace_project(self, opener):
+        """Open a project with `opener` (sync callable), closing the current one first."""
+        if self.project is not None:
+            await self.close_current()
+        loop = asyncio.get_running_loop()
+        self.project = await loop.run_in_executor(None, opener)
+
+    async def close_current(self):
+        project, self.project = self.project, None
+        if project is not None:
+            await asyncio.get_running_loop().run_in_executor(None, project.close)
+
+    def _summary(self):
+        project = self._require_project()
+        return {
+            "name": project.config["name"],
+            "folder": str(project.folder),
+            "model_config": project.config["model_config"],
+            "class_labels": project.config["class_labels"],
+        }
+
+    # ------------------------------------------------------------------ project
+    @handle_errors
+    async def create_project(self, request):
+        data = await request.json()
+        await self._replace_project(
+            lambda: Project.create(
+                data["folder"], data["name"], data["model_config"], data["class_labels"]
+            )
+        )
+        return web.json_response(self._summary())
+
+    @handle_errors
+    async def open_project(self, request):
+        data = await request.json()
+        await self._replace_project(lambda: Project.open(data["folder"]))
+        return web.json_response(self._summary())
+
+    @handle_errors
+    async def close_project(self, request):
+        await self.close_current()
+        return web.json_response({"status": "closed"})
+
+    @handle_errors
+    async def current_project(self, request):
+        if self.project is None:
+            return web.json_response({"project": None})
+        return web.json_response({"project": self._summary()})
+
+    @handle_errors
+    async def dashboard(self, request):
+        project = self._require_project()
+        return web.json_response(await project.run(project.dashboard, request.query["user_id"]))
+
+    @handle_errors
+    async def list_tasks(self, request):
+        project = self._require_project()
+        return web.json_response({"tasks": await project.run(project.list_tasks, request.query["user_id"])})
+
+    # ------------------------------------------------------------------ site metadata
+    @handle_errors
+    async def site_metadata_columns(self, request):
+        project = self._require_project()
+        return web.json_response({"columns": await project.run(project.site_columns)})
+
+    @handle_errors
+    async def read_site_metadata(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(await project.run(project.read_site_metadata, body["csv_path"]))
+
+    @handle_errors
+    async def preview_site_metadata(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(
+            await project.run(project.preview_site_metadata, body["csv_path"], body["name_column"])
+        )
+
+    @handle_errors
+    async def import_site_metadata(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(
+            await project.run(
+                project.import_site_metadata,
+                body["csv_path"], body["name_column"], body["latitude_column"],
+                body["longitude_column"], body["columns"],
+            )
+        )
+
+    # ------------------------------------------------------------------ deployments
+    @handle_errors
+    async def deployments(self, request):
+        project = self._require_project()
+        return web.json_response({"deployments": await project.run(project.deployments)})
+
+    @handle_errors
+    async def deployment_preview(self, request):
+        """Deployment names that a file selection and grouping option would produce.
+
+        Body: the file selection fields of an inference config (files |
+        file_globbing_patterns | file_list) and `grouping` (see GROUPING_FUNCS).
+        """
+        data = await request.json()
+        grouping = data["grouping"]
+        if grouping not in GROUPING_FUNCS:
+            raise ProjectError(f"Unknown grouping '{grouping}'; options: {sorted(GROUPING_FUNCS)}")
+        loop = asyncio.get_running_loop()
+        files = await loop.run_in_executor(None, resolve_files_from_config, data, logger)
+        names = sorted({group_name(f, grouping) for f in files})
+        return web.json_response(
+            {
+                "n_files": len(files),
+                "n_deployments": len(names),
+                "first": names[0],
+                "last": names[-1],
+            }
+        )
+
+    # ------------------------------------------------------------------ score ingest
+    @handle_errors
+    async def ingest_begin(self, request):
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(
+            await project.run(
+                project.begin_ingest,
+                data["deployment_name"],
+                data["latitude"],
+                data["longitude"],
+            )
+        )
+
+    @handle_errors
+    async def ingest_batch(self, request):
+        """Buffer a batch of scores. `scores` is base64 of a C-ordered float16 (n_clips, n_classes) array."""
+        data = await request.json()
+        project = self._require_project()
+        n_classes = len(project.config["class_labels"])
+        flat = np.frombuffer(base64.b64decode(data["scores"]), dtype=np.float16)
+        if flat.size % n_classes != 0:
+            raise ProjectError(
+                f"Score payload has {flat.size} values, not a multiple of the {n_classes} project classes"
+            )
+        await project.run(
+            project.ingest_batch,
+            data["deployment_id"],
+            data["files"],
+            data["start_times"],
+            data["end_times"],
+            flat.reshape(-1, n_classes),
+        )
+        return web.json_response({"status": "buffered"})
+
+    @handle_errors
+    async def ingest_commit(self, request):
+        data = await request.json()
+        project = self._require_project()
+        written = await project.run(project.commit_ingest, data["deployment_id"])
+        return web.json_response({"windows_written": written})
+
+    # ------------------------------------------------------------------ annotation tasks
+    @handle_errors
+    async def create_task(self, request):
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.create_annotation_task, data["spec"]))
+
+    @handle_errors
+    async def load_task(self, request):
+        data = await request.json()
+        project = self._require_project()
+        result = await project.run(project.load_task, data["task_path"], data["user_id"])
+        return web.json_response(result)
+
+    @handle_errors
+    async def export_task(self, request):
+        """Body: task_path, output_dir, padding (seconds of audio either side of each clip)."""
+        data = await request.json()
+        project = self._require_project()
+        result = await project.run(
+            project.export_annotation_task, data["task_path"], data["output_dir"], data["padding"]
+        )
+        return web.json_response(result)
+
+    @handle_errors
+    async def import_annotations(self, request):
+        """Body: labels_path (annotations.csv of a reviewed package), user_id (the reviewer)."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(
+            await project.run(project.import_annotations, data["labels_path"], data["user_id"])
+        )
+
+    @handle_errors
+    async def load_package(self, request):
+        """Open an exported task package for review. Needs no open project."""
+        data = await request.json()
+        loop = asyncio.get_running_loop()
+        return web.json_response(await loop.run_in_executor(None, task_export.load_package, data["task_path"]))
+
+    @handle_errors
+    async def set_annotations(self, request):
+        data = await request.json()
+        project = self._require_project()
+        await project.run(project.set_annotations, data["user_id"], data["task_id"], data["items"])
+        return web.json_response({"status": "saved", "n": len(data["items"])})
+
+    @handle_errors
+    async def set_comments(self, request):
+        data = await request.json()
+        project = self._require_project()
+        await project.run(project.set_comments, data["user_id"], data["task_id"], data["items"])
+        return web.json_response({"status": "saved", "n": len(data["items"])})
+
+    # ------------------------------------------------------------------ recordings (Soundscape view)
+    @handle_errors
+    async def create_detections(self, request):
+        """Body: threshold. Adds a detection for every score at or above it."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.create_detections, data["threshold"]))
+
+    @handle_errors
+    async def list_recordings(self, request):
+        """Body: user_id, deployment_id (or null for all), offset, limit."""
+        data = await request.json()
+        project = self._require_project()
+        result = await project.run(
+            project.list_recordings, data["user_id"], data["deployment_id"], data["offset"], data["limit"]
+        )
+        return web.json_response(result)
+
+    @handle_errors
+    async def recording_events(self, request):
+        """Body: recording_id, user_id."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.recording_events, data["recording_id"], data["user_id"]))
+
+    @handle_errors
+    async def save_event_annotation(self, request):
+        """Body: user_id, recording_id, item (see Project.save_annotation). Returns the annotation id."""
+        data = await request.json()
+        project = self._require_project()
+        annotation_id = await project.run(project.save_annotation, data["user_id"], data["recording_id"], data["item"])
+        return web.json_response({"annotation_id": annotation_id})
+
+    @handle_errors
+    async def delete_event_annotation(self, request):
+        """Body: user_id, recording_id, annotation_id, detection_id (or null)."""
+        data = await request.json()
+        project = self._require_project()
+        await project.run(
+            project.delete_annotation, data["user_id"], data["recording_id"], data["annotation_id"], data["detection_id"]
+        )
+        return web.json_response({"status": "deleted"})
+
+    async def _recording_path(self, request):
+        project = self._require_project()
+        return await project.run(project.recording_filename, int(request.query["recording_id"]))
+
+    @handle_errors
+    async def spectrogram_tile(self, request):
+        """Query: recording_id, tile, window_size. Binary: see recording_view.spectrogram_tile."""
+        path = await self._recording_path(request)
+        tile, window_size = int(request.query["tile"]), int(request.query["window_size"])
+        loop = asyncio.get_running_loop()
+        body = await loop.run_in_executor(None, recording_view.spectrogram_tile, path, tile, window_size)
+        return web.Response(body=body, content_type="application/octet-stream")
+
+    @handle_errors
+    async def audio_segment(self, request):
+        """Query: recording_id, start, end (seconds). A 16-bit WAV."""
+        path = await self._recording_path(request)
+        start, end = float(request.query["start"]), float(request.query["end"])
+        loop = asyncio.get_running_loop()
+        body = await loop.run_in_executor(None, recording_view.audio_segment, path, start, end)
+        return web.Response(body=body, content_type="audio/wav")

@@ -5,7 +5,7 @@
 
 import os
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 # Get the directory containing this spec file
 spec_root = os.path.abspath(SPECPATH)
@@ -76,10 +76,11 @@ a = Analysis(
         'scan_folder',
         'get_sample_detections',
         'load_scores',
-        'clip_extraction',
         'geomodel',
         'onnxruntime',
-    ],
+        'project_db',
+        'project_api',
+    ] + collect_submodules('perch_hoplite.db') + ['duckdb', 'pyarrow'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
