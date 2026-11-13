@@ -67,10 +67,14 @@ Download the newer installer from the download page and install it over the old 
 
 A typical workflow:
 
-1. **Inference:** pick a folder of audio files and a model, and run it. Detection scores are saved in a results folder.
-2. **Task Queue:** watch progress and open results when jobs finish.
-3. **Extraction:** turn the detections into an annotation task, choosing which clips to review.
-4. **Review:** listen to and label the clips, then save your annotations.
+1. **Project:** create a project (a folder holding the model, class list, a database of model scores, and your annotations) or open an existing one. The tab also summarizes the database and the progress of your annotation tasks.
+2. **Inference:** pick audio files, say how they map to deployments (for example one per parent folder), and run the project's model. Scores are added to the project database as the run progresses.
+3. **Task Queue:** watch progress of running jobs.
+3b. **Site metadata:** in the Project tab, import a CSV with one row per deployment (coordinates and other attributes); imported columns can be used to group sites in annotation tasks.
+4. **Annotation Tasks:** select clips from the database (highest scoring, random, score-binned, or all clips above a minimum score, optionally per deployment or date; review bins by deployment or by audio file) to create an annotation task.
+5. **Review:** listen to and label the clips of a task. Each label is saved to the project database immediately, with your user ID and a timestamp.
+
+**Sending a task to another reviewer:** in the Project tab, **Export…** next to a task creates a folder with the task's review settings, short audio excerpts around each clip (you choose how many seconds of context; nearby clips share one excerpt) and an `annotations.csv`. The reviewer opens its `task.json` with *Open exported task package…* in the Review tab, needing neither your project nor the original audio. Send back their `annotations.csv` and use **Import reviewed annotations…** in the Project tab to add their labels to your database.
 
 The **Help** tab inside the app explains each tab and its settings.
 

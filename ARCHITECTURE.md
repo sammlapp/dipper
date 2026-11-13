@@ -10,7 +10,7 @@ Dipper is a cross-platform bioacoustics machine learning application with two de
 - **Server Mode**: React web app + Python backend (no Tauri)
 - **Backend**: Python HTTP server (aiohttp) for ML processing
 - **Communication**: HTTP REST API
-- **Process Model**: Separate Python subprocesses for ML tasks (inference, training, extraction)
+- **Process Model**: Separate Python subprocesses for ML tasks (inference, training); the backend owns the project database
 
 ## Architecture Diagram
 
@@ -52,7 +52,7 @@ Key points:
        │   ML Task Processes (separate)       │
        │   - inference.py                     │
        │   - train_model.py                   │
-       │   - clip_extraction.py               │
+       │   - project_client.py (-> backend)   │
        │   (Run in the ML environment)           │
        └──────────────────────────────────────┘
 ```
@@ -169,13 +169,21 @@ logging:
 - `GET /training/status/{job_id}` - Check training status
 - `POST /training/cancel/{job_id}` - Cancel training job
 
-### ML Tasks - Extraction
+### Projects (project database)
 
-- `POST /extraction/run` - Start clip extraction job
-  - Body: `{config: {...}, env_path: "..."}`
-  - Returns: `{job_id: "...", job_folder: "..."}`
-- `GET /extraction/status/{job_id}` - Check extraction status
-- `POST /extraction/cancel/{job_id}` - Cancel extraction job
+A project is a folder with `project.dipper` and a `db/` ParquetScoresDB; the backend holds the one open project (`backend/project_db.py`, `backend/project_api.py`). See CLAUDE.md "Projects and the project database".
+
+- `POST /project/create` - Body `{folder, name, model_config, class_labels}`
+- `POST /project/open` - Body `{folder}`; `POST /project/close`; `GET /project/current`
+- `GET /project/dashboard` - Totals, per-deployment counts, annotation counts, annotation task progress
+- `POST /project/deployment-preview` - Deployment names a file selection + grouping would produce
+- `POST /project/model-classes` - Class names of a local model file
+- `POST /project/ingest/begin` - Register a deployment; returns `{deployment_id, scored_files}`
+- `POST /project/ingest/batch` - Buffer a batch of scores (base64 float16, project class order)
+- `POST /project/ingest/commit` - Write buffered batches as one Parquet chunk and commit
+- `POST /project/tasks/create` - Body `{spec}`; selects clips from the database and writes a task JSON
+- `POST /project/tasks/load` - Body `{task_path, user_id}`; clips with file names and the user's annotations
+- `POST /project/annotations/set` - Body `{user_id, task_id, items}`; writes/clears annotations
 
 ### Annotation (Review Tab)
 
@@ -252,7 +260,7 @@ The `/clip` endpoint supports arbitrary `start_time`/`end_time` ranges and retur
 
 1. **Job Creation**
    - Frontend creates config JSON with job parameters
-   - Sends to `/inference/run`, `/training/run`, or `/extraction/run`
+   - Sends to `/inference/run`, `/training/run`, or `/project/tasks/create`
 
 2. **Job Start**
    - Backend generates unique `job_id` (timestamp-based)
@@ -287,14 +295,12 @@ The `/clip` endpoint supports arbitrary `start_time`/`end_time` ranges and retur
 ### Job Storage Structure
 
 ```
-<output_dir>/
+<project>/inference_jobs/
   └── <task_name>_<timestamp>/     # Job folder
-      ├── config.json               # Job configuration
-      ├── logs.txt                  # Console output
-      ├── .status                   # Real-time status (JSON)
-      ├── predictions.csv           # Inference output
-      ├── model.pt                  # Training output
-      └── extraction_task_*.csv     # Extraction output
+      ├── inference_config.json     # Job configuration
+      ├── inference_log.txt         # Console output
+      └── .status                   # Real-time status (JSON)
+# Inference scores go to the project database (<project>/db), annotation tasks to <project>/annotation_tasks/
 ```
 
 ### Status File Format
@@ -408,11 +414,11 @@ npm run tauri:dev
 **React Components:**
 - `InferenceTab.js` - Model inference UI
 - `TrainingTab.js` - Model training UI
-- `ExtractionTab.js` - Clip extraction/annotation task creation (`ExtractionTaskCreationForm.js`)
+- `ProjectTab.js` - Create/open a project, dashboard (`ModelConfigPanel.js` is its model + class list selector)
+- `AnnotationTaskCreationForm.js` - Annotation task creation from the project database
 - `ExploreTab.js` - Results exploration and visualization
 - `ReviewTab.js` - Clip review interface (task bins or plain-CSV pages); panels in `review/`, label storage in `hooks/useAnnotationStore.js`, task logic in `utils/reviewTask.js`
 - `AnnotationCard.js` - Grid-mode annotation card component
-- `BoundingBoxOverlay.js` - Bounding box drawing overlay for spectrograms
 - `SpectrogramContextMenu.js` - Right-click context menu on spectrograms
 - `HttpAudioLoader.js` - Hook for fetching audio clips and spectrograms from backend
 - `TaskMonitor.js` - Task queue and status display
@@ -448,7 +454,7 @@ npm run tauri:dev
 **ML Task Scripts:** `backend/scripts/`
 - `inference.py` - Run model inference
 - `train_model.py` - Train custom models
-- `clip_extraction.py` - Create annotation tasks from detections
+- `project_client.py`, `filepath_grouping.py` - Write scores to the project database via the backend; deployment names from file paths
 - `load_model.py` - Model loading utilities
 - `file_selection.py` - Audio file resolution (glob patterns, file lists)
 - `config_utils.py` - Configuration file handling

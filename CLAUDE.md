@@ -21,7 +21,8 @@ Dipper is a bioacoustics machine learning desktop application built with:
 - **Frontend**: Tauri + React with Material-UI
 - **Backend**: Python HTTP server (aiohttp) on port 8000
 - **Communication**: HTTP REST API (frontend → backend)
-- **ML Processing**: Separate Python subprocesses for inference, training, and extraction
+- **ML Processing**: Separate Python subprocesses for inference and training
+- **Project database**: a perch-hoplite `ParquetScoresDB` (DuckDB + Parquet) in each project folder, owned by the backend process (see "Projects and the project database")
 
 ## Developer Setup
 
@@ -90,7 +91,9 @@ uv run --isolated --no-project python build_pyinstaller.py   # uv sync --frozen 
 All ML scripts are in `backend/scripts/`:
 - `inference.py` - Run model inference
 - `train_model.py` - Train custom models
-- `clip_extraction.py` - Create annotation tasks
+- `filepath_grouping.py` - Deployment names / timestamps from audio file paths
+- `project_client.py` - HTTP client that scripts use to write scores into the project database
+- `model_classes.py` - Class names of a local model file
 - `load_model.py` - Model loading utilities
 - `file_selection.py` - Audio file resolution
 - `config_utils.py` - Configuration handling
@@ -130,10 +133,12 @@ dipper/
 - `POST /inference/run` - Start inference job
 - `GET /inference/status/{job_id}` - Check job status
 - `POST /training/run` - Start training job
-- `POST /extraction/run` - Start extraction job
+- `POST /project/create`, `POST /project/open`, `GET /project/dashboard?user_id=` (summary; task progress is that user's, by bin completion, by clips for tasks without bins), `GET /project/deployments`, `GET /project/tasks?user_id=` - Project lifecycle and summary
+- `POST /project/ingest/{begin,batch,commit}` - Score ingest (used by inference.py)
+- `POST /project/tasks/create`, `POST /project/tasks/load`, `POST /project/annotations/set` - Annotation tasks and annotations
 - `GET /clip` - Get audio clip/spectrogram (supports arbitrary start/end for context windows)
 - `POST /clips/batch` - Get multiple clips in one request
-- `POST /annotation/load` - Load annotation task (ReviewTab)
+- `POST /review/load-task` - Load a plain annotation CSV (ReviewTab, legacy path)
 
 ## Important Patterns
 
@@ -151,24 +156,43 @@ Jobs write `.status` JSON files:
 
 Backend reads these files and returns via status endpoints. Frontend displays in TaskMonitor.
 
+Inference jobs also put structured progress in the status file's `metadata`: `files_done`, `files_total` (files to process in this run; files that already have scores are excluded and counted in `files_skipped`), `clips_written`, `deployment`, `deployment_index`/`deployments_total`, `elapsed_s` and `eta_s` (None until the first batch finishes; extrapolated from the average time per file). `TaskManager.pollInferenceStatus` keeps it as `task.progressDetail` with a `receivedAt` time, and `TaskProgress` in `TaskMonitor.js` draws the bar and ticks elapsed/remaining between reports.
+
+### Projects and the project database
+A project is a folder (see `backend/project_db.py`, the only module that touches the database):
+```
+<project>/
+├── project.dipper        # JSON: name, model config, class list (fixed for the project's life)
+├── db/                   # ParquetScoresDB: hoplite.duckdb + scores/*.parquet (float16 score chunks)
+├── annotation_tasks/     # task JSON files (created from the database)
+└── inference_jobs/<task>_<timestamp>/   # config.json, logs, .status
+```
+- **The backend owns the database.** DuckDB allows one read-write connection, so `app.py` (via `project_api.py`) holds it; every call runs on one worker thread (`Project.run`) so the event loop is never blocked. Inference scripts do not open the database: `scripts/project_client.py` posts each batch to `/project/ingest/batch` and asks for a commit (`/project/ingest/commit`) every N batches. The backend buffers those batches and writes one Parquet chunk per commit. Review can therefore write annotations while inference runs.
+- **Scores**: float16, one column per project class, rows keyed by (recording, start, end); a *deployment* groups recordings (names come from the inference form: one name, or a file-path grouping from `filepath_grouping.py`). Re-running inference skips files that already have scores.
+- **Annotations**: `provenance` = reviewer's user id; extra columns `timestamp`, `task_id`, `low_freq`, `high_freq`. An annotation *is* its bounds (`start_time`, `end_time`, `low_freq`, `high_freq`): a model prediction's coarse window (e.g. 0-3 s) with null frequencies, or precise bounds from focus mode / imports (no separate "box on an annotation"). Grid mode writes the clip window with null frequencies; one annotation per user, clip window and class (re-labeling replaces it). Comments are in a separate `clip_comments` table (the annotations table requires a label, and a comment on an unlabeled clip must not count as one); the Review tab saves a comment when its text box loses focus.
+- **Annotation task JSON** (version 2, `Project.create_annotation_task`): clip keys (recording id, start, end, class, score, deployment, date bin, `selection_group` = `top` / `random` / `bin k`), selected with `select_scores` per class (top / random / score-binned / `all` = every clip with score ≥ the required `min_score`, optionally also the top-scoring clips; per deployment; `by_file` makes the review's site axis the audio file instead of the deployment (a review stratification only, the selection is not made per file); date strata of day, 3 days, week, month, year or custom ranges). The form's recipes (`frontend/src/utils/annotationRecipes.js`) are presets of these settings. Score-binned selection samples randomly within each percentile bin (needs the hoplite fix `hoplite-binned-random-within-bins.patch`, see PROJECT_DB_PROGRESS.md; `random_seed` makes it reproducible); with "include top", the top clips are chosen first and the bins are filled with a random subset of the rest, the selection settings, and the review settings (sort, `max_clips_per_bin`, stopping rule). `Project.load_task` resolves them to file names and the user's annotations for the Review tab.
+- **Site metadata** (`backend/site_metadata.py`, `Project.import_site_metadata`, `GET /project/site-metadata`, `POST /project/site-metadata/{read,preview,import}`, UI in `SiteMetadataImport.js` on the Project tab): a CSV with one row per deployment is matched to the `deployments` table by name (the UI reports matched / unmatched counts before importing); chosen columns become coordinates (`latitude`/`longitude`) or extra columns of the `deployments` table (names lowercased to identifiers, types inferred: integer / number / text). Task creation can then group sites by such a column (`site_field`: clips are selected per value via hoplite's `by_deployment_fields`, and it becomes the review's site axis). Adding columns is followed by a `CHECKPOINT` (see `Project.create`).
+- **Sharing a task (task packages)**: `Project.export_annotation_task` (`backend/task_export.py`, `POST /project/tasks/export`) writes a folder with `task.json` (review settings + an `export` section listing each audio file's recording id, original file and offset), `annotations.csv` (one row per clip) and `clips/` (audio excerpts: each clip plus N seconds of padding; windows of one recording that overlap or touch are merged into a single file). In the CSV, `file`/`start_time`/`end_time` are relative to the excerpt, `recording_id`/`original_file`/`original_start_time`/`original_end_time` identify the clip in the sender's database, `file_offset` is the excerpt's start in the recording. The reviewer opens `task.json` in the Review tab ("Open exported task package…", `POST /package/load`, needs no project; saves to the package's `annotations.csv` through the CSV store). `Project.import_annotations` (`POST /project/annotations/import`) maps a reviewed CSV back to the database as a given reviewer, checking recording id + file name. Tests: `tests/test_task_export.py`.
+- Frontend: `hooks/useProject.js` (ProjectContext), `ProjectTab.js`, `ModelConfigPanel.js` (model + class list, used when creating a project), `AnnotationTaskCreationForm.js`, `hooks/useProjectAnnotationStore.js` (Review store that writes to the database).
+- A project folder can be moved or copied: `Project.open` rewrites stored chunk paths. The same project cannot be open in two backends at once (DuckDB lock). `Project.create` checkpoints the database because DuckDB cannot replay ALTER TABLE ADD COLUMN from its write-ahead log (regression test: `tests/test_project_db.py::test_reopens_after_crash`).
+
 ### Job Folder Structure
 ```
-<output_dir>/<task_name>_<timestamp>/
-├── config.json           # Job configuration
-├── logs.txt              # Console output
-├── .status               # Real-time progress (JSON)
-├── predictions.csv       # Inference results
-└── model.pt              # Training results
+<project>/inference_jobs/<task_name>_<timestamp>/
+├── inference_config.json # Job configuration
+├── inference_log.txt     # Console output
+└── .status               # Real-time progress (JSON)
 ```
+(Scores are written to the project database, not to the job folder.)
 
 ### Review tab: tasks, bins, and the annotation store
-- **Review task** (`utils/reviewTask.js` documents the JSON schema): points at a static review set (CSV of candidate clips, one combined file with a class column), names the species/site/date columns that stratify it into bins, the ordering, `max_clips_per_bin`, and the stopping rule (`positives`/`negatives` counts, or all clips reviewed). Bin states (present/absent/unresolved/open/none) come from `binProgress`. The UI follows the task: species panel if species-stratified; group matrix with **site = columns, date = rows**.
+- **Annotation task** (`utils/reviewTask.js` documents the schema): the clips of a project task (resolved from the database by the backend), naming the species/site/date columns that stratify them into bins, the ordering, `max_clips_per_bin`, and the stopping rule (`positives`/`negatives` counts, or all clips reviewed). Bin states (present/absent/unresolved/open/none) come from `binProgress`. The UI follows the task: species panel if species-stratified; group matrix with **site = columns, date = rows**.
 - **Plain CSV** (no task) opens as pages of clips with filtering and sorting. Annotations are binary (yes/no/uncertain) in one column; multi-class is gone.
-- **`hooks/useAnnotationStore.js`** is the only place that holds clips, applies label edits, keeps undo, and saves. The UI talks only to its interface, so a project-database store can replace the CSV one (see the file header).
+- **`hooks/useAnnotationStore.js`** (CSV) and **`hooks/useProjectAnnotationStore.js`** (project database; writes each label immediately) implement the same store interface; ReviewTab uses the database store when a task is open and the CSV store otherwise.
 - **Reference-frequency line** is drawn by `FrequencyLine` over the spectrogram from the clip's `frequency_range`; the backend no longer burns it into the image.
 - **Species headshots**: `POST /species/headshots` maps class names (any name type `birdnames` knows) to `backend/data/headshots/<slug>.jpg`, served by `GET /species/headshot/{filename}`; the UI shows a chip when there is none.
 - Keys: J/K clips, U/I bins (pages in a plain CSV), Shift+U/I species, N next unfinished bin, Cmd/Ctrl+Z undo.
-- The old focus mode was removed; the soundscape "lanes" view (`mockups/soundscape/variant-a4-lanes.html`) will replace it.
+- **Soundscape tab** (`components/SoundscapeTab.js`, `components/soundscape/`; ported from `mockups/soundscape/variant-a5-real.html`) is the focus view: one recording at a time on its spectrogram, with lanes per class. It shows every row of the database's `detections` table for the recording (not just a task's clips) with the reviewer's annotations (`recording_view.pair_events`: an annotation belongs to the detection of the same class it overlaps in time, best IoU first; unmatched annotations are events the reviewer drew), and saves each change at once (`useRecordingEvents`: one write at a time, undo stack). A detection is rejected, never deleted; changing the class rejects it and draws a new event. Recordings can be hours long: the backend serves the spectrogram as 30 s tiles of 8-bit dB values (`GET /project/recordings/spectrogram`, coloured in the browser so dB range and colormap change without refetching) and audio as <=60 s WAV segments played in chunks (`utils/spectrogramTiles.js`, `utils/segmentPlayer.js`). Window size, dB range and colormap are the Review tab's settings (shared through `utils/reviewSettings.js`). Detections come from `POST /project/detections/create` (scores >= a threshold; offered when the project has none). Tests: `tests/test_recording_view.py`.
 
 ### Environment Management
 - **Backend env**: PyInstaller executable (bundled with app). Its dependencies are a uv project in `backend/` (`pyproject.toml` + `uv.lock`): `uv sync` then `uv run python app.py` to develop; `uv run --isolated --no-project python build_pyinstaller.py` to build (it runs `uv sync --frozen --group build`). Change dependencies with `uv lock` and commit both files. No system Python is needed; uv installs Python 3.13.

@@ -23,7 +23,7 @@ React UI (Tauri window or browser)
 Backend: backend/app.py, an aiohttp server, shipped as a PyInstaller executable
    │  spawns subprocesses
    ▼
-ML scripts in backend/scripts/ (inference, training, clip extraction)
+ML scripts in backend/scripts/ (inference, training)
    running in a separate, uv-managed Python environment ("the ML environment")
 ```
 
@@ -130,6 +130,16 @@ Backend changes need a restart of the backend only; no PyInstaller rebuild is ne
 | `npm start` | React dev server in a browser, no Tauri |
 
 Server mode (React in a browser, backend on a remote machine) has its own launchers: `./scripts/launch-server-dev.sh [config_file]` runs from source with hot reload, and `./scripts/launch-server.sh [config_file]` uses the built PyInstaller backend. Do not use `npm start` for server mode work. See [QUICKSTART_SERVER.md](QUICKSTART_SERVER.md).
+
+## Project database
+
+Each project folder holds a [perch-hoplite](https://github.com/sammlapp/perch-hoplite/) `ParquetScoresDB` (design: `perch_hoplite/db/PARQUET_SCORES_DESIGN.md` in that repo). Architecture and file layout are in [CLAUDE.md](CLAUDE.md#projects-and-the-project-database); development notes:
+
+- **Backend dependency.** `backend/pyproject.toml` pins the fork as a GitHub archive (commit hash in the URL) plus `duckdb` and `pyarrow`. The fork's base dependencies (librosa, notebook, geopandas, usearch, ...) are not needed by the backend and are neutralised with `[tool.uv] override-dependencies`; if the fork moves them into extras, delete those overrides. To update the fork: change the commit in the URL, `uv lock`, run the tests below.
+- **Tests** (from `backend/`): `uv run python -m unittest tests.test_project_db` (database logic, includes a kill -9 recovery test). `DIPPER_ML_PYTHON=<ml_env>/bin/python uv run python -m unittest tests.test_inference_ingest` runs `inference.py`'s loop with a stub model against a real backend (needs the ML environment installed).
+- **One process per project.** DuckDB takes a file lock; two backends cannot open the same project.
+- **Do not add columns after creation.** DuckDB 1.5 fails to replay `ALTER TABLE ADD COLUMN` from its write-ahead log. Extra columns are created up front in `Project.create` followed by a `CHECKPOINT`; adding one later needs the same checkpoint.
+- **PyInstaller.** `http_server.spec` lists `project_db`, `project_api` and the `perch_hoplite.db` submodules as hidden imports; a built binary was checked to open a project and ingest scores.
 
 ## The ML environment
 
@@ -259,6 +269,8 @@ There is no single test command. The checks are:
 | ML environment install | `cd backend && TORCH_VARIANT=cpu uv run python -m unittest tests.test_env_install -v` | Installs the full environment (several GB) into a temporary directory, with a bogus `PYTHONHOME` set. `TORCH_VARIANT` is `cpu` or `cuda`; on a machine without a GPU, `cuda` checks the wheels install and import, not that CUDA works |
 | Built backend | `uv run --project backend python backend/tests/test_built_backend.py <path-to-dipper-backend> <cpu\|cuda>` | Launches a built executable, installs the environment through its HTTP API, and checks `/env/check`. **Installs into your real Dipper cache directory**, replacing an existing environment, so prefer running it in CI |
 | UI | Run the app and exercise it | Frontend unit tests (`npm test`) exist only as `react-scripts` defaults |
+
+**Letting Claude Code drive the UI in a browser.** This needs the *Claude in Chrome extension* installed in Chrome ([claude.ai/chrome](https://claude.ai/chrome)) and signed in to the same claude.ai account as Claude Code; adding a tool or MCP server in VS Code is not enough. Chrome must be running, and the first connection may need a Chrome restart. If Claude reports "Browser extension is not connected", check the extension's status first. Then run the frontend in a browser (`./scripts/launch-server-dev.sh`, or `npm start` with a `frontend/public/server-launch-config.json` containing `{"backend_port": <port>}`; that file is git-ignored). Use a free backend port: a backend already running on 8000 keeps that port, and a second one cannot take it.
 
 CI ([.github/workflows/README.md](.github/workflows/README.md) has details):
 
