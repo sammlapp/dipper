@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project panel: three directions</title>
+<link rel="stylesheet" href="project.css">
+<style>
+  body { padding: 40px 56px; }
+  p.lead { color: #475569; max-width: 860px; line-height: 1.55; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 26px; }
+  a.c { display: block; text-decoration: none; color: inherit; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 0 0 1px var(--line); transition: transform .15s, box-shadow .15s; }
+  a.c:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--dark); }
+  ul { padding-left: 18px; line-height: 1.55; margin: 8px 0 0; }
+  h2 { margin: 6px 0 4px; }
+</style>
+</head>
+<body>
+  <h1>Project panel: three directions</h1>
+  <p class="lead">One mock project (12 recorder sites, 14 detected target species plus 3 undetected classes, three annotation tasks) rendered three ways. Every variant has the editable <b>Description</b> (type in it; it shows a save indicator) and a results dashboard built from what the database and annotation tasks can answer today, plus what deployment metadata (coordinates, habitat) would add. The floating toggle at the bottom right switches the "deployment metadata imported" state so you can see the empty-map prompt. The terrain is faked; the real app would use a tile layer. Nothing is connected to the backend.</p>
+  <a class="c" href="v4-combined.html" style="margin-top:20px;box-shadow:0 0 0 2px var(--dark)"><div class="eyebrow">V4 · combined (latest)</div><h2>Map + effort + tasks, species list → detail</h2>
+      <ul><li>V3 map (richness / one species) and effort timeline, V1 task summaries</li><li>Compact species list with status; type to find; click for detail with best-clip spectrogram and label-coloured score histogram</li></ul></a>
+  <div class="grid">
+    <a class="c" href="v1-report.html"><div class="eyebrow">V1 · report</div><h2>One scrolling page</h2>
+      <ul><li>Description and at-a-glance tiles on top</li><li>Species table with site dots and weekly sparkline; a row expands to its map, phenology and precision-by-score</li><li>Tasks expand to a summary (occupancy matrix, calibration chart)</li><li>Closest to today's Project tab</li></ul></a>
+    <a class="c" href="v2-species-focus.html"><div class="eyebrow">V2 · species focus</div><h2>Species rail + detail</h2>
+      <ul><li>Left rail lists species with headshots; "Overview" is the project-wide page</li><li>A species page shows where, when, how many, score-to-precision, and which tasks include it</li><li>Prompts to create a task when a species is unconfirmed</li></ul></a>
+    <a class="c" href="v3-map-first.html"><div class="eyebrow">V3 · map first</div><h2>Map + tabs</h2>
+      <ul><li>Map is the hero: colour by richness, effort, or one species</li><li>Click a recorder for its species and metadata</li><li>Right panel tabs: Overview (description), Species, Tasks (accordion)</li><li>Recording-effort timeline underneath</li></ul></a>
+  </div>
+</body>
+</html>

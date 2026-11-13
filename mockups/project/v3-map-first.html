@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project panel V3: Map first</title>
+<link rel="stylesheet" href="project.css">
+<style>
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .shell { flex: 1; display: grid; grid-template-columns: 1fr 440px; gap: 14px; padding: 14px; min-height: 0; }
+  .left { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .mapcard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .maptools { display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex-wrap: wrap; }
+  .mapbody { flex: 1; min-height: 0; padding: 0 14px 14px; display: flex; gap: 14px; }
+  .mapbody .mapwrap { flex: 1; align-self: flex-start; }
+  .site { width: 230px; flex: none; border-left: 1px solid var(--line); padding-left: 14px; overflow: auto; }
+  .site h4 { font-size: 16px; }
+  .chipgrid { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+  .sc { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 8px 2px 3px; border-radius: 999px; background: var(--soft); }
+  .sc .hs { width: 20px; height: 20px; }
+  .sc.cand { background: var(--unc); }
+  .right { display: flex; flex-direction: column; min-height: 0; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { border: none; border-radius: 0; background: none; padding: 11px 16px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--dark); font-weight: 600; }
+  .tabbody { overflow: auto; padding: 16px 18px 24px; flex: 1; }
+  .gantt { padding: 10px 14px 12px; }
+  .gantt .gr { display: grid; grid-template-columns: 110px 1fr; align-items: center; height: 14px; font-size: 11px; color: var(--muted); }
+  .gantt .track { position: relative; height: 8px; background: var(--soft); border-radius: 4px; }
+  .gantt .track i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--dark-accent); opacity: .8; }
+  .gantt .track b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--alert); }
+  .acc { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .acc .h { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+  .acc .h:hover { background: #faf9f6; }
+  .acc .b { padding: 4px 14px 14px; border-top: 1px solid #eceae4; background: #fcfcfa; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 13px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+  .sprow { display: flex; align-items: center; gap: 10px; padding: 6px 4px; cursor: pointer; border-radius: 6px; }
+  .sprow:hover { background: #faf9f6; }
+  .sprow.on { background: #eef3ee; }
+  .sprow .hs { width: 30px; height: 30px; }
+</style>
+</head>
+<body>
+<div class="appbar"><b>DIPPER</b><span class="on">Project</span><span>Inference</span><span>Annotation tasks</span><span>Review</span><span>Training</span><span>Settings</span></div>
+<div class="shell">
+  <div class="left">
+    <div class="card mapcard">
+      <div class="maptools"><div><div class="eyebrow">Adirondack Forest Bird Survey 2026</div><div class="muted" style="font-size:12px">12 deployments · <span id="nclips"></span> scored clips</div></div><div class="sp"></div>
+        <span class="muted">Colour by</span>
+        <div class="seg" id="layers"></div>
+        <select id="spsel" style="font:inherit;padding:4px 6px"></select></div>
+      <div class="mapbody"><div class="mapwrap" id="map"></div><div class="site" id="site"></div></div>
+    </div>
+    <div class="card gantt" id="gantt"></div>
+  </div>
+  <div class="card right">
+    <div class="tabs" id="tabs"></div>
+    <div class="tabbody" id="body"></div>
+  </div>
+</div>
+<script src="project-common.js"></script>
+<script>
+const state = { layer: 'richness', species: 'wood-thrush', site: 'D03', tab: 'overview', openTask: 't1', hl: null };
+const $ = id => document.getElementById(id);
+const spBySlug = s => SPECIES.find(x => x.slug === s);
+
+function mapPoints() {
+  if (state.layer === 'richness') return DATA.sites.map(s => ({ site: s.id, r: 8 + DATA.richness[s.index] * 1.3, fill: '#395756', opacity: .85, inner: DATA.richness[s.index] }));
+  if (state.layer === 'effort') return DATA.sites.map(s => ({ site: s.id, r: 6 + 14 * s.clips / 20000, fill: '#4f5d75', opacity: .8 }));
+  const sp = spBySlug(state.species);
+  return DATA.sites.map(s => { const c = sp.cells[s.index]; return { site: s.id, r: c.clips ? 7 + 9 * Math.sqrt(c.clips / 6000) : 5, fill: { confirmed: '#91b487', absent: '#fff', unreviewed: '#eddfb1', none: '#cfcfcf' }[c.status], stroke: c.status === 'absent' ? '#cf7a6b' : '#fff' }; });
+}
+
+function renderSite() {
+  const s = DATA.sites.find(x => x.id === state.site);
+  if (!s) { $('site').innerHTML = '<div class="muted">Click a recorder on the map.</div>'; return; }
+  const conf = SPECIES.filter(sp => sp.cells[s.index].status === 'confirmed'), cand = SPECIES.filter(sp => ['absent', 'unreviewed'].includes(sp.cells[s.index].status) && sp.cells[s.index].clips);
+  const chip = (sp, c) => `<span class="sc ${c}">${hs(sp)}${sp.name}</span>`;
+  $('site').innerHTML = `<div class="eyebrow">${s.id} · ${s.habitat}</div><h4>${s.name}</h4>
+    <div class="kv" style="margin-top:8px"><span>Coordinates</span><span>${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}</span><span>Recorders</span><span>${s.recorders}</span><span>Recordings</span><span>${nf(s.recordings)}</span><span>Active</span><span>${s.first.slice(5)} → ${s.last.slice(5)}</span></div>
+    <div class="eyebrow" style="margin-top:14px">${conf.length} confirmed species</div><div class="chipgrid">${conf.map(sp => chip(sp, '')).join('')}</div>
+    ${cand.length ? `<div class="eyebrow">${cand.length} detected, not confirmed</div><div class="chipgrid">${cand.map(sp => chip(sp, 'cand')).join('')}</div>` : ''}
+    <button style="margin-top:6px">Review this site…</button>`;
+}
+
+function renderGantt() {
+  const day = d => (new Date(d) - new Date('2026-04-15')) / 864e5, span = 95;
+  $('gantt').innerHTML = `<div class="row" style="margin-bottom:6px"><b>Recording effort</b><span class="muted" style="font-size:12px">Apr 15 → Jul 19 · red tick = recorder swap</span></div>`
+    + DATA.sites.map(s => { const a = 100 * day(s.first) / span, b = 100 * day(s.last) / span; return `<div class="gr"><span>${s.id} ${s.name}</span><div class="track"><i style="left:${a}%;width:${b - a}%"></i>${s.id === 'D06' ? `<b style="left:${100 * 43 / span}%"></b>` : ''}</div></div>`; }).join('');
+}
+
+function tabBody() {
+  if (state.tab === 'overview') return `<div class="eyebrow" style="margin-bottom:6px">Description</div><div id="desc"></div>
+    <div class="tiles" style="margin:18px 0 6px;gap:16px 26px">
+      <div class="tile"><div class="v">${DATA.confirmed}</div><div class="l">species confirmed</div></div>
+      <div class="tile"><div class="v">${DATA.detected - DATA.confirmed}</div><div class="l">candidates only</div></div>
+      <div class="tile"><div class="v">${nf(DATA.annotations.total)}</div><div class="l">annotations</div></div></div>
+    <div style="margin-top:16px"><div class="eyebrow" style="margin-bottom:6px">Annotation progress</div>
+      ${DATA.tasks.map(t => `<div style="margin-bottom:10px"><div class="row" style="font-size:13px"><b style="flex:1">${t.name}</b>${statusChip(t.status)}</div>${sbar(t.yes, t.no, t.uncertain, t.total)}</div>`).join('')}</div>
+    <div class="muted" style="font-size:12px;margin-top:12px">${DATA.project.folder}<br>Model ${DATA.project.model} · ${DATA.project.nClasses} classes · created ${DATA.project.created}</div>`;
+  if (state.tab === 'species') return `<div class="muted" style="margin-bottom:8px">Select a species to draw it on the map.</div>` + SPECIES.filter(s => s.sitesCandidate).map(sp => `<div class="sprow ${state.layer === 'species' && state.species === sp.slug ? 'on' : ''}" data-sp="${sp.slug}">${hs(sp)}<div style="flex:1;line-height:1.2">${sp.name}<div class="muted" style="font-size:11.5px">${sp.sitesConfirmed} of ${DATA.sites.length} sites${sp.sitesConfirmed ? '' : ' · unconfirmed'}</div></div>${sparkline(sp.weekly, 60, 20, '#8aa09a')}</div>`).join('')
+    + `<div class="muted" style="margin:10px 4px 0;font-size:12.5px">${SPECIES.length - DATA.detected} more classes in the model have no detections: ${SPECIES.filter(s => !s.sitesCandidate).map(s => s.name).join(', ')}.</div>`;
+  return DATA.tasks.map(t => {
+    const open = state.openTask === t.id;
+    let inner = '';
+    if (open && t.kind === 'occupancy') {
+      const det = SPECIES.filter(s => s.sitesCandidate).sort((a, b) => b.sitesConfirmed - a.sitesConfirmed);
+      inner = `<div class="kv" style="margin:10px 0"><span>Species confirmed</span><span>${DATA.confirmed} / ${det.length}</span><span>Sites × periods reviewed</span><span>24 / 24</span><span>Sites occupied by ≥1 target warbler</span><span>9 / 12</span></div>
+        ${det.map(sp => `<div class="row" style="font-size:12.5px;padding:2px 0"><span style="width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sp.name}</span><div class="sbar" style="flex:1"><i class="y" style="width:${100 * sp.sitesConfirmed / 12}%"></i></div><span class="mono" style="width:44px;text-align:right">${sp.sitesConfirmed}/12</span></div>`).join('')}
+        <div style="margin-top:10px"><button>Export occupancy CSV</button></div>`;
+    } else if (open) inner = `<div class="kv" style="margin:10px 0"><span>Annotated</span><span>${t.annotated} / ${t.total}</span><span>Yes</span><span>${t.yes}</span><span>No</span><span>${t.no}</span><span>Uncertain</span><span>${t.uncertain}</span><span>Annotators</span><span>${t.by}</span></div><button>Continue in Review</button>`;
+    return `<div class="acc"><div class="h" data-task="${t.id}"><div style="flex:1;line-height:1.25"><b style="font-size:13px">${t.name}</b><div class="muted" style="font-size:12px">${nf(t.annotated)} / ${nf(t.total)} clips</div></div>${statusChip(t.status)}</div>${open ? `<div class="b">${inner}</div>` : ''}</div>`;
+  }).join('') + '<button>+ New annotation task…</button>';
+}
+
+function render() {
+  $('layers').innerHTML = [['richness', 'Richness'], ['effort', 'Effort'], ['species', 'Species']].map(([k, l]) => `<button class="${state.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('');
+  $('spsel').style.display = state.layer === 'species' ? '' : 'none';
+  $('spsel').innerHTML = SPECIES.filter(s => s.sitesCandidate).map(s => `<option value="${s.slug}" ${s.slug === state.species ? 'selected' : ''}>${s.name}</option>`).join('');
+  $('tabs').innerHTML = [['overview', 'Overview'], ['species', `Species (${DATA.detected})`], ['tasks', `Tasks (${DATA.tasks.length})`]].map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
+  $('body').innerHTML = tabBody();
+  if (state.tab === 'overview') mountDescription($('desc'), 8);
+  renderMap($('map'), { points: mapPoints(), selected: state.site, onClick: id => { state.site = id; render(); }, labels: true });
+  renderSite(); renderGantt();
+  $('nclips').textContent = nf(DATA.totals.clips);
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-layer],[data-tab],[data-sp],[data-task]'); if (!t) return;
+  if (t.dataset.layer) state.layer = t.dataset.layer;
+  else if (t.dataset.tab) state.tab = t.dataset.tab;
+  else if (t.dataset.sp) { state.species = t.dataset.sp; state.layer = 'species'; }
+  else if (t.dataset.task) state.openTask = state.openTask === t.dataset.task ? null : t.dataset.task;
+  render();
+});
+$('spsel').addEventListener('change', e => { state.species = e.target.value; render(); });
+render(); mockBar(render);
+</script>
+</body>
+</html>

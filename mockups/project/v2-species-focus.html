@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project panel V2: Species focus</title>
+<link rel="stylesheet" href="project.css">
+<style>
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .shell { flex: 1; display: grid; grid-template-columns: 330px 1fr; min-height: 0; }
+  .rail { background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .rail .head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .rail input[type=search] { width: 100%; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; }
+  .list { overflow: auto; flex: 1; }
+  .li { display: flex; align-items: center; gap: 10px; padding: 7px 16px; cursor: pointer; border-left: 3px solid transparent; }
+  .li:hover { background: #faf9f6; }
+  .li.on { background: #eef3ee; border-left-color: var(--dark); }
+  .li .hs { width: 32px; height: 32px; }
+  .li .nm { flex: 1; line-height: 1.2; }
+  .li .nm small { color: var(--muted); display: block; font-size: 11.5px; }
+  .li.faded { opacity: .5; }
+  .li .ov { font-weight: 600; }
+  .main { overflow: auto; padding: 22px 28px 80px; }
+  .grid2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; margin-top: 18px; }
+  .hero { display: flex; gap: 18px; align-items: center; }
+  .binchart { display: flex; gap: 5px; align-items: flex-end; height: 130px; padding-top: 6px; }
+  .binchart div { flex: 1; text-align: center; font-size: 10.5px; color: var(--muted); position: relative; }
+  .binchart .tot { display: block; background: var(--unl); border-radius: 3px 3px 0 0; position: relative; }
+  .binchart .tot b { position: absolute; left: 0; right: 0; bottom: 0; background: var(--yes); border-radius: 3px 3px 0 0; }
+  .sitelist td:first-child { font-weight: 600; }
+  .rowbar { display: inline-block; height: 8px; border-radius: 4px; background: var(--dark-accent); opacity: .8; }
+  .tag { display: inline-flex; gap: 6px; padding: 2px 9px; background: var(--soft); border-radius: 999px; font-size: 12px; color: var(--muted); margin-right: 6px; }
+  .cta { border: 1px dashed #b9b6ac; border-radius: 8px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; margin-top: 18px; background: #fffdf5; }
+</style>
+</head>
+<body>
+<div class="appbar"><b>DIPPER</b><span class="on">Project</span><span>Inference</span><span>Annotation tasks</span><span>Review</span><span>Training</span><span>Settings</span></div>
+<div class="shell">
+  <aside class="rail"><div class="head"><div class="eyebrow">Project</div><h3 style="font-size:17px">Adirondack Forest Bird Survey 2026</h3>
+      <div class="muted" style="font-size:12px">Perch 2.0 · 38 classes · 12 deployments</div>
+      <input type="search" id="q" placeholder="Search species…"></div>
+    <div class="list" id="list"></div></aside>
+  <main class="main" id="main"></main>
+</div>
+<script src="project-common.js"></script>
+<script>
+const state = { sel: 'overview', q: '' };
+const $ = id => document.getElementById(id);
+
+function renderList() {
+  const q = state.q.toLowerCase();
+  const items = SPECIES.filter(s => s.name.toLowerCase().includes(q));
+  $('list').innerHTML = `<div class="li ${state.sel === 'overview' ? 'on' : ''}" data-k="overview"><div class="hs none" style="width:32px;height:32px;font-size:15px">◎</div><div class="nm ov">Project overview<small>${DATA.confirmed} species confirmed</small></div></div>`
+    + `<div class="eyebrow" style="padding:10px 16px 4px">Species</div>`
+    + items.map(sp => `<div class="li ${sp.state === 'none' ? 'faded' : ''} ${state.sel === sp.name ? 'on' : ''}" data-k="${sp.name}">${hs(sp)}<div class="nm">${sp.name}<small>${sp.state === 'none' ? 'no detections' : `${sp.sitesConfirmed}/${DATA.sites.length} sites${sp.sitesConfirmed === 0 ? ' · candidates only' : ''}`}</small></div>${sp.sitesCandidate ? sparkline(sp.weekly, 44, 18, '#8aa09a') : ''}</div>`).join('');
+}
+
+function overview() {
+  const det = SPECIES.filter(s => s.sitesCandidate);
+  return `<div class="row"><h1 style="font-size:26px">Overview</h1><div class="sp"></div><button>Close project</button></div>
+  <div class="muted">${DATA.project.folder}</div>
+  <div class="card pad" style="margin-top:14px"><div class="eyebrow" style="margin-bottom:6px">Description</div><div id="desc"></div></div>
+  <div class="grid2">
+    <div class="card pad"><h3>Sites by species richness</h3><div class="muted" style="font-size:12.5px;margin-bottom:8px">Confirmed species per recorder</div><div class="mapwrap" id="map"></div></div>
+    <div class="card pad"><h3>Annotation tasks</h3><div style="margin-top:8px;display:grid;gap:14px">
+      ${DATA.tasks.map(t => `<div><div class="row"><b style="flex:1;font-size:13px">${t.name}</b>${statusChip(t.status)}</div>
+        <div style="margin:5px 0 2px">${sbar(t.yes, t.no, t.uncertain, t.total)}</div>
+        <div class="muted" style="font-size:12px">${nf(t.annotated)} / ${nf(t.total)} clips · ${t.yes} yes · ${t.no} no · ${t.uncertain} unc.</div></div>`).join('')}</div></div>
+  </div>
+  <div class="card" style="margin-top:18px"><div class="sec" style="padding:14px 18px 6px"><h3>Species × site, all tasks</h3></div>
+   <div style="padding:0 18px 16px;overflow:auto"><table class="t"><thead><tr><th>Species</th>${DATA.sites.map(s => `<th title="${s.name}" style="text-align:center;padding:6px 4px">${s.id.slice(1)}</th>`).join('')}</tr></thead><tbody>
+   ${det.map(sp => `<tr class="click" data-k="${sp.name}"><td style="white-space:nowrap">${sp.name}</td>${sp.cells.map(c => `<td style="text-align:center;padding:6px 4px"><i class="dot ${c.status}"></i></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function speciesPage(sp) {
+  const maxBin = Math.max(1, ...sp.bins.map(b => b.n));
+  const sites = sp.cells.map((c, i) => ({ ...c, ...DATA.sites[i] })).filter(c => c.clips).sort((a, b) => b.clips - a.clips);
+  const ev = sp.sitesConfirmed ? 'confirmed' : 'candidate';
+  return `<div class="hero">${hs(sp, 'big')}<div style="flex:1"><div class="eyebrow">Species</div><h1 style="font-size:28px">${sp.name}</h1>
+      <div style="margin-top:6px">${stateChip(ev === 'confirmed' ? 'confirmed' : 'candidate')} ${sp.sitesCandidate ? `<span class="tag">${nf(sp.clips)} clips ≥ 0.5</span><span class="tag">top score ${sp.topScore.toFixed(2)}</span>` : ''}</div></div>
+    <button>Open in Review</button><button class="primary">Create task for ${sp.name}…</button></div>
+  ${sp.sitesCandidate === 0 ? `<div class="cta"><div style="font-size:22px">∅</div><div><b>No clip scored above the display threshold.</b><div class="muted">Lower the threshold below, or check that the audio from the expected habitat has been run through inference.</div></div></div>` : ''}
+  ${sp.sitesCandidate && !sp.sitesConfirmed ? `<div class="cta"><div style="font-size:22px">?</div><div style="flex:1"><b>Not yet confirmed anywhere.</b><div class="muted">${sp.sitesCandidate} sites have detections but none has been reviewed. A top-20-per-site task would settle it.</div></div><button class="primary">Create review task</button></div>` : ''}
+  <div class="grid2">
+    <div class="card pad"><div class="row" style="margin-bottom:8px"><h3>Where</h3><div class="sp"></div><div class="legend"><span><i class="dot confirmed"></i> present</span><span><i class="dot absent"></i> absent</span><span><i class="dot unreviewed"></i> unreviewed</span><span><i class="dot none"></i> none</span></div></div><div class="mapwrap" id="map"></div></div>
+    <div class="card pad"><h3>Detections by site</h3>
+      <table class="t sitelist" style="margin-top:6px"><tbody>${sites.length ? sites.map(s => `<tr><td>${s.name}<div class="muted" style="font-weight:400;font-size:11.5px">${s.id} · ${s.habitat}</div></td><td style="width:90px"><span class="rowbar" style="width:${80 * s.clips / sites[0].clips}px"></span></td><td class="num mono">${nf(s.clips)}</td><td><i class="dot ${s.status}"></i></td></tr>`).join('') : '<tr><td class="muted">No detections</td></tr>'}</tbody></table></div>
+  </div>
+  <div class="grid2">
+    <div class="card pad"><h3>Seasonal pattern</h3><div class="muted" style="font-size:12.5px;margin-bottom:6px">Clips with score ≥ 0.5 per week, all sites</div>${sparkline(sp.weekly, 460, 110, '#395756')}
+      <div class="row muted" style="justify-content:space-between;font-size:11px;width:460px"><span>${WEEKS[0]}</span><span>${WEEKS[6]}</span><span>${WEEKS[13]}</span></div></div>
+    <div class="card pad"><h3>Score → precision</h3><div class="muted" style="font-size:12.5px">Grey: clips in bin · green: share annotated <i>yes</i></div>
+      <div class="binchart">${sp.bins.map(b => `<div title="${b.n} clips; ${b.yes}/${b.annotated} yes"><span class="tot" style="height:${100 * b.n / maxBin}px"><b style="height:${b.annotated ? 100 * b.yes / b.annotated : 0}%"></b></span>${b.lo.toFixed(1)}</div>`).join('')}</div></div>
+  </div>
+  <div class="card pad" style="margin-top:18px"><h3>Annotation tasks that include ${sp.name}</h3>
+    <table class="t" style="margin-top:6px"><thead><tr><th>Task</th><th>Status</th><th>Annotated</th><th class="num">Yes</th><th class="num">No</th><th class="num">Unc.</th></tr></thead><tbody>
+    ${DATA.tasks.filter((t, i) => sp.sitesCandidate && (i === 0 || (i === 1 && sp.index % 3 === 0) || (i === 2 && sp.slug.match(/winged|cerulean/)))).map((t, i) => { const f = [1, .08, .03][DATA.tasks.indexOf(t)]; const y = Math.round(t.yes * f * (.6 + sp.p / 2)), n = Math.round(t.no * f * 1.1), u = Math.round(t.uncertain * f); return `<tr class="click"><td>${t.name}</td><td>${statusChip(t.status)}</td><td style="width:160px">${sbar(y, n, u, y + n + u + 1)}</td><td class="num">${y}</td><td class="num">${n}</td><td class="num">${u}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Not in any task yet.</td></tr>'}
+    </tbody></table></div>`;
+}
+
+function mapFor(sel) {
+  if (sel === 'overview') return renderMap($('map'), { points: DATA.sites.map(s => ({ site: s.id, r: 8 + DATA.richness[s.index] * 1.3, fill: '#395756', opacity: .85, inner: DATA.richness[s.index] })), labels: false });
+  const sp = SPECIES.find(s => s.name === sel);
+  renderMap($('map'), { points: DATA.sites.map(s => { const c = sp.cells[s.index]; return { site: s.id, r: c.clips ? 7 + 9 * Math.sqrt(c.clips / 6000) : 5, fill: { confirmed: '#91b487', absent: '#fff', unreviewed: '#eddfb1', none: '#cfcfcf' }[c.status], stroke: c.status === 'absent' ? '#cf7a6b' : '#fff' }; }) });
+}
+
+function render() {
+  renderList();
+  $('main').innerHTML = state.sel === 'overview' ? overview() : speciesPage(SPECIES.find(s => s.name === state.sel));
+  if (state.sel === 'overview') mountDescription($('desc'), 6);
+  mapFor(state.sel);
+}
+document.addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (k) { state.sel = k.dataset.k; render(); $('main').scrollTop = 0; } });
+$('q').addEventListener('input', e => { state.q = e.target.value; renderList(); });
+render(); mockBar(render);
+</script>
+</body>
+</html>

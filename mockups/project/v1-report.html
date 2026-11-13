@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project panel V1: Report</title>
+<link rel="stylesheet" href="project.css">
+<style>
+  .page { max-width: 1180px; margin: 0 auto; padding: 22px 24px 80px; display: grid; gap: 18px; }
+  .top { display: grid; grid-template-columns: 1.7fr 1fr; gap: 18px; }
+  .sec-h { display: flex; align-items: center; gap: 12px; padding: 14px 18px 8px; }
+  .sec-h h3 { font-size: 17px; }
+  .name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .detail { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; padding: 14px 18px 18px 66px; background: #faf9f6; border-bottom: 1px solid #eceae4; }
+  .detail h4 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .twocol { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
+  .task { border-top: 1px solid var(--line); }
+  .task > .head { display: flex; align-items: center; gap: 14px; padding: 12px 18px; cursor: pointer; }
+  .task > .head:hover { background: #faf9f6; }
+  .task .body { padding: 4px 18px 18px; }
+  .caret { transition: transform .15s; color: var(--muted); }
+  .open .caret { transform: rotate(90deg); }
+  .bigstat { display: flex; gap: 26px; margin: 8px 0 14px; flex-wrap: wrap; }
+  .matrix td, .matrix th { padding: 4px 6px; }
+  .matrix th { font-size: 10.5px; text-align: center; color: var(--muted); font-weight: 600; }
+  .binchart { display: flex; gap: 4px; align-items: flex-end; height: 90px; }
+  .binchart div { flex: 1; text-align: center; font-size: 10px; color: var(--muted); }
+  .binchart i { display: block; background: var(--yes); border-radius: 3px 3px 0 0; }
+</style>
+</head>
+<body>
+<div class="appbar"><b>DIPPER</b><span class="on">Project</span><span>Inference</span><span>Annotation tasks</span><span>Review</span><span>Training</span><span>Settings</span></div>
+<div class="page" id="app"></div>
+<script src="project-common.js"></script>
+<script>
+const state = { openSpecies: 'golden-winged-warbler', openTask: 't1', filter: 'all', mapLayer: 'richness', taskSpecies: 'wood-thrush' };
+const app = document.getElementById('app');
+
+function speciesRows() {
+  const list = SPECIES.filter(s => state.filter === 'all' || s.state === state.filter);
+  return list.map(sp => {
+    const open = state.openSpecies === sp.slug && sp.slug;
+    return `<tr class="click" data-act="sp" data-slug="${sp.slug || sp.name}">
+      <td><div class="name">${hs(sp)}${sp.name}</div></td>
+      <td>${stateChip(sp.state)}</td>
+      <td>${sp.sitesCandidate ? dots(sp) : '<span class="muted">–</span>'}</td>
+      <td class="num mono">${sp.sitesConfirmed}<span class="muted"> / ${DATA.sites.length}</span></td>
+      <td class="num mono">${nf(sp.clips)}</td>
+      <td>${sparkline(sp.weekly, 110, 24)}</td>
+    </tr>${open ? `<tr><td colspan="6" style="padding:0">${speciesDetail(sp)}</td></tr>` : ''}`;
+  }).join('');
+}
+
+function speciesDetail(sp) {
+  const binMax = Math.max(1, ...sp.bins.map(b => b.n));
+  return `<div class="detail">
+    <div><h4>Where</h4><div id="mini-map"></div></div>
+    <div><h4>When (detections per week)</h4>${sparkline(sp.weekly, 260, 70)}
+      <div class="row muted" style="justify-content:space-between;font-size:11px;width:260px"><span>${WEEKS[0]}</span><span>${WEEKS[WEEKS.length - 1]}</span></div>
+      <h4 style="margin-top:14px">Results by task</h4>
+      <div style="font-size:13px;display:grid;gap:3px">
+        <div><b>Occupancy screen</b>: ${sp.sitesConfirmed} of ${sp.sitesCandidate} candidate sites confirmed (naive ψ = ${(sp.sitesConfirmed / DATA.sites.length).toFixed(2)})</div>
+        ${sp.slug === 'golden-winged-warbler' || sp.slug === 'cerulean-warbler' ? '<div><b>Rare-species vetting</b>: 18 yes · 9 no · 2 uncertain</div>' : ''}
+      </div></div>
+    <div><h4>Precision by score bin</h4>
+      <div class="binchart">${sp.bins.map(b => `<div title="${b.yes} yes of ${b.annotated} annotated"><i style="height:${b.annotated ? 80 * b.yes / b.annotated : 0}px;${b.annotated ? '' : 'background:var(--unl)'}"></i>${(b.lo).toFixed(1)}</div>`).join('')}</div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Fraction of annotated clips marked <b>yes</b>, from the calibration task. Grey = not annotated.</div>
+      <div style="margin-top:10px"><button>Open in Review</button> <button>New task for ${sp.name}…</button></div></div>
+  </div>`;
+}
+
+function taskBody(t) {
+  if (t.kind === 'occupancy') {
+    const det = SPECIES.filter(s => s.sitesCandidate);
+    return `<div class="bigstat">
+        <div class="tile"><div class="v">${DATA.confirmed} <span class="muted" style="font-size:16px">of ${det.length}</span></div><div class="l">species confirmed at ≥1 site</div></div>
+        <div class="tile"><div class="v">${(det.reduce((a, s) => a + s.sitesConfirmed, 0) / (det.length * DATA.sites.length)).toFixed(2)}</div><div class="l">mean naive occupancy</div></div>
+        <div class="tile"><div class="v">${Math.max(...DATA.richness)}</div><div class="l">max species at one site (${DATA.sites[DATA.richness.indexOf(Math.max(...DATA.richness))].name})</div></div>
+        <div class="tile"><div class="v">${DATA.sites.length}</div><div class="l">sites × 2 periods reviewed</div></div></div>
+      <table class="matrix"><thead><tr><th></th>${DATA.sites.map(s => `<th title="${s.name}">${s.id.slice(1)}</th>`).join('')}<th style="text-align:right">ψ</th></tr></thead><tbody>
+      ${det.map(sp => `<tr><td style="padding-right:12px;white-space:nowrap">${sp.name}</td>${sp.cells.map(c => `<td style="text-align:center"><i class="dot ${c.status}"></i></td>`).join('')}<td class="num mono" style="text-align:right">${(sp.sitesConfirmed / DATA.sites.length).toFixed(2)}</td></tr>`).join('')}
+      <tr><td class="muted" style="padding-top:8px">Species per site</td>${DATA.richness.map(r => `<td class="mono" style="text-align:center;padding-top:8px;font-weight:600">${r}</td>`).join('')}<td></td></tr></tbody></table>
+      <div class="legend" style="margin-top:10px"><span><i class="dot confirmed"></i> present</span><span><i class="dot absent"></i> absent (top 20 rejected)</span><span><i class="dot unreviewed"></i> not reviewed</span><span><i class="dot none"></i> no candidates</span></div>
+      <div style="margin-top:12px"><button>Export occupancy table (CSV)</button> <button>Export detection history for unmarked/spOccupancy…</button></div>`;
+  }
+  if (t.kind === 'calibration') {
+    const sp = SPECIES.find(s => s.slug === state.taskSpecies);
+    return `<div class="bigstat"><div class="tile"><div class="v">372 <span class="muted" style="font-size:16px">/ 600</span></div><div class="l">clips annotated</div></div>
+        <div class="tile"><div class="v">6</div><div class="l">classes × 10 score bins</div></div></div>
+      <div class="row" style="margin-bottom:8px"><span class="muted">Class:</span>
+        <select data-act="tsp" style="font:inherit;padding:3px 6px">${['wood-thrush', 'hermit-thrush', 'ovenbird', 'scarlet-tanager', 'black-throated-green-warbler'].map(s => `<option value="${s}" ${s === state.taskSpecies ? 'selected' : ''}>${SPECIES.find(x => x.slug === s).name}</option>`).join('')}</select>
+        <span class="muted">→ suggested threshold for 90% precision: <b style="color:var(--ink)">${(0.5 + 0.05 * (sp.index % 4)).toFixed(2)}</b></span></div>
+      <div class="binchart" style="height:120px">${sp.bins.map(b => `<div><i style="height:${b.annotated ? 100 * b.yes / b.annotated : 0}px"></i>${b.lo.toFixed(1)}<br>${b.yes}/${b.annotated}</div>`).join('')}</div>`;
+  }
+  return `<div class="bigstat"><div class="tile"><div class="v">31 / 28 / 5</div><div class="l">yes / no / uncertain</div></div></div>
+    <table class="t"><thead><tr><th>Class</th><th>Progress</th><th class="num">Yes</th><th class="num">No</th><th class="num">Unc.</th></tr></thead><tbody>
+    <tr><td>Golden-winged Warbler</td><td style="width:200px">${sbar(22, 17, 3, 80)}</td><td class="num">22</td><td class="num">17</td><td class="num">3</td></tr>
+    <tr><td>Cerulean Warbler</td><td>${sbar(9, 11, 2, 80)}</td><td class="num">9</td><td class="num">11</td><td class="num">2</td></tr></tbody></table>`;
+}
+
+function tasksCard() {
+  return DATA.tasks.map(t => {
+    const open = state.openTask === t.id;
+    return `<div class="task ${open ? 'open' : ''}"><div class="head" data-act="task" data-id="${t.id}"><span class="caret">▶</span>
+      <div style="flex:1"><div style="font-weight:600">${t.name}</div><div class="muted" style="font-size:12px">created ${t.date} · ${t.by}</div></div>
+      <div style="width:180px">${sbar(t.yes, t.no, t.uncertain, t.total)}<div class="muted" style="font-size:11.5px;margin-top:2px">${nf(t.annotated)} / ${nf(t.total)} clips</div></div>
+      ${statusChip(t.status)}<button data-act="review">Review</button></div>${open ? `<div class="body">${taskBody(t)}</div>` : ''}</div>`;
+  }).join('');
+}
+
+function render() {
+  const det = SPECIES.filter(s => s.sitesCandidate).length;
+  app.innerHTML = `
+  <div class="row" style="align-items:flex-start">
+    <div><h1 style="font-size:26px">${DATA.project.name}</h1>
+      <div class="muted">${DATA.project.folder}</div>
+      <div style="margin-top:3px">Model <b>${DATA.project.model}</b> · ${DATA.project.nClasses} classes · created ${DATA.project.created}</div></div>
+    <div class="sp"></div><button>Close project</button></div>
+
+  <div class="top">
+    <div class="card pad"><div class="eyebrow" style="margin-bottom:6px">Description</div><div id="desc"></div></div>
+    <div class="card pad"><div class="eyebrow" style="margin-bottom:10px">At a glance</div>
+      <div class="tiles" style="gap:22px 30px">
+        <div class="tile"><div class="v">${DATA.confirmed}</div><div class="l">species confirmed</div></div>
+        <div class="tile"><div class="v">${det - DATA.confirmed}</div><div class="l">candidates only</div></div>
+        <div class="tile"><div class="v">${DATA.totals.deployments}</div><div class="l">deployments</div></div>
+        <div class="tile"><div class="v">${nf(DATA.totals.clips)}</div><div class="l">scored clips</div></div>
+        <div class="tile"><div class="v">${nf(DATA.annotations.total)}</div><div class="l">annotations</div></div>
+        <div class="tile"><div class="v">${Math.round(100 * DATA.annotations.yes / DATA.annotations.total)}%</div><div class="l">of them <i>yes</i></div></div>
+      </div>
+      <div style="margin-top:14px">${sbar(DATA.annotations.yes, DATA.annotations.no, DATA.annotations.uncertain, DATA.annotations.total)}</div></div>
+  </div>
+
+  <div class="card"><div class="sec-h"><h3>Species</h3><span class="muted">${DATA.confirmed} confirmed · ${det - DATA.confirmed} candidates only · ${SPECIES.length - det} of ${DATA.project.nClasses} classes shown without detections</span><div class="sp"></div>
+      <div class="seg">${[['all', 'All'], ['confirmed', 'Confirmed'], ['candidate', 'Candidates'], ['none', 'None']].map(([k, l]) => `<button class="${state.filter === k ? 'on' : ''}" data-act="filter" data-k="${k}">${l}</button>`).join('')}</div></div>
+    <table class="t"><thead><tr><th>Species</th><th>Status</th><th>Sites (D01 → D12)</th><th class="num">Confirmed</th><th class="num">Clips ≥ 0.5</th><th>Weekly</th></tr></thead><tbody>${speciesRows()}</tbody></table></div>
+
+  <div class="twocol">
+    <div class="card"><div class="sec-h"><h3>Annotation tasks</h3><span class="muted">expand for results</span></div>${tasksCard()}</div>
+    <div class="card pad"><div class="row" style="margin-bottom:10px"><h3 style="font-size:17px">Sites</h3><div class="sp"></div>
+        <div class="seg">${[['richness', 'Species richness'], ['effort', 'Recording effort']].map(([k, l]) => `<button class="${state.mapLayer === k ? 'on' : ''}" data-act="layer" data-k="${k}">${l}</button>`).join('')}</div></div>
+      <div class="mapwrap" id="map"></div>
+      <div class="legend" style="margin-top:8px">${state.mapLayer === 'richness' ? 'Circle size and number = confirmed species at the site' : 'Circle size = scored clips'}</div></div>
+  </div>`;
+  mountDescription(document.getElementById('desc'), 7);
+  const points = DATA.sites.map(s => state.mapLayer === 'richness'
+    ? { site: s.id, r: 8 + DATA.richness[s.index] * 1.4, fill: '#395756', opacity: .85, inner: DATA.richness[s.index] }
+    : { site: s.id, r: 6 + 14 * s.clips / 20000, fill: '#4f5d75', opacity: .8 });
+  renderMap(document.getElementById('map'), { points, labels: false });
+  const mini = document.getElementById('mini-map');
+  if (mini) {
+    const sp = SPECIES.find(s => s.slug === state.openSpecies);
+    renderMap(mini, { labels: false, points: DATA.sites.map(s => { const c = sp.cells[s.index]; return { site: s.id, r: 7, fill: { confirmed: '#91b487', absent: '#fff', unreviewed: '#eddfb1', none: '#cfcfcf' }[c.status], stroke: c.status === 'absent' ? '#cf7a6b' : '#fff' }; }) });
+  }
+}
+
+app.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'sp') state.openSpecies = state.openSpecies === a.dataset.slug ? null : a.dataset.slug;
+  else if (act === 'task') state.openTask = state.openTask === a.dataset.id ? null : a.dataset.id;
+  else if (act === 'filter') state.filter = a.dataset.k;
+  else if (act === 'layer') state.mapLayer = a.dataset.k;
+  else return;
+  render();
+});
+app.addEventListener('change', e => { if (e.target.dataset.act === 'tsp') { state.taskSpecies = e.target.value; render(); } });
+render(); mockBar(render);
+</script>
+</body>
+</html>
