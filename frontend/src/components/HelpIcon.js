@@ -3,19 +3,26 @@ import { useState, useRef } from 'react';
 const HELP_TOOLTIPS = {
   // Inference
   'inference-file-selection': 'Select audio files, a folder, glob patterns, or a file list to process.',
-  'inference-output': 'Directory where prediction CSVs, config, and logs will be saved.',
-  'inference-model-source': 'Choose a pre-trained model from the model zoo or load a local file.',
-  'inference-models': 'Select the detection model (BirdNET, Perch, HawkEars, etc.).',
-  'inference-local-model': 'Path to a locally saved .pt model file.',
   'inference-overlap': 'How much consecutive analysis windows overlap (0 = none). Overlapping clips can improve detection at window edges.',
   'inference-batch-size': 'Audio segments processed at once. Use 1 for CPU; 64–1024 for GPU. Default auto-selects batch size based on your hardware and the selected model.',
   'inference-workers': 'Parallel CPU threads for data loading. 0 is safest and often best on MacOS; 5-16 is optimal for most servers. Default auto-selects the number of workers based on your hardware and the selected model.',
-  'inference-sparse-outputs': 'Only save clips that exceed the score threshold, reducing output file size.',
-  'inference-sparse-threshold': 'Minimum confidence score to include in sparse output.',
   'inference-python-env': 'Use a custom conda/Python environment instead of the bundled one.',
   'inference-testing-mode': 'Run on a small subset to verify configuration before full processing.',
   'inference-tasks': 'Create a task to queue it, or Create and Run to start immediately.',
-  'inference-subfolder-split': 'Create separate output files per subfolder in the audio directory.',
+
+  'inference-deployment': 'A deployment is a recorder at a place (e.g. one SD card). Scores are stored per deployment, so choose names you can tell apart later. "From file path" uses a folder or file-name part of each audio file path.',
+  'inference-db-write': 'Scores go straight into the project database in batches; nothing is held in memory for the whole run. Larger batches are faster but use more memory.',
+
+  // Project
+  'project-model': 'The model and class list are fixed for the life of the project: the database stores one score per class for every clip.',
+  'project-class-list': 'Only these classes are stored. Choose the species you care about to keep the database small; the class list cannot be changed after creating the project.',
+  'project-user-id': 'Your name or initials. It is saved with each annotation you make, so annotations from different people can be told apart.',
+
+  // Annotation tasks
+  'annotation-task-recipes': 'Presets for common workflows: they fill in the selection, stratification and review settings. You still choose the species, and can change any setting afterwards.',
+  'annotation-task-classes': 'Clips are selected separately for each class you choose.',
+  'annotation-task-selection': 'Highest scoring: the top clips. Random: random clips (set a seed to repeat). Score-binned: a random sample of clips from each score percentile bin, e.g. to estimate precision across score ranges (a seed makes it repeatable). All above a score: every clip scoring at least the minimum score (set under Filters). Otherwise the count applies to each stratum below.',
+  'annotation-task-review': 'How the Review tab presents the task: clips are grouped into bins (class, deployment, date); a bin is finished when enough clips are labeled "yes" or "no", or all are labeled.',
 
   // RIBBIT
   'ribbit-overview': 'RIBBIT detects species with periodic, pulsed vocalizations (frogs, toads, insects) by searching for rhythmic energy fluctuations at a target pulse rate.',
@@ -73,16 +80,6 @@ const HELP_TOOLTIPS = {
   'training-testing-mode': 'Run a quick test pass on a small subset to verify setup.',
 
   // Extraction
-  'extraction-predictions-folder': 'Folder containing inference result (files named "...predictions.csv" or "...sparse_preds.pkl") to extract clips from.',
-  'extraction-methods': 'How clips are selected: top scores, random sample, threshold-based, etc.',
-  'extraction-output': 'Directory where extracted annotation tasks will be saved.',
-  'extraction-audio-export': 'Also copy the raw audio segments alongside the annotation task.',
-  'extraction-output-mode': 'Format of the output: binary review (yes/no) or multi-class labels.',
-  'extraction-class-selection': 'Which classes to extract clips for.',
-  'extraction-stratification': 'Independently extract clips for each audio subset (e.g., folder).',
-  'extraction-filtering': 'Filter source clips by score range, file, or other criteria.',
-  'extraction-python-env': 'Use a custom conda/Python environment instead of the bundled one.',
-  'extraction-tasks': 'Create a task to queue it, or Create and Run to start immediately.',
 };
 
 function HelpIcon({ section, className = '' }) {

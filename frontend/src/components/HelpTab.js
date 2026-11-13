@@ -113,11 +113,11 @@ function HelpTab() {
           <p><em>CPU consideration:</em> More workers use more CPU cores. </p>
           <p><em>I/O bottleneck:</em> Using many workers sometimes causes 'traffic jams' when reading from slow storage like traditional HDD hard drives.</p>
 
-          <h4 id="inference-subfolder-split">Subfolder Split Option</h4>
-          <p><strong>Split by Subfolder:</strong> When enabled, creates separate output files for each subfolder in your audio directory structure. The lowest-level subfolder is used.</p>
+          <h4 id="inference-deployment">Deployment</h4>
+          <p>Scores are stored in the project database per <em>deployment</em>, for example a recorder at a site. Either give every file the same deployment name, or derive the name from each file's path (parent folder, grandparent folder, both, or the part of the file name before the first underscore). The form shows how many deployments result, with the first and last names alphabetically.</p>
 
-          <h4 id="inference-output">Output Configuration</h4>
-          <p><strong>Output Directory:</strong> Where result files will be saved. The system creates a job folder with predictions CSV, a copy of the configuration file (which can be loaded back into the interface), and processing logs.</p>
+          <h4 id="inference-db-write">Database Writes</h4>
+          <p>Scores are added to the project database as each batch of files finishes and saved to disk every few batches, so a cancelled or crashed run keeps what was saved. Running the same task again skips files that already have scores.</p>
 
           <h4 id="inference-tasks">Task Management</h4>
           <p><strong>Create Task:</strong> Creates a task but does not start it. Can be started from the task queue.</p>

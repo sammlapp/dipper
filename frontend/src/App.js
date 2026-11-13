@@ -16,23 +16,28 @@ import Badge from '@mui/material/Badge';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SchoolIcon from '@mui/icons-material/School';
 import RuleIcon from '@mui/icons-material/Rule';
+import GraphicEqIcon from '@mui/icons-material/GraphicEq';
 import HelpIcon from '@mui/icons-material/Help';
 import ColorizeIcon from '@mui/icons-material/Colorize';
 import SettingsIcon from '@mui/icons-material/Settings';
 import ListAltIcon from '@mui/icons-material/PlaylistPlay'
 import BubbleChartIcon from '@mui/icons-material/BubbleChart';
 import './App.css';
+import ProjectTab from './components/ProjectTab';
 import SongSpaceTab from './components/SongSpaceTab';
 import ReviewTab from './components/ReviewTab';
+import SoundscapeTab from './components/SoundscapeTab';
 import HelpTab from './components/HelpTab';
 import SettingsTab from './components/SettingsTab';
 import TaskCreationForm from './components/TaskCreationForm';
 import TrainingTaskCreationForm from './components/TrainingTaskCreationForm';
-import ExtractionTaskCreationForm from './components/ExtractionTaskCreationForm';
+import AnnotationTaskCreationForm from './components/AnnotationTaskCreationForm';
 import TaskMonitor from './components/TaskMonitor';
 import taskManager from './utils/TaskManager';
 import { useBackendUrl } from './hooks/useBackendUrl';
 import { useDarkMode } from './hooks/useDarkMode';
+import { ProjectContext, useProject } from './hooks/useProject';
+import FolderSpecialIcon from '@mui/icons-material/FolderSpecial';
 
 // ─── Feature flags ────────────────────────────────────────────────────────────
 // Set to false to hide a tab from the full app build.
@@ -103,7 +108,9 @@ function App() {
   const [hoverOpen, setHoverOpen] = useState(false);
   useDarkMode(); // applies body.dark-mode class from persisted preference
 
-  const [activeTab, setActiveTab] = useState('inference');
+  const projectState = useProject();
+  const [activeTab, setActiveTab] = useState('project');
+  const [reviewTaskRequest, setReviewTaskRequest] = useState(null); // {path, ts}
   const [currentTask, setCurrentTask] = useState(null);
   const [runningTasks, setRunningTasks] = useState([]);
   const [taskHistory, setTaskHistory] = useState([]);
@@ -116,17 +123,18 @@ function App() {
     if (latest.status === 'completed') return '#4caf50';
     return null;
   })();
-  const [extractionPredictionsFolder, setExtractionPredictionsFolder] = useState(null); // {folder, ts}
   const backendUrl = useBackendUrl();
 
   const [envReady, setEnvReady] = useState(false);
 
   const tabs = [
+    { id: 'project',    name: 'Project',     icon: <FolderSpecialIcon /> },
     { id: 'inference',  name: 'Inference',   icon: <PlayArrowIcon /> },
     ENABLE_TRAINING  && { id: 'training',  name: 'Training',    icon: <SchoolIcon /> },
-    { id: 'extraction', name: 'Extraction',  icon: <ColorizeIcon /> },
+    { id: 'annotation', name: 'Annotation Tasks', icon: <ColorizeIcon /> },
     { id: 'tasks',      name: 'Task Queue',  icon: <ListAltIcon /> },
     { id: 'review',     name: 'Review',      icon: <RuleIcon /> },
+    { id: 'soundscape', name: 'Soundscape',  icon: <GraphicEqIcon /> },
     ENABLE_SONGSPACE && { id: 'songspace', name: 'SongSpace',   icon: <BubbleChartIcon /> },
     { id: 'settings',   name: 'Settings',    icon: <SettingsIcon /> },
     { id: 'help',       name: 'Help',        icon: <HelpIcon /> },
@@ -203,13 +211,14 @@ function App() {
     console.log('Task created and queued:', task);
   };
 
-  const handleExtractClips = (jobFolder) => {
-    // Wrap in object with timestamp so the effect always re-fires, even for the same folder
-    setExtractionPredictionsFolder({ folder: jobFolder, ts: Date.now() });
-    setActiveTab('extraction');
+  // Open an annotation task of the project in the Review tab
+  const handleOpenTask = (taskPath) => {
+    setReviewTaskRequest({ path: taskPath, ts: Date.now() });
+    setActiveTab('review');
   };
 
   return (
+    <ProjectContext.Provider value={projectState}>
     <Box sx={{ display: 'flex' }}>
       <CssBaseline />
       <Drawer
@@ -309,8 +318,8 @@ function App() {
       </Drawer>
       <Box component="main" sx={{
         flexGrow: 1,
-        // The Review tab is full-bleed (its toolbar sits flush against the page edge); other tabs are padded
-        p: activeTab === 'review' ? 0 : 3,
+        // The Review and Soundscape tabs are full-bleed (its toolbar sits flush against the page edge); other tabs are padded
+        p: activeTab === 'review' || activeTab === 'soundscape' ? 0 : 3,
         marginLeft: isDrawerOpen ? 0 : 0, // Remove any margin conflicts
         width: '100%', // Ensure full width
         display: 'flex',
@@ -318,6 +327,10 @@ function App() {
         minHeight: '100vh'
       }}>
         {/* Keep all tabs mounted to preserve state - only hide/show with CSS */}
+        <div className="tab-content" style={{ display: activeTab === 'project' ? 'block' : 'none' }}>
+          <ProjectTab isActive={activeTab === 'project'} onOpenTask={handleOpenTask} />
+        </div>
+
         <div className="tab-content" style={{ display: activeTab === 'inference' ? 'block' : 'none' }}>
           <TaskCreationForm
             onTaskCreate={handleTaskCreate}
@@ -336,22 +349,23 @@ function App() {
           </div>
         )}
 
-        <div className="tab-content" style={{ display: activeTab === 'extraction' ? 'block' : 'none' }}>
-          <ExtractionTaskCreationForm
-            onTaskCreate={handleTaskCreate}
+        <div className="tab-content" style={{ display: activeTab === 'annotation' ? 'block' : 'none' }}>
+          <AnnotationTaskCreationForm
             onTaskCreateAndRun={handleTaskCreateAndRun}
-            onTaskCreateAndRunInline={handleTaskCreateAndRun}
-            initialPredictionsFolder={extractionPredictionsFolder}
-            mlEnvReady={envReady}
+            isActive={activeTab === 'annotation'}
           />
         </div>
 
         <div style={{ display: activeTab === 'tasks' ? 'flex' : 'none', flexDirection: 'column', flex: 1, padding: '24px', minHeight: 0 }}>
-          <TaskMonitor taskManager={taskManager} onExtractClips={handleExtractClips} />
+          <TaskMonitor taskManager={taskManager} onOpenTask={handleOpenTask} />
         </div>
 
         <div style={{ display: activeTab === 'review' ? 'block' : 'none' }}>
-          <ReviewTab drawerOpen={isDrawerOpen} isActive={activeTab === 'review'} />
+          <ReviewTab drawerOpen={isDrawerOpen} isActive={activeTab === 'review'} taskRequest={reviewTaskRequest} />
+        </div>
+
+        <div style={{ display: activeTab === 'soundscape' ? 'block' : 'none' }}>
+          <SoundscapeTab isActive={activeTab === 'soundscape'} />
         </div>
 
         {ENABLE_SONGSPACE && (
@@ -410,6 +424,7 @@ function App() {
       </Box>
 
     </Box >
+    </ProjectContext.Provider>
   );
 }
 

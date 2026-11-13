@@ -3,7 +3,64 @@ import { TASK_STATUS } from '../utils/TaskManager';
 import { openFolder } from '../utils/fileOperations';
 import { isLocalMode } from '../utils/mode';
 
-function TaskMonitor({ taskManager, onExtractClips }) {
+const formatClock = (totalSeconds) => {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`;
+  return `${s}s`;
+};
+
+/**
+ * Progress of a running task: a bar, file counts, elapsed time and estimated time remaining.
+ * Inference tasks report these through the script's status file (`task.progressDetail`);
+ * until the first report (or for other task types) the bar is indeterminate.
+ */
+function TaskProgress({ task }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const detail = task.progressDetail;
+  if (!detail) {
+    return (
+      <div className="task-progress-block">
+        <div className="task-progress-bar indeterminate"><div className="task-progress-fill" /></div>
+        <div className="task-progress-text">{task.progress}</div>
+      </div>
+    );
+  }
+
+  const sinceReport = (now - detail.receivedAt) / 1000;
+  const elapsed = detail.elapsed_s + sinceReport;
+  const remaining = detail.eta_s === null ? null : Math.max(0, detail.eta_s - sinceReport);
+  const percent = detail.files_total === 0 ? 100 : (100 * detail.files_done) / detail.files_total;
+
+  return (
+    <div className="task-progress-block">
+      <div className="task-progress-bar" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="task-progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+      <div className="task-progress-stats">
+        <span className="task-progress-percent">{percent.toFixed(percent < 10 ? 1 : 0)}%</span>
+        <span>{detail.files_done.toLocaleString()} / {detail.files_total.toLocaleString()} files</span>
+        <span>Elapsed {formatClock(elapsed)}</span>
+        <span>{remaining === null ? 'Estimating time remaining…' : `~${formatClock(remaining)} remaining`}</span>
+      </div>
+      <div className="task-progress-text">
+        {detail.deployments_total > 1 && `Deployment ${detail.deployment_index} of ${detail.deployments_total}: `}
+        {detail.deployment}
+        {detail.files_skipped > 0 && ` · ${detail.files_skipped.toLocaleString()} files already scored (skipped)`}
+      </div>
+    </div>
+  );
+}
+
+function TaskMonitor({ taskManager, onOpenTask }) {
   const [tasks, setTasks] = useState([]);
   const [queueInfo, setQueueInfo] = useState({
     currentTask: null,
@@ -107,7 +164,7 @@ function TaskMonitor({ taskManager, onExtractClips }) {
                   {task.status}
                 </span>
               </div>
-              <div className="task-progress">{task.progress}</div>
+              <TaskProgress task={task} />
               <div className="task-meta">
                 Duration: {formatDuration(task.started)}
               </div>
@@ -173,7 +230,7 @@ function TaskMonitor({ taskManager, onExtractClips }) {
                   {task.config.file_list && ' • File list selection'}
                 </div>
 
-                {task.progress && (
+                {task.status === TASK_STATUS.RUNNING ? <TaskProgress task={task} /> : task.progress && (
                   <div className="task-progress">{task.progress}</div>
                 )}
 
@@ -275,20 +332,20 @@ function TaskMonitor({ taskManager, onExtractClips }) {
 
                 {task.status === TASK_STATUS.COMPLETED && (
                   <>
+                    {task.result?.task_path && (
+                      <button
+                        className="task-action"
+                        onClick={() => onOpenTask(task.result.task_path)}
+                      >
+                        Open in Review
+                      </button>
+                    )}
                     {task.result?.job_folder && (
                       <button
                         className="task-action"
                         onClick={() => openFolder(task.result.job_folder)}
                       >
                         {isLocalMode() ? 'Open Folder' : 'Copy Path'}
-                      </button>
-                    )}
-                    {task.type === 'inference' && task.result?.job_folder && onExtractClips && (
-                      <button
-                        className="task-action"
-                        onClick={() => onExtractClips(task.result.job_folder)}
-                      >
-                        Extract Clips
                       </button>
                     )}
                     <button

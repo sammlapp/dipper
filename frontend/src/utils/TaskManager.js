@@ -19,7 +19,6 @@ export const TASK_STATUS = {
 export const TASK_TYPE = {
   INFERENCE: 'inference',
   TRAINING: 'training',
-  EXTRACTION: 'extraction',
   EXTRACTION_INLINE: 'extraction_inline'
 };
 
@@ -114,9 +113,6 @@ class TaskManager {
     if (config.task_type === 'extraction_inline') {
       return TASK_TYPE.EXTRACTION_INLINE;
     }
-    if (config.task_type === 'extraction') {
-      return TASK_TYPE.EXTRACTION;
-    }
 
     // Check if config has training-specific properties
     if (config.class_list !== undefined ||
@@ -172,7 +168,7 @@ class TaskManager {
     // Check if this is an extraction task and exemption is enabled
     const isExemptedExtraction =
       this.exemptExtractionTasks &&
-      task.type === TASK_TYPE.EXTRACTION;
+      task.type === TASK_TYPE.EXTRACTION_INLINE;
 
     if (isExemptedExtraction) {
       // Start extraction tasks immediately without queueing
@@ -205,7 +201,7 @@ class TaskManager {
     if (this.exemptExtractionTasks) {
       return Array.from(this.runningTasks).filter(taskId => {
         const task = this.getTask(taskId);
-        return task && task.type !== TASK_TYPE.EXTRACTION;
+        return task && task.type !== TASK_TYPE.EXTRACTION_INLINE;
       }).length;
     } else {
       return this.runningTasks.size;
@@ -247,8 +243,6 @@ class TaskManager {
       let result;
       if (task.type === TASK_TYPE.TRAINING) {
         result = await this.runTraining(task);
-      } else if (task.type === TASK_TYPE.EXTRACTION) {
-        result = await this.runExtraction(task);
       } else if (task.type === TASK_TYPE.EXTRACTION_INLINE) {
         result = await this.runExtractionInline(task);
       } else {
@@ -313,8 +307,10 @@ class TaskManager {
         this.updateTask(task.id, { progress: 'Resuming task in existing folder...' });
       } else {
         // Normal mode: create new unique job folder
-        const jobFolderName = await this.generateUniqueJobFolderName(config.output_dir, task.name);
-        jobFolder = config.output_dir ? `${config.output_dir}/${jobFolderName}` : '';
+        // Inference jobs live in the project folder; their scores go to the project database
+        const jobsDir = `${config.project_folder}/inference_jobs`;
+        const jobFolderName = await this.generateUniqueJobFolderName(jobsDir, task.name);
+        jobFolder = `${jobsDir}/${jobFolderName}`;
         this.updateTask(task.id, { progress: 'Creating new job folder at ' + jobFolder });
       }
 
@@ -334,19 +330,18 @@ class TaskManager {
         file_selection_mode: config.file_selection_mode || 'files',
         selected_extensions: config.selected_extensions || ['wav', 'mp3', 'flac'],
         glob_patterns_text: config.glob_patterns_text || '',
-        output_dir: config.output_dir,
+        project_folder: config.project_folder,
+        class_labels: config.class_labels,
+        deployment: config.deployment,
+        db_write: config.db_write,
         job_folder: jobFolder,
         config_output_path: configJsonPath,
         log_file_path: logFilePath,
-        split_by_subfolder: config.split_by_subfolder || false,
         inference_settings: {
           clip_overlap: config.overlap || 0.0,
-          batch_size: config.batch_size || 1,
-          num_workers: config.worker_count || 1
-        },
-        sparse_outputs: {
-          enabled: config.sparse_outputs_enabled || false,
-          threshold: config.sparse_save_threshold || -3.0
+          // null means "auto": inference.py picks values for the model and device
+          batch_size: config.batch_size ?? null,
+          num_workers: config.worker_count ?? null
         },
         python_environment: {
           use_custom: config.use_custom_python_env || false,
@@ -358,7 +353,6 @@ class TaskManager {
         },
         ribbit_settings: config.ribbit_settings || null,
         cwt_settings: config.cwt_settings || null,
-        species_filter: config.species_filter || null,
       };
 
       // Save temporary config file using HTTP API
@@ -404,7 +398,6 @@ class TaskManager {
         if (finalResult.status === 'completed') {
           return {
             success: true,
-            output_dir: configData.output_dir,
             job_folder: configData.job_folder,
             config_path: configData.config_output_path,
             total_files: config.files.length || config.file_globbing_patterns.length || (config.file_list ? 1 : 0),
@@ -479,6 +472,19 @@ class TaskManager {
               updates.progressPercent = result.progress;
             }
 
+            // File counts and elapsed / remaining time reported by the inference script.
+            // receivedAt lets the Task Queue keep the clocks ticking between reports (the script
+            // writes one per batch, usually less often than we poll), so it only moves when the
+            // report itself is new.
+            const detail = result.metadata;
+            if (detail && detail.files_total !== undefined) {
+              const previous = this.getTask(taskId)?.progressDetail;
+              const isNewReport = !previous || previous.elapsed_s !== detail.elapsed_s;
+              updates.progressDetail = { ...detail, receivedAt: isNewReport ? Date.now() : previous.receivedAt };
+            } else {
+              updates.progressDetail = null;
+            }
+
             if (result.system_pid) {
               updates.systemPid = result.system_pid;
             }
@@ -487,7 +493,7 @@ class TaskManager {
             // Continue polling
             setTimeout(poll, pollInterval);
           } else if (result.status === 'completed') {
-            this.updateTask(taskId, { progress: 'Inference completed' });
+            this.updateTask(taskId, { progress: 'Inference completed', progressDetail: null });
             resolve(result);
           } else if (result.status === 'failed') {
             this.updateTask(taskId, { progress: 'Inference failed' });
@@ -718,260 +724,28 @@ class TaskManager {
     });
   }
 
-  async runExtraction(task) {
-    const config = task.config;
+    async runExtractionInline(task) {
+    // Annotation task creation: selects clips from the project database and writes a task JSON
     const backendUrl = await getBackendUrl();
-
-    // Generate unique process ID for this task
-    const processId = `extraction_${task.id}_${Date.now()}`;
-
-    // Update task with process ID
-    this.updateTask(task.id, { processId });
-
-    try {
-      // Update progress
-      this.updateTask(task.id, { progress: 'Preparing annotation configuration...' });
-
-      // Create job folder and output paths with unique name
-      const jobFolderName = await this.generateUniqueJobFolderName(config.output_dir, task.name);
-      const jobFolder = config.output_dir ? `${config.output_dir}/${jobFolderName}` : '';
-      const configJsonPath = jobFolder ? `${jobFolder}/${task.name}_${task.id}.json` : '';
-      const logFilePath = jobFolder ? `${jobFolder}/annotation_log.txt` : '';
-
-      // Create temporary config file using system temp directory
-      const tempDir = await this.getTempDir();
-      const tempConfigPath = `${tempDir}/annotation_config_${processId}.json`;
-      const configData = {
-        predictions_folder: config.predictions_folder,
-        class_list: config.class_list || [],
-        stratification: config.stratification,
-        filtering: config.filtering,
-        extraction: config.extraction,
-        output_dir: config.output_dir,
-        export_audio_clips: config.export_audio_clips || false,
-        clip_duration: config.clip_duration || 5.0,
-        extraction_mode: config.extraction_mode || 'binary',
-        separate_files_per_class: config.separate_files_per_class !== false,
-        job_folder: jobFolder,
-        config_output_path: configJsonPath,
-        log_file_path: logFilePath
-      };
-
-      // Save temporary config file using HTTP API
-      const saveResponse = await fetch(`${backendUrl}/config/save`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          config_data: configData,
-          output_path: tempConfigPath
-        })
-      });
-
-      const saveResult = await saveResponse.json();
-      if (saveResult.status !== 'success') {
-        throw new Error(`Failed to save configuration: ${saveResult.error}`);
-      }
-
-      // Get environment path - use custom environment if specified, otherwise null for default
-      let envPath = null;
-      if (config.use_custom_python_env && config.custom_python_env_path) {
-        envPath = config.custom_python_env_path;
-      }
-
-      // Start extraction via HTTP API (returns immediately with job ID)
-      this.updateTask(task.id, { progress: 'Starting extraction...' });
-      const extractionResponse = await fetch(`${backendUrl}/extraction/run`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config_path: tempConfigPath, env_path: envPath, job_id: processId })
-      });
-
-      const startResult = await extractionResponse.json();
-
-      if (startResult.status === 'started') {
-        const jobId = startResult.job_id;
-        this.updateTask(task.id, { progress: 'Clip selection task running...', processId: jobId });
-
-        // Poll for completion
-        const finalResult = await this.pollExtractionStatus(jobId, task.id, backendUrl);
-
-        if (finalResult.status === 'completed') {
-          return {
-            success: true,
-            annotation_files: finalResult.annotation_files || [],
-            job_folder: configData.job_folder,
-            config_path: configData.config_output_path,
-            total_classes: configData.class_list.length,
-            message: 'Clip extraction task completed successfully',
-            job_id: jobId
-          };
-        } else if (finalResult.status === 'cancelled') {
-          return {
-            success: false,
-            cancelled: true,
-            message: 'Clip extraction task was cancelled by user',
-            job_id: jobId
-          };
-        } else {
-          // Show detailed error information
-          let errorMessage = finalResult.error || 'Clip extraction task failed';
-
-          if (finalResult.stderr) {
-            errorMessage += '\n\nError output:\n' + finalResult.stderr;
-          }
-
-          if (finalResult.stdout) {
-            errorMessage += '\n\nStandard output:\n' + finalResult.stdout;
-          }
-
-          throw new Error(errorMessage);
-        }
-      } else {
-        throw new Error(startResult.error || 'Failed to start annotation task');
-      }
-    } catch (error) {
-      throw new Error(`Clip extraction task failed: ${error.message}`);
-    }
-  }
-
-  async runExtractionInline(task) {
-    const config = task.config;
-    const backendUrl = await getBackendUrl();
-    const processId = `extraction_inline_${task.id}_${Date.now()}`;
-    this.updateTask(task.id, { processId });
-
-    try {
-      this.updateTask(task.id, { progress: 'Preparing extraction configuration...' });
-
-      const jobFolderName = await this.generateUniqueJobFolderName(config.output_dir, task.name);
-      const jobFolder = config.output_dir ? `${config.output_dir}/${jobFolderName}` : '';
-      const configJsonPath = jobFolder ? `${jobFolder}/${task.name}_${task.id}.json` : '';
-      const logFilePath = jobFolder ? `${jobFolder}/annotation_log.txt` : '';
-
-      const tempDir = await this.getTempDir();
-      const tempConfigPath = `${tempDir}/annotation_config_${processId}.json`;
-      const configData = {
-        predictions_folder: config.predictions_folder,
-        class_list: config.class_list || [],
-        stratification: config.stratification,
-        filtering: config.filtering,
-        extraction: config.extraction,
-        output_dir: config.output_dir,
-        export_audio_clips: config.export_audio_clips || false,
-        clip_duration: config.clip_duration || 5.0,
-        extraction_mode: config.extraction_mode || 'binary',
-        separate_files_per_class: config.separate_files_per_class !== false,
-        job_folder: jobFolder,
-        config_output_path: configJsonPath,
-        log_file_path: logFilePath
-      };
-
-      const saveResponse = await fetch(`${backendUrl}/config/save`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config_data: configData, output_path: tempConfigPath })
-      });
-      const saveResult = await saveResponse.json();
-      if (saveResult.status !== 'success') {
-        throw new Error(`Failed to save configuration: ${saveResult.error}`);
-      }
-
-      this.updateTask(task.id, { progress: 'Running extraction...' });
-
-      const response = await fetch(`${backendUrl}/extraction/run-inline`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config_path: tempConfigPath })
-      });
-      const result = await response.json();
-
-      if (result.status === 'completed') {
-        return {
-          success: true,
-          annotation_files: result.extraction_files || [],
-          job_folder: configData.job_folder,
-          config_path: configData.config_output_path,
-          total_classes: configData.class_list.length,
-          message: 'Clip extraction completed successfully',
-        };
-      } else {
-        throw new Error(result.error || 'Inline extraction failed');
-      }
-    } catch (error) {
-      throw new Error(`Clip extraction task failed: ${error.message}`);
-    }
-  }
-
-  async pollExtractionStatus(jobId, taskId, backendUrl, pollInterval = 2000) {
-    /**
-     * Poll extraction status until completion or failure
-     * @param {string} jobId - Backend job ID
-     * @param {string} taskId - Frontend task ID
-     * @param {string} backendUrl - Backend server URL
-     * @param {number} pollInterval - Polling interval in milliseconds
-     * @returns {Promise} Final result when extraction completes
-     */
-    return new Promise((resolve, reject) => {
-      const poll = async () => {
-        try {
-          const response = await fetch(`${backendUrl}/extraction/status/${jobId}`);
-
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-          }
-
-          const result = await response.json();
-
-          // Update task progress based on status
-          if (result.status === 'running') {
-            // Store system PID if available
-            const updates = {};
-
-            // Use detailed status message from .status file if available
-            if (result.message) {
-              updates.progress = result.message;
-            } else {
-              updates.progress = 'Clip extraction task running...';
-            }
-
-            // Add progress percentage if available
-            if (result.progress !== undefined) {
-              updates.progressPercent = result.progress;
-            }
-
-            if (result.system_pid) {
-              updates.systemPid = result.system_pid;
-            }
-
-            this.updateTask(taskId, updates);
-            // Continue polling
-            setTimeout(poll, pollInterval);
-          } else if (result.status === 'completed') {
-            this.updateTask(taskId, { progress: 'Clip extraction task completed' });
-            resolve(result);
-          } else if (result.status === 'failed') {
-            this.updateTask(taskId, { progress: 'Clip extraction task failed' });
-            resolve(result); // Resolve with failed status, let caller handle error
-          } else if (result.status === 'cancelled') {
-            this.updateTask(taskId, { progress: 'Cancelled by user' });
-            resolve(result); // Resolve with cancelled status - stop polling
-          } else {
-            // Unknown status, treat as error
-            reject(new Error(`Unknown annotation status: ${result.status}`));
-          }
-        } catch (error) {
-          reject(new Error(`Failed to check annotation status: ${error.message}`));
-        }
-      };
-
-      // Start polling
-      poll();
+    this.updateTask(task.id, { progress: 'Selecting clips from the project database...' });
+    const response = await fetch(`${backendUrl}/project/tasks/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spec: { ...task.config.spec, name: task.name } })
     });
+    const result = await response.json();
+    if (!response.ok || result.error) {
+      throw new Error(`Annotation task creation failed: ${result.error || `HTTP ${response.status}`}`);
+    }
+    return {
+      success: true,
+      task_path: result.task_path,
+      n_clips: result.n_clips,
+      message: `Annotation task created with ${result.n_clips} clips`,
+    };
   }
 
-  async cancelTask(taskId) {
+    async cancelTask(taskId) {
     const task = this.getTask(taskId);
     if (!task) return false;
 
@@ -984,8 +758,6 @@ class TaskManager {
           let endpoint;
           if (task.type === TASK_TYPE.TRAINING) {
             endpoint = `${backendUrl}/training/cancel/${task.processId}`;
-          } else if (task.type === TASK_TYPE.EXTRACTION) {
-            endpoint = `${backendUrl}/extraction/cancel/${task.processId}`;
           } else {
             endpoint = `${backendUrl}/inference/cancel/${task.processId}`;
           }
@@ -1062,12 +834,9 @@ class TaskManager {
         (config.class_list ? config.class_list.split(/[,\n]/).filter(c => c.trim()).length : 0);
       const classDescription = classCount > 0 ? `${classCount} classes` : 'no classes';
       return `Training ${modelName} - ${classDescription} - ${timestamp}`;
-    } else if (taskType === TASK_TYPE.EXTRACTION || taskType === TASK_TYPE.EXTRACTION_INLINE) {
-      // Generate annotation task name
-      const classCount = Array.isArray(config.class_list) ? config.class_list.length : 0;
-      const classDescription = classCount > 0 ? `${classCount} classes` : 'no classes';
-      const modeDescription = config.extraction_mode === 'binary' ? 'Binary' : 'Multiclass';
-      return `Extraction ${modeDescription} - ${classDescription} - ${timestamp}`;
+    } else if (taskType === TASK_TYPE.EXTRACTION_INLINE) {
+      const classCount = config.spec.classes.length;
+      return `Annotation task - ${classCount} ${classCount === 1 ? 'class' : 'classes'} - ${timestamp}`;
     } else {
       // Generate inference task names
       let fileDescription = '';
