@@ -146,7 +146,7 @@ class ProjectRecordingsTest(unittest.TestCase):
         self.rid = self.project.list_recordings("alice", None, 0, 10)["recordings"][0]["id"]
 
     def events(self, user="alice"):
-        return self.project.recording_events(self.rid, user)
+        return self.project.recording_events(self.rid, user, None)
 
     def test_detections_and_recording_list(self):
         listed = self.project.list_recordings("alice", None, 0, 10)
@@ -160,7 +160,7 @@ class ProjectRecordingsTest(unittest.TestCase):
 
     def test_annotation_lifecycle(self):
         first = self.events()["events"][0]
-        base = {"annotation_id": None, "detection_id": first["detection_id"], "class_name": "a",
+        base = {"annotation_id": None, "drawn": False, "task_id": None, "class_name": "a",
                 "start_time": 0.0, "end_time": 3.0, "low_freq": None, "high_freq": None, "label": "yes"}
         annotation_id = self.project.save_annotation("alice", self.rid, base)
         event = self.events()["events"][0]
@@ -175,12 +175,12 @@ class ProjectRecordingsTest(unittest.TestCase):
         self.assertEqual(event["detection_id"], first["detection_id"])  # still attached
         self.assertEqual(self.project.list_recordings("alice", None, 0, 10)["recordings"][0]["annotations"], 1)
 
-        self.project.delete_annotation("alice", self.rid, annotation_id, first["detection_id"])
+        self.project.delete_annotation("alice", self.rid, annotation_id, False)
         event = self.events()["events"][0]
         self.assertEqual((event["annotation_id"], event["label"], event["start_time"]), (None, "", 0))
 
     def test_drawn_event_and_its_comment_follow_the_annotation(self):
-        drawn = {"annotation_id": None, "detection_id": None, "class_name": "b", "start_time": 7.0, "end_time": 8.0,
+        drawn = {"annotation_id": None, "drawn": True, "task_id": None, "class_name": "b", "start_time": 7.0, "end_time": 8.0,
                  "low_freq": 500.0, "high_freq": 900.0, "label": "yes"}
         annotation_id = self.project.save_annotation("alice", self.rid, drawn)
         event = next(e for e in self.events()["events"] if e["annotation_id"] == annotation_id)
@@ -191,7 +191,7 @@ class ProjectRecordingsTest(unittest.TestCase):
         self.project.save_annotation("alice", self.rid, moved)
         event = next(e for e in self.events()["events"] if e["annotation_id"] == annotation_id)
         self.assertEqual((event["class_name"], event["comment"]), ("a", "weak call"))
-        self.project.delete_annotation("alice", self.rid, annotation_id, None)
+        self.project.delete_annotation("alice", self.rid, annotation_id, True)
         self.assertEqual(len(self.events()["events"]), 2)
         comments = self.project.db.db.execute("SELECT COUNT(*) FROM clip_comments").fetchone()[0]
         self.assertEqual(comments, 0)
@@ -203,8 +203,46 @@ class ProjectRecordingsTest(unittest.TestCase):
         self.assertEqual(self.events()["events"][1]["comment"], "check")
         self.assertEqual(self.project.dashboard("alice")["annotations"]["total"], 0)
 
+    def test_task_candidates_among_detections(self):
+        spec = dict(
+            name="S", classes=["a"], selection="top", n_per_stratum=100, bin_edges=None,
+            include_top=False, n_top=None, by_deployment=False, by_file=False, site_field=None, date_bins=None,
+            min_score=None, max_score=None, deployments=None, start_date=None, end_date=None, random_seed=None,
+            sort="score_desc", max_clips_per_bin=5, stopping={"positives": 1, "negatives": 3},
+        )
+        task = self.project.create_annotation_task(spec)
+        loaded = self.project.load_task(task["task_path"], "alice")
+        clip_ids = {c["start_time"]: c["id"] for c in loaded["clips"]}
+        self.assertEqual(sorted(clip_ids), [0, 3, 6, 9])
+
+        events = self.project.recording_events(self.rid, "alice", task["task_path"])["events"]
+        by_start = {(e["class_name"], e["start_time"]): e for e in events}
+        self.assertEqual(len(events), 5)  # 2 detections + the 3 clips that are not detections
+        stored = by_start[("a", 0)]
+        self.assertEqual((stored["clip_id"], stored["detection_id"] is not None), (clip_ids[0], True))
+        self.assertIsNone(by_start[("b", 3)]["clip_id"])  # a detection of another class: backdrop only
+        absent = by_start[("a", 3)]
+        self.assertEqual((absent["clip_id"], absent["detection_id"], absent["model_class"]), (clip_ids[3], None, "a"))
+        self.assertAlmostEqual(absent["score"], 0.2, places=2)
+        self.assertEqual(absent["comment_key"], ["a", 3, 6])
+        self.assertAlmostEqual(self.events()["scores"]["min"], 0.7, places=2)  # without a task: detections only
+        self.assertAlmostEqual(self.project.recording_events(self.rid, "alice", task["task_path"])["scores"]["min"], 0.05, places=2)
+
+        # a label written by the grid shows on the candidate; moving its bounds in the focus view keeps it
+        item = {"recording_id": self.rid, "start_time": 3, "end_time": 6, "class_name": "a"}
+        self.project.set_annotations("alice", task["task_id"], [{**item, "annotation": "no"}])
+        absent = {(e["class_name"], e["start_time"]): e for e in
+                  self.project.recording_events(self.rid, "alice", task["task_path"])["events"]}[("a", 3)]
+        self.assertEqual(absent["label"], "no")
+        self.project.save_annotation("alice", self.rid, {
+            "annotation_id": absent["annotation_id"], "drawn": False, "task_id": task["task_id"], "class_name": "a",
+            "start_time": 3.4, "end_time": 5.6, "low_freq": 500.0, "high_freq": 900.0, "label": "yes"})
+        again = self.project.load_task(task["task_path"], "alice")
+        self.assertEqual(again["clips"][clip_ids[3]]["annotation"], "yes")
+        self.assertEqual(self.project.list_tasks("alice")[0]["clips"]["yes"], 1)
+
     def test_save_validation(self):
-        base = {"annotation_id": None, "detection_id": None, "class_name": "a", "start_time": 1.0, "end_time": 2.0,
+        base = {"annotation_id": None, "drawn": True, "task_id": None, "class_name": "a", "start_time": 1.0, "end_time": 2.0,
                 "low_freq": None, "high_freq": None, "label": "yes"}
         for bad in ({"class_name": "zzz"}, {"label": "maybe"}, {"end_time": 1.0},
                     {"low_freq": 500.0}, {"low_freq": 900.0, "high_freq": 500.0}):
@@ -216,7 +254,7 @@ class ProjectRecordingsTest(unittest.TestCase):
         with self.assertRaises(ProjectError):  # another user's annotation cannot be edited or deleted
             self.project.save_annotation("bob", self.rid, {**base, "annotation_id": mine})
         with self.assertRaises(ProjectError):
-            self.project.delete_annotation("bob", self.rid, mine, None)
+            self.project.delete_annotation("bob", self.rid, mine, True)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,8 @@
  *    has a label;
  *  - `undo` writes the previous label back (a new write, not a rollback);
  *  - there is one annotation per user, clip and class: labeling again replaces it.
- * Writes are sent one after another, in the order they were made.
+ * Writes are sent one after another, in the order they were made (`flush` resolves when they are
+ * done). `applyExternal` takes in labels and comments that something else wrote (the focus view).
  */
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { getBackendUrl } from '../utils/backendConfig';
@@ -126,6 +127,29 @@ export function useProjectAnnotationStore({ annotationColumn, taskId }) {
     enqueueWrite('/project/comments/set', { items: [item] }, 'Comment');
   }, [enqueueWrite]);
 
+  /** Resolves when every write made so far has been sent. */
+  const flush = useCallback(() => writeQueue.current, []);
+
+  /**
+   * Show labels and comments that were saved elsewhere (updates: {clipId, label, comment}); nothing is
+   * written. The undo history is cleared when something changed, since it no longer matches.
+   */
+  const applyExternal = useCallback((updates) => {
+    const byId = new Map(updates.map(update => [update.clipId, update]));
+    let changed = false;
+    const next = clipsRef.current.map(clip => {
+      const update = byId.get(clip.id);
+      if (!update || ((clip[annotationColumn] ?? '') === update.label && (clip.comments || '') === update.comment)) return clip;
+      changed = true;
+      return { ...clip, [annotationColumn]: update.label, comments: update.comment };
+    });
+    if (!changed) return;
+    clipsRef.current = next;
+    setClips(next);
+    undoStack.current = [];
+    setUndoDepth(0);
+  }, [annotationColumn]);
+
   // Annotations are a single column in the database: there are no extra columns to add or files to save
   const addColumn = useCallback(() => {}, []);
   const save = useCallback(async () => true, []);
@@ -133,6 +157,6 @@ export function useProjectAnnotationStore({ annotationColumn, taskId }) {
 
   return {
     clips, clipById, loadVersion, dirty: false, savePath: null, sourcePath, canUndo: undoDepth > 0, writeError,
-    load, close, setLabel, undo, setComment, commitComment, addColumn, save, saveAs: save, autosave,
+    load, close, setLabel, undo, setComment, commitComment, flush, applyExternal, addColumn, save, saveAs: save, autosave,
   };
 }

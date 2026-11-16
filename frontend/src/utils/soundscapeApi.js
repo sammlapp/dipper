@@ -29,23 +29,24 @@ export const createDetections = (threshold) => post('/project/detections/create'
 export const listRecordings = ({ userId, deploymentId, offset, limit }) =>
   post('/project/recordings/list', { user_id: userId, deployment_id: deploymentId, offset, limit });
 
-export const loadRecordingEvents = (recordingId, userId) =>
-  post('/project/recordings/events', { recording_id: recordingId, user_id: userId });
+/** `taskPath`: an annotation task whose clips of the recording are marked as candidates, or null. */
+export const loadRecordingEvents = (recordingId, userId, taskPath) =>
+  post('/project/recordings/events', { recording_id: recordingId, user_id: userId, task_path: taskPath });
 
 /** Create (annotation_id null) or update an annotation; resolves to its id. */
 export const saveAnnotation = async (userId, recordingId, item) =>
   (await post('/project/recordings/annotation', { user_id: userId, recording_id: recordingId, item })).annotation_id;
 
-export const deleteAnnotation = (userId, recordingId, annotationId, detectionId) =>
+export const deleteAnnotation = (userId, recordingId, annotationId, drawn) =>
   post('/project/recordings/annotation/delete', {
-    user_id: userId, recording_id: recordingId, annotation_id: annotationId, detection_id: detectionId,
+    user_id: userId, recording_id: recordingId, annotation_id: annotationId, drawn,
   });
 
 /** `commentKey`: [class_name, start_time, end_time] of the event (see Project.recording_events). */
-export const saveComment = (userId, recordingId, commentKey, comment) =>
+export const saveComment = (userId, recordingId, taskId, commentKey, comment) =>
   post('/project/comments/set', {
     user_id: userId,
-    task_id: null,
+    task_id: taskId,
     items: [{
       recording_id: recordingId, class_name: commentKey[0], start_time: commentKey[1], end_time: commentKey[2], comment,
     }],

@@ -487,7 +487,7 @@ def get_default_batch_size(config_data):
         # empirically, workers=0 often fastest for inference on MPS
         batch_size = 128
         if model_name in ("HawkEars", "HawkEars2"):
-            batch_size = 512
+            batch_size = 256
         elif model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX"):
             # larger model, stick to smaller batch size
             batch_size = 64

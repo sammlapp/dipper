@@ -48,7 +48,7 @@ function ShortcutsHelp({ open, onClose, taskMode, hasTask }) {
                 {hasTask && <Row keys={['G']}>Stratify into site/date bins, or page through all clips (review tasks)</Row>}
                 <Row keys={['N']}>{taskMode ? 'Next unfinished bin' : 'Next page'}</Row>
                 <Row keys={['Click']}>Select clip (Ctrl/Cmd or Shift for several; labels then apply to all)</Row>
-                <Row keys={['Esc']}>Clear multi-selection</Row>
+                <Row keys={['Esc']}>Clear multi-selection; otherwise (annotation task) open the focus view of the active clip, and Esc again returns to the grid</Row>
               </div>
             </div>
             <div className="shortcuts-section">

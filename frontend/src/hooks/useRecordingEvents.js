@@ -8,15 +8,19 @@
  * out from the event as it is when its turn comes, so quick successive edits to one event
  * collapse into the latest state.
  *
- * Event fields: key (stable in this session), detectionId / annotationId (null if none), modelClass
- * and score (the detection's, null for a drawn event), cls (the class shown: the annotation's),
+ * With a `task` ({path, id}: the focus view of an annotation task) the task's clips of the
+ * recording are among the events, as candidates (`clipId`), and annotations are saved under the task.
+ *
+ * Event fields: key (stable in this session), detectionId / annotationId (null if none; a candidate
+ * that is no detection has modelClass but no detectionId), clipId (the task clip this event is, or
+ * null), modelClass and score (the model's, null for a drawn event), cls (the class shown: the annotation's),
  * t0 / t1 (seconds), f0 / f1 (Hz, null without frequency bounds), label ('yes' | 'no' | 'uncertain'
  * | '' not reviewed), comment, commentKey ([class, start, end] under which the database keeps
  * the comment).
  *
- * Only the fields in EDITABLE are changed by edits and restored by undo. An event with a
- * detection cannot be deleted, only left unreviewed (which also resets its bounds to the
- * detection's); a drawn event has no unreviewed state and is deleted instead.
+ * Only the fields in EDITABLE are changed by edits and restored by undo. An event the model
+ * predicted (it has a modelClass) cannot be deleted, only left unreviewed (which also resets its
+ * bounds to the prediction's); a drawn event has no unreviewed state and is deleted instead.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -32,6 +36,7 @@ function fromServer(event, index) {
   return {
     key: `e${index}`,
     detectionId: event.detection_id,
+    clipId: event.clip_id,
     annotationId: event.annotation_id,
     modelClass: event.model_class,
     score: event.score,
@@ -47,7 +52,10 @@ function fromServer(event, index) {
   };
 }
 
-export function useRecordingEvents({ recordingId, userId }) {
+const isDrawn = (event) => event.modelClass === null;
+
+export function useRecordingEvents({ recordingId, userId, task }) {
+  const taskPath = task ? task.path : null, taskId = task ? task.id : null;
   const [all, setAll] = useState([]); // includes deleted events: a delete may still be waiting to be written
   const [recording, setRecording] = useState(null);
   const [scoreRange, setScoreRange] = useState(null);
@@ -71,7 +79,7 @@ export function useRecordingEvents({ recordingId, userId }) {
     setError('');
     undoStack.current = [];
     setUndoDepth(0);
-    loadRecordingEvents(recordingId, userId)
+    loadRecordingEvents(recordingId, userId, taskPath)
       .then(data => {
         if (cancelled) return;
         nextKey.current = data.events.length;
@@ -82,7 +90,7 @@ export function useRecordingEvents({ recordingId, userId }) {
       })
       .catch(err => { if (!cancelled) { setError(err.message); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [recordingId, userId, commit]);
+  }, [recordingId, userId, taskPath, commit]);
 
   // ---------------------------------------------------------------- writing to the database
   const enqueue = useCallback((job) => {
@@ -100,13 +108,14 @@ export function useRecordingEvents({ recordingId, userId }) {
     if (!event) return;
     if (event.deleted || event.label === '') {
       if (event.annotationId === null) return;
-      await deleteAnnotation(userId, recordingId, event.annotationId, event.detectionId);
+      await deleteAnnotation(userId, recordingId, event.annotationId, isDrawn(event));
       settle(key, { annotationId: null });
       return;
     }
     const id = await saveAnnotation(userId, recordingId, {
       annotation_id: event.annotationId,
-      detection_id: event.detectionId,
+      drawn: isDrawn(event),
+      task_id: taskId,
       class_name: event.cls,
       start_time: event.t0,
       end_time: event.t1,
@@ -115,11 +124,11 @@ export function useRecordingEvents({ recordingId, userId }) {
       label: event.label,
     });
     const created = event.annotationId === null;
-    const drawn = event.detectionId === null;
+    const drawn = isDrawn(event);
     // the comment of a drawn event is kept under the annotation's own class and bounds
     settle(key, { annotationId: id, ...(drawn ? { commentKey: [event.cls, event.t0, event.t1] } : {}) });
-    if (created && drawn && event.comment) await saveComment(userId, recordingId, [event.cls, event.t0, event.t1], event.comment);
-  }), [enqueue, settle, userId, recordingId]);
+    if (created && drawn && event.comment) await saveComment(userId, recordingId, taskId, [event.cls, event.t0, event.t1], event.comment);
+  }), [enqueue, settle, userId, recordingId, taskId]);
 
   /** Resolves when everything edited so far has been written (call before leaving the recording). */
   const flush = useCallback(() => queue.current, []);
@@ -160,7 +169,7 @@ export function useRecordingEvents({ recordingId, userId }) {
 
   const remove = useCallback((key) => {
     const event = allRef.current.find(e => e.key === key);
-    if (!event || event.detectionId !== null) return;
+    if (!event || !isDrawn(event)) return;
     commit(events => events.map(e => (e.key === key ? { ...e, deleted: true } : e)));
     pushUndo([{ key, before: snapshotEvent(event) }]);
     persist(key);
@@ -170,9 +179,9 @@ export function useRecordingEvents({ recordingId, userId }) {
   const update = useCallback((key, patch) => {
     const event = allRef.current.find(e => e.key === key);
     if (!event) return;
-    if (event.detectionId === null && patch.label === '') { remove(key); return; }
+    if (isDrawn(event) && patch.label === '') { remove(key); return; }
     // unreviewed again: back to what the detection was
-    const next = patch.label === '' && event.detectionId !== null
+    const next = patch.label === '' && !isDrawn(event)
       ? { ...patch, cls: event.modelClass, t0: event.commentKey[1], t1: event.commentKey[2], f0: null, f1: null }
       : patch;
     if (Object.entries(next).every(([field, value]) => event[field] === value)) return;
@@ -189,11 +198,11 @@ export function useRecordingEvents({ recordingId, userId }) {
   const saveCommentOf = useCallback((key) => enqueue(async () => {
     const event = allRef.current.find(e => e.key === key);
     if (!event || event.deleted || event.commentKey === null) return;
-    await saveComment(userId, recordingId, event.commentKey, event.comment);
-  }), [enqueue, userId, recordingId]);
+    await saveComment(userId, recordingId, taskId, event.commentKey, event.comment);
+  }), [enqueue, userId, recordingId, taskId]);
 
   const drawnEvent = (cls, t0, t1, f0, f1) => ({
-    key: `e${nextKey.current++}`, detectionId: null, annotationId: null, modelClass: null, score: null,
+    key: `e${nextKey.current++}`, detectionId: null, clipId: null, annotationId: null, modelClass: null, score: null,
     cls, t0, t1, f0, f1, label: 'yes', comment: '', commentKey: null, deleted: false,
   });
 
@@ -214,7 +223,7 @@ export function useRecordingEvents({ recordingId, userId }) {
   const reclassify = useCallback((key, cls) => {
     const event = allRef.current.find(e => e.key === key);
     if (!event || event.cls === cls) return key;
-    if (event.detectionId === null) { update(key, { cls }); return key; }
+    if (isDrawn(event)) { update(key, { cls }); return key; }
     const created = drawnEvent(cls, event.t0, event.t1, event.f0, event.f1);
     commit(events => [...events.map(e => (e.key === key ? { ...e, label: 'no' } : e)), created]);
     pushUndo([{ key, before: snapshotEvent(event) }, { key: created.key, before: null }]);

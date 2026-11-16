@@ -27,6 +27,7 @@ import {
   Layers as LayersIcon,
   Undo as UndoIcon,
   Close as CloseIcon,
+  CenterFocusStrong as FocusViewIcon,
 } from '@mui/icons-material';
 import AnnotationCard from './AnnotationCard';
 import XenoCantoPanel from './XenoCantoPanel';
@@ -46,6 +47,7 @@ import {
 } from '../utils/reviewSettings';
 import { useAnnotationStore } from '../hooks/useAnnotationStore';
 import { useProjectAnnotationStore } from '../hooks/useProjectAnnotationStore';
+import TaskFocus from './soundscape/TaskFocus';
 import { getUserId } from '../utils/userId';
 import { useProjectContext } from '../hooks/useProject';
 import { selectCSVFiles, selectFolder, selectJSONFiles, saveFile, writeFile, readFile } from '../utils/fileOperations';
@@ -92,6 +94,9 @@ const isTypingTarget = (target) => target.tagName === 'TEXTAREA'
   || (target.tagName === 'INPUT' && ['text', 'number', 'search'].includes(target.type))
   || target.isContentEditable;
 
+// goTo's `index` for the last clip of the bin or page that is opening
+const LAST_CLIP = -1;
+
 function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) {
   const backendUrl = useBackendUrl();
   const { darkMode, toggle: toggleDarkMode } = useDarkMode();
@@ -115,6 +120,9 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   const usesDb = task !== null && !packageTask;
   const store = usesDb ? dbStore : csvStore;
 
+  // Focus view: the clip on the spectrogram of its recording (components/soundscape/TaskFocus.js)
+  const [focusView, setFocusView] = useState(false);
+  const focusFlushRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { if (dbStore.writeError) setError(dbStore.writeError); }, [dbStore.writeError]);
@@ -586,7 +594,8 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
 
   // A new bin/page appeared on screen: reset the active clip (unless a navigation asked for a specific one)
   useEffect(() => {
-    const index = pendingActiveRef.current ?? 0;
+    const pending = pendingActiveRef.current ?? 0;
+    const index = pending === LAST_CLIP ? Math.max(0, shown.ids.length - 1) : pending;
     pendingActiveRef.current = null;
     setActiveIndex(index);
     setSelectedIdx(new Set([index]));
@@ -600,16 +609,25 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     else setPage(toPage);
   }, [sel, page]);
 
-  const navigateBin = useCallback((delta) => {
-    if (grouped) {
-      const cells = cellsOf(sel.species);
-      const at = cells.findIndex(cell => binKey(cell) === binKey(sel));
-      const target = cells[at + delta];
-      if (target) goTo({ selection: target });
-    } else if (page + delta >= 0 && page + delta < totalPages) {
-      goTo({ toPage: page + delta });
+  // The bin (or page) `delta` away: {selection} or {toPage}, or null at the end. `acrossSpecies`
+  // continues into the next species' bins, as the focus view goes through every clip of the task.
+  const binTarget = useCallback((delta, acrossSpecies = false) => {
+    if (!grouped) {
+      return page + delta >= 0 && page + delta < totalPages ? { toPage: page + delta } : null;
     }
-  }, [grouped, cellsOf, sel, goTo, page, totalPages]);
+    const cells = cellsOf(sel.species);
+    const at = cells.findIndex(cell => binKey(cell) === binKey(sel));
+    if (cells[at + delta]) return { selection: cells[at + delta] };
+    if (!acrossSpecies) return null;
+    const other = cellsOf(speciesList[speciesList.indexOf(sel.species) + delta]);
+    const target = delta > 0 ? other[0] : other[other.length - 1];
+    return target ? { selection: target } : null;
+  }, [grouped, cellsOf, sel, page, totalPages, speciesList]);
+
+  const navigateBin = useCallback((delta) => {
+    const target = binTarget(delta);
+    if (target) goTo(target);
+  }, [binTarget, goTo]);
 
   const navigateSpecies = useCallback((delta) => {
     const at = speciesList.indexOf(sel.species);
@@ -848,6 +866,39 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     }
   }, [activeIndex]);
 
+  // ---------------------------------------------------------------- focus view
+  const focusAvailable = usesDb && viewClips.length > 0;
+  const enterFocus = useCallback(async () => {
+    await dbStore.flush(); // the focus view reads the annotations from the database
+    setFocusView(true);
+  }, [dbStore.flush]);
+  const exitFocus = useCallback(() => setFocusView(false), []);
+  useEffect(() => { if (!usesDb) setFocusView(false); }, [usesDb]);
+
+  // Run `move` once the focus view's edits of the current recording are written, when the move leaves it
+  const afterWrites = (leaves, move) => {
+    if (leaves && focusFlushRef.current) focusFlushRef.current().then(move); else move();
+  };
+  // Previous / next clip of the task, continuing into the neighboring bin; false at the end of the task
+  const focusStep = (dir, unreviewedOnly) => {
+    let i = activeIndex + dir;
+    while (unreviewedOnly && i >= 0 && i < viewClips.length && labelOf(viewClips[i]) !== '') i += dir;
+    if (i >= 0 && i < viewClips.length) {
+      afterWrites(viewClips[i].recording_id !== viewClips[activeIndex].recording_id, () => { setActiveIndex(i); setSelectedIdx(new Set([i])); });
+      return true;
+    }
+    const target = binTarget(dir, true);
+    if (!target) return false;
+    afterWrites(true, () => goTo({ ...target, index: dir > 0 ? 0 : LAST_CLIP }));
+    return true;
+  };
+  const focusStepBin = (dir) => {
+    const target = binTarget(dir);
+    if (!target) return false;
+    afterWrites(true, () => goTo(target));
+    return true;
+  };
+
   // Autoplay after advancing: wait until the next clip's audio has loaded
   useEffect(() => {
     if (!autoplayNext.current || !activeAudioRef.current) return undefined;
@@ -881,7 +932,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   // ---------------------------------------------------------------- keyboard
   const keyHandler = useRef(null);
   keyHandler.current = (event) => {
-    if (!isActive) return;
+    if (!isActive || focusView) return; // the focus view has its own keys
     const isMac = navigator.userAgent.includes('Mac');
     const cmdOrCtrl = isMac ? event.metaKey : event.ctrlKey;
     const key = event.key.toLowerCase();
@@ -909,7 +960,12 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     if (event.altKey || modalOpen || store.clips.length === 0) return;
 
     if (event.key === '?') { setPanel('help', true); return; }
-    if (event.key === 'Escape') { setSelectedIdx(new Set([activeIndex])); return; }
+    if (event.key === 'Escape') {
+      if (event.defaultPrevented) return; // the focus view just used it to come back here
+      if (selectedIdx.size > 1) setSelectedIdx(new Set([activeIndex]));
+      else if (focusAvailable) enterFocus();
+      return;
+    }
     const clipLevel = event.key.length === 1 && 'asdfjk'.includes(key);
     if (transitioning && clipLevel) return; // the new bin's clips are still loading
     if (event.key === ' ') { event.preventDefault(); activeAudioRef.current?.togglePlayPause(); return; }
@@ -1021,6 +1077,32 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       <button onClick={() => setError('')} title="Dismiss error" style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 0 0 8px', fontSize: '1.2rem', lineHeight: 1, flexShrink: 0 }}>×</button>
     </div>
   );
+
+  if (focusView && focusAvailable) {
+    const at = Math.min(activeIndex, viewClips.length - 1);
+    const count = (label) => viewClips.filter(clip => labelOf(clip) === label).length;
+    return (
+      <TaskFocus
+        task={{ path: task.taskPath, id: task.task_id }}
+        clip={viewClips[at]}
+        position={at}
+        total={viewClips.length}
+        progress={{ yes: count('yes'), no: count('no'), uncertain: count('uncertain'), total: viewClips.length }}
+        binLabel={grouped ? [sel.species, sel.site, sel.date].filter(Boolean).join(' · ') : `Page ${page + 1} of ${totalPages}`}
+        step={focusStep}
+        stepBin={focusStepBin}
+        canStepBin={(dir) => binTarget(dir) !== null}
+        exit={exitFocus}
+        onSync={dbStore.applyExternal}
+        flushRef={focusFlushRef}
+        userId={userId}
+        projectClasses={project.class_labels}
+        spec={{ windowSize: settings.spec_window_size, dbRange: settings.dB_range, colormap: settings.spectrogram_colormap }}
+        setSpec={(next) => changeSettings({ ...settings, spec_window_size: next.windowSize, dB_range: next.dbRange, spectrogram_colormap: next.colormap })}
+        isActive={isActive}
+      />
+    );
+  }
 
   return (
     <div className="review-tab-layout rv-root">
@@ -1169,6 +1251,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
             {hasData && (
               <>
                 {toolbarButton('Undo (Ctrl/Cmd+Z)', handleUndo, <UndoIcon fontSize="small" />, { disabled: !store.canUndo })}
+                {usesDb && toolbarButton('Focus view: the active clip on its recording\'s spectrogram among all detections (Esc)', enterFocus, <FocusViewIcon fontSize="small" />, { disabled: !focusAvailable })}
                 <div className="toolbar-bulk-controls">
                   {[['yes', 'Yes', <CheckCircleIcon fontSize="small" />, 'A'],
                     ['no', 'No', <CancelIcon fontSize="small" />, 'S'],
