@@ -4,6 +4,16 @@
  * one plays, and never more than about one chunk ahead.
  */
 
+/**
+ * The context time of the sound coming out of the speakers now. `currentTime` is the time of the
+ * audio being handed to the output, which leads what is heard by the output latency (large
+ * with Bluetooth).
+ */
+function heardTime(context) {
+  if (typeof context.getOutputTimestamp === 'function') return context.getOutputTimestamp().contextTime;
+  return context.currentTime - (context.outputLatency ?? 0);
+}
+
 export class SegmentPlayer {
   /** `fetchSegment(start, end)` resolves to a WAV file (ArrayBuffer) of those seconds. */
   constructor(fetchSegment, chunkSeconds) {
@@ -26,7 +36,6 @@ export class SegmentPlayer {
     this.stop();
     if (!this.context) this.context = new AudioContext();
     const context = this.context;
-    context.resume();
     const token = ++this.token;
     this.playing = true;
     this.onEnd = onEnd;
@@ -40,6 +49,9 @@ export class SegmentPlayer {
     };
 
     const run = async () => {
+      // the clock must be running before chunks are placed on it
+      await context.resume();
+      if (token !== this.token) return;
       let cursor = from;
       let at = null;
       let pending = chunk(cursor);
@@ -73,7 +85,7 @@ export class SegmentPlayer {
 
     const tick = () => {
       if (token !== this.token) return;
-      const now = context.currentTime;
+      const now = heardTime(context);
       const current = scheduled.findLast(s => now >= s.at);
       if (current) onTick(Math.min(to, current.start + (now - current.at)));
       if (this.finishAt !== null && now >= this.finishAt) { this.stop(); return; }

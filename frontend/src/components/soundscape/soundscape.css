@@ -12,6 +12,9 @@
 .sc-root :where(button) { font: inherit; cursor: pointer; border: 1px solid var(--rv-line); background: var(--sc-panel); border-radius: 6px; padding: 5px 10px; color: var(--rv-ink); }
 .sc-root :where(button):hover { border-color: var(--rv-muted); background: var(--sc-hover); }
 .sc-root :where(button):disabled { opacity: .4; cursor: not-allowed; }
+/* Focus view: the next recording is loaded and drawn in a hidden stage, then swapped in */
+.sc-stage { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.sc-stage.sc-stage-hidden { visibility: hidden; pointer-events: none; }
 .sc-header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; background: #18222e; color: #e9eef3; flex: none; }
 .sc-header button, .sc-header select { background: #2b3a4a; border-color: #3b4c5e; color: #e9eef3; }
 .sc-header button:hover { background: #34465a; border-color: #3b4c5e; }
@@ -96,7 +99,7 @@ header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; backg
 .sc-box.sc-tonly.sc-active { background: color-mix(in srgb, var(--c) 15%, transparent); box-shadow: none; border-left-width: 3px; border-right-width: 3px; }
 .sc-box.sc-tonly .sc-tag { bottom: auto; top: 0; left: 0; border-radius: 0 0 3px 0; }
 .sc-box.sc-tonly .sc-h::after { height: 60px; margin-top: -30px; }
-.sc-box.sc-preview { opacity: .5; pointer-events: none; border-style: dashed; }
+.sc-box.sc-preview { opacity: .5; border-style: dashed; }
 .sc-nolabels .sc-box .sc-tag { display: none; }
 .sc-draft { position: absolute; border: 2px dashed var(--accent); background: rgba(15,118,110,.15); display: none; pointer-events: none; z-index: 5; }
 .sc-vline { position: absolute; top: 0; bottom: 0; pointer-events: none; display: none; z-index: 6; }

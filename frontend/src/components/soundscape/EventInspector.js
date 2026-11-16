@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   STATUSES, fmtHz, fmtScore, fmtTime,
 } from './shared';
@@ -20,8 +20,13 @@ function matchRank(name, query) {
 }
 
 /** Type to filter the project's classes; Enter or a click picks one. */
-function ClassCombobox({ value, classes, colors, headshots, onChoose }) {
+function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus, onAutoFocused }) {
   const inputRef = useRef(null);
+  useEffect(() => {
+    if (!autoFocus) return;
+    inputRef.current.focus();
+    onAutoFocused();
+  }, [autoFocus]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(null); // null: show the current class and all options
   const [index, setIndex] = useState(0);
@@ -69,7 +74,7 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose }) {
 /** The selected event: class, score, times, verdict buttons, comment. */
 export default function EventInspector({
   event, classes, colors, headshots, position, total, threshold, scoreNorm, playing,
-  onStep, onVerdict, onPlay, onReclassify, onComment, onCommentDone, onDelete,
+  onStep, onVerdict, onPlay, onReclassify, onComment, onCommentDone, onDelete, focusClass, onClassFocused,
 }) {
   if (!event) {
     return (
@@ -78,7 +83,7 @@ export default function EventInspector({
       </div>
     );
   }
-  const color = colors[event.cls], drawn = event.detectionId === null;
+  const color = colors[event.cls], drawn = event.modelClass === null;
   return (
     <div className="sc-card sc-insp">
       <div className="sc-ih" style={{ '--c': color }}>
@@ -93,7 +98,8 @@ export default function EventInspector({
           <button title="Next (K)" onClick={() => onStep(1)}>›</button>
         </div>
       </div>
-      <ClassCombobox value={event.cls} classes={classes} colors={colors} headshots={headshots} onChoose={onReclassify} />
+      <ClassCombobox value={event.cls} classes={classes} colors={colors} headshots={headshots} onChoose={onReclassify}
+        autoFocus={focusClass} onAutoFocused={onClassFocused} />
       {!drawn && event.cls !== event.modelClass && <div className="sc-note">Model predicted {event.modelClass}</div>}
       <div>
         <div className="sc-conf">

@@ -83,6 +83,11 @@ export class TileCache {
     return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
   }
 
+  /** Whether every tile covering [t0, t1] has arrived. */
+  covers(t0, t1) {
+    return this.tileIndices(t0, t1).every(k => this.tiles.has(k));
+  }
+
   /** Request the tiles of [t0, t1] and one more on each side. */
   prefetch(t0, t1) {
     const wanted = this.tileIndices(t0 - this.tileSeconds, t1 + this.tileSeconds);

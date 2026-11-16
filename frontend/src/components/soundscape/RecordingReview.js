@@ -17,6 +17,7 @@ import {
 
 const AUDIO_CHUNK_SECONDS = 20;
 const NUDGE_SECONDS = 0.05;
+const CURSOR_JUMP_SECONDS = 1.5;
 const MIN_VIEW_SECONDS = 2;
 const MIN_BOTTOM = 110;
 const DEFAULT_BOTTOM = 240;
@@ -24,6 +25,7 @@ const TOAST_MS = 1500;
 const PULSE_MS = 900;
 const ZOOM_STEPS = [2, 4, 8, 15, 30, 60, 90, 300, 900, 3600];
 
+const shortName = (path) => path.split(/[\\/]/).slice(-1)[0];
 const bestScore = (list, drawnScore) => list.reduce((m, e) => Math.max(m, e.score ?? drawnScore), -Infinity);
 
 /** Class colors stay the same while a recording is open, whatever is added to it. */
@@ -35,17 +37,33 @@ function useClassColors(events, projectClasses) {
   return Object.fromEntries(map);
 }
 
-/** Loads the events of one recording, then shows the review workspace. */
-export default function RecordingReview({ recordingId, userId, flushRef, ...rest }) {
-  const store = useRecordingEvents({ recordingId, userId });
-  useEffect(() => { flushRef.current = store.flush; }, [flushRef, store.flush]);
+/**
+ * Loads the events of one recording, then shows the review workspace.
+ *
+ * Without `task` this is the Soundscape tab: `navigation` steps through recordings. With `task`
+ * (the focus view of an annotation task in the Review tab) the task's clips of the recording are the
+ * candidates being reviewed among the detections, and stepping goes through the task's clips:
+ * {path, id, clipId (the clip to show), position, total (of the clip's bin), progress ({yes, no,
+ * uncertain, total}), binLabel, step(dir, unreviewedOnly) -> bool, stepBin(dir) -> bool, exit(),
+ * onSync(candidates): every change to a candidate's label or comment}.
+ *
+ * `onReady` is called once the recording's events are loaded and the spectrogram of its first view is
+ * drawn (or loading failed), so a caller can keep showing the previous recording until then. A
+ * workspace that is not `visible` does not take the keyboard or `flushRef`.
+ */
+export default function RecordingReview({
+  recordingId, userId, flushRef, task = null, visible = true, onReady = null, isActive, ...rest
+}) {
+  const store = useRecordingEvents({ recordingId, userId, task });
+  useEffect(() => { if (visible) flushRef.current = store.flush; }, [flushRef, store.flush, visible]);
+  useEffect(() => { if (store.error && onReady) onReady(); }, [store.error]);
   if (store.loading) return <div className="sc-work"><div className="sc-busy sc-on"><div><div className="sc-lmsg">Loading recording…</div></div></div></div>;
   if (store.error) return <div className="sc-work"><div className="sc-busy sc-on"><div><div className="sc-err">{store.error}</div></div></div></div>;
-  return <Workspace store={store} {...rest} />;
+  return <Workspace store={store} task={task} isActive={isActive && visible} onReady={onReady} {...rest} />;
 }
 
 function Workspace({
-  store, projectClasses, headshots, loadHeadshots, prefs, setPrefs, thresholds, setThreshold, spec, setSpec, navigation, entry, isActive,
+  store, task, projectClasses, headshots, loadHeadshots, prefs, setPrefs, thresholds, setThreshold, spec, setSpec, navigation = null, entry = 'first', isActive, onReady,
 }) {
   const { recording, events, scoreRange } = store;
   const duration = recording.duration, fmax = recording.sample_rate / 2;
@@ -53,14 +71,20 @@ function Workspace({
   useEffect(() => { loadHeadshots([...new Set(events.map(e => e.cls))]); }, [loadHeadshots]);
 
   const reviewedCount = events.filter(e => e.label !== '').length;
-  useEffect(() => { navigation.reportReviewed(recording.id, reviewedCount); }, [recording.id, reviewedCount]);
+  useEffect(() => { if (navigation) navigation.reportReviewed(recording.id, reviewedCount); }, [recording.id, reviewedCount]);
+  // The task's grid shows the labels and comments of its clips
+  const candidateState = task ? events.filter(e => e.clipId !== null).map(e => `${e.clipId}\u0001${e.label}\u0001${e.comment}`).join('\n') : '';
+  useEffect(() => {
+    if (task) task.onSync(events.filter(e => e.clipId !== null).map(e => ({ clipId: e.clipId, label: e.label, comment: e.comment })));
+  }, [candidateState]);
 
   // Scores may be probabilities or logits: bars, thresholds and histograms use the observed range
   const scoreLo = Math.min(0, Math.floor(scoreRange.min)), scoreHi = Math.max(1, Math.ceil(scoreRange.max));
   const scoreNorm = useCallback((v) => clamp((v - scoreLo) / (scoreHi - scoreLo), 0, 1), [scoreLo, scoreHi]);
   const formatScore = (v) => (scoreHi - scoreLo <= 1 ? v.toFixed(2).replace(/^0/, '') : v.toFixed(1));
   const thresholdOf = useCallback((cls) => thresholds[cls] ?? scoreLo, [thresholds, scoreLo]);
-  const passes = useCallback((e) => e.label !== '' || e.score === null || e.score >= thresholdOf(e.cls), [thresholdOf]);
+  // the candidates of a task are all reviewed, whatever their score
+  const passes = useCallback((e) => e.clipId !== null || e.label !== '' || e.score === null || e.score >= thresholdOf(e.cls), [thresholdOf]);
 
   // ---------------------------------------------------------------- view
   const specRef = useRef(null), lanesRef = useRef(null), specButtonRef = useRef(null);
@@ -109,11 +133,18 @@ function Workspace({
     setTilesVersion(v => v + 1);
   }, [tiles, spec.dbRange, spec.colormap]);
 
+  const specReady = specSize.width > 0 && !!tiles && tiles.covers(view.t, view.t + view.len);
+  const readyReported = useRef(false);
+  useEffect(() => {
+    if (onReady && !readyReported.current && (specReady || tileError)) { readyReported.current = true; onReady(); }
+  }, [specReady, tileError, tilesVersion]);
+
   // ---------------------------------------------------------------- selection and navigation
   const [selectedKey, setSelectedKey] = useState(null);
   const [hoverKey, setHoverKey] = useState(null);
   const [focusCls, setFocusCls] = useState(null);
   const [cursorT, setCursorT] = useState(0);
+  const [classFocusKey, setClassFocusKey] = useState(null);
   const active = events.find(e => e.key === selectedKey) || null;
 
   const byTime = useMemo(() => [...events].sort((a, b) => a.t0 - b.t0), [events]);
@@ -154,8 +185,12 @@ function Workspace({
   }, [setView]);
   live.current.events = events;
 
-  // Past the first / last event, stepping continues into the previous / next recording
+  // Past the first / last event, stepping continues into the previous / next recording (in a task: the previous / next clip of the task)
   const step = useCallback((dir) => {
+    if (task) {
+      if (!task.step(dir, prefs.onlyUnreviewed)) showToast(dir > 0 ? 'End of the task' : 'Start of the task');
+      return;
+    }
     let j;
     if (!active) j = dir > 0 ? 0 : navList.length - 1;
     else {
@@ -166,15 +201,22 @@ function Workspace({
     }
     if (j >= 0 && j < navList.length) { select(navList[j].key); return; }
     if (!navigation.step(dir, dir > 0 ? 'first' : 'last')) showToast(dir > 0 ? 'End of the last recording' : 'Start of the first recording');
-  }, [active, navList, select, navigation, showToast]);
+  }, [active, navList, select, navigation, task, prefs.onlyUnreviewed, showToast]);
 
   const enteredRef = useRef(false);
   useEffect(() => {
+    if (task) return;
     if (enteredRef.current) return;
     enteredRef.current = true;
     const first = entry === 'last' ? navList[navList.length - 1] : navList[0];
     select(first ? first.key : null);
   }, [entry, navList, select]);
+  // A task shows the event of its current clip
+  useEffect(() => {
+    if (!task) return;
+    const candidate = live.current.events.find(e => e.clipId === task.clipId);
+    select(candidate ? candidate.key : null);
+  }, [task && task.clipId]);
 
   // ---------------------------------------------------------------- playback
   const [playing, setPlaying] = useState(false);
@@ -216,11 +258,18 @@ function Workspace({
     if (playerRef.current.playing && !eventOnly) playFrom(next);
   }, [duration, eventOnly, playFrom]);
 
+  const jumpCursor = (delta) => {
+    const t = clamp(cursorT + delta, 0, duration);
+    const { view: v, lanesSpan: span } = live.current;
+    if (t < v.t || t > v.t + span) setView(t - span / 2);
+    moveCursor(t);
+  };
+
   // ---------------------------------------------------------------- editing
   const annotate = (value) => {
     if (!active) return;
     const event = active;
-    const wasDrawnRemoval = event.detectionId === null && value === '';
+    const wasDrawnRemoval = event.modelClass === null && value === '';
     const i = navList.findIndex(e => e.key === event.key);
     store.update(event.key, { label: value });
     if (wasDrawnRemoval) {
@@ -232,7 +281,7 @@ function Workspace({
       pulseEvent(event.key);
     }
   };
-  const deleteActive = () => { if (active && active.detectionId === null) annotate(''); };
+  const deleteActive = () => { if (active && active.modelClass === null) annotate(''); };
   const undo = () => {
     if (!store.canUndo) { showToast('Nothing to undo'); return; }
     const key = store.undo();
@@ -243,6 +292,7 @@ function Workspace({
     const cls = focusCls || active?.cls || projectClasses[0];
     const key = store.add({ cls, t0, t1, f0, f1 });
     setSelectedKey(key);
+    setClassFocusKey(key); // the class box takes the keyboard, to type the species of the new event
   };
   const reclassify = (cls) => {
     const key = store.reclassify(active.key, cls);
@@ -282,17 +332,22 @@ function Workspace({
     if (helpOpen) { if (k === 'Escape') setHelpOpen(false); return; }
     const status = STATUSES.find(s => s.key === k.toLowerCase());
     if (status && !e.metaKey && !e.ctrlKey && !e.altKey) { annotate(status.value); return; }
-    if (k === 'K' || k === 'J') {
+    if (task && (k === 'u' || k === 'i' || k === 'K' || k === 'J')) {
+      if (!task.stepBin(k === 'i' || k === 'K' ? 1 : -1)) showToast('No more bins in that direction');
+    } else if (k === 'K' || k === 'J') {
       if (!navigation.step(k === 'K' ? 1 : -1, 'first')) showToast(k === 'K' ? 'This is the last recording' : 'This is the first recording');
     } else if (k === 'ArrowRight' || k === 'k') step(1);
     else if (k === 'ArrowLeft' || k === 'j') step(-1);
     else if (k === ' ') { e.preventDefault(); togglePlay(); }
     else if (k === 'p') togglePlayEvent();
+    else if (k === ',' || k === '.') jumpCursor(k === '.' ? CURSOR_JUMP_SECONDS : -CURSOR_JUMP_SECONDS);
     else if (k === 'Backspace' || k === 'Delete') deleteActive();
     else if (k === 'Escape') {
+      e.preventDefault(); // the Review tab would otherwise take this Escape for the grid's
       if (specOpen) setSpecOpen(false);
       else if (popover) setPopover(null);
       else if (focusCls) toggleFocus(focusCls);
+      else if (task) task.exit();
       else setSelectedKey(null);
     } else if (active && '[]{}'.includes(k)) nudge('[]'.includes(k) ? 't0' : 't1', '[{'.includes(k) ? -NUDGE_SECONDS : NUDGE_SECONDS);
   };
@@ -317,33 +372,46 @@ function Workspace({
   };
 
   // ---------------------------------------------------------------- render
-  const dimmed = useCallback((e) => !passes(e) || e.label === 'no' || (focusCls && e.cls !== focusCls), [passes, focusCls]);
+  const dimmed = useCallback((e) => !passes(e) || e.label === 'no' || (focusCls && e.cls !== focusCls) || (task && e.clipId === null), [passes, focusCls, task]);
   const counts = { yes: 0, no: 0, uncertain: 0, '': 0 };
   let shown = 0;
   events.forEach(e => { if (passes(e)) { counts[e.label]++; shown++; } });
   const reviewed = shown - counts[''];
   const zoomSteps = ZOOM_STEPS.filter(z => z < duration);
-  const position = active ? navList.findIndex(e => e.key === active.key) : -1;
+  const position = task ? (active && active.clipId !== null ? task.position : -1) : active ? navList.findIndex(e => e.key === active.key) : -1;
   const popClass = popover && groups.find(g => g.cls === popover.cls);
 
   return (
     <>
       <header className="sc-header">
-        <div className="sc-brand">Dipper <span>Soundscape</span></div>
-        <div className="sc-fnav">
-          {navigation.filter}
-          <button title="Previous recording (Shift+J)" disabled={navigation.index <= 0} onClick={() => navigation.step(-1, 'first')}>‹</button>
-          <select className="sc-mono" value={navigation.index} onChange={(e) => navigation.open(+e.target.value)} title="Recording">
-            {navigation.items.map((r, i) => <option key={r.id} value={i}>{navigation.label(r, i)}</option>)}
-          </select>
-          <button title="Next recording (Shift+K)" disabled={navigation.index >= navigation.items.length - 1} onClick={() => navigation.step(1, 'first')}>›</button>
-        </div>
-        <div className="sc-file sc-mono"><span className="sc-muted">{fmtTime(duration)} · {(recording.sample_rate / 1000).toFixed(recording.sample_rate % 1000 ? 2 : 0)} kHz · {events.length} events</span></div>
+        <div className="sc-brand">Dipper <span>{task ? 'Focus' : 'Soundscape'}</span></div>
+        {task ? (
+          <div className="sc-fnav">
+            <button title="Previous bin (U)" disabled={!task.canStepBin(-1)} onClick={() => task.stepBin(-1)}>‹</button>
+            <span className="sc-mono" title="Current bin of the annotation task">{task.binLabel}</span>
+            <button title="Next bin (I)" disabled={!task.canStepBin(1)} onClick={() => task.stepBin(1)}>›</button>
+            <button title="Back to the grid (Esc)" onClick={task.exit}>▦ Grid</button>
+          </div>
+        ) : (
+          <div className="sc-fnav">
+            {navigation.filter}
+            <button title="Previous recording (Shift+J)" disabled={navigation.index <= 0} onClick={() => navigation.step(-1, 'first')}>‹</button>
+            <select className="sc-mono" value={navigation.index} onChange={(e) => navigation.open(+e.target.value)} title="Recording">
+              {navigation.items.map((r, i) => <option key={r.id} value={i}>{navigation.label(r, i)}</option>)}
+            </select>
+            <button title="Next recording (Shift+K)" disabled={navigation.index >= navigation.items.length - 1} onClick={() => navigation.step(1, 'first')}>›</button>
+          </div>
+        )}
+        <div className="sc-file sc-mono"><span className="sc-muted">{task && `${shortName(recording.filename)} · `}{fmtTime(duration)} · {(recording.sample_rate / 1000).toFixed(recording.sample_rate % 1000 ? 2 : 0)} kHz · {events.length} events</span></div>
         <div className="sc-prog">
           <div className="sc-pbar">
-            {STATUSES.filter(s => s.value !== '').map(s => <i key={s.name} style={{ width: `${shown ? (counts[s.value] / shown) * 100 : 0}%`, background: s.color }} />)}
+            {task
+              ? STATUSES.filter(s => s.value !== '').map(s => <i key={s.name} style={{ width: `${(task.progress[s.value] / task.progress.total) * 100}%`, background: s.color }} />)
+              : STATUSES.filter(s => s.value !== '').map(s => <i key={s.name} style={{ width: `${shown ? (counts[s.value] / shown) * 100 : 0}%`, background: s.color }} />)}
           </div>
-          <span className="sc-mono">{reviewed}/{shown} reviewed · {events.length - shown} below threshold</span>
+          <span className="sc-mono">{task
+            ? `${task.progress.yes + task.progress.no + task.progress.uncertain}/${task.progress.total} clips of this bin reviewed`
+            : `${reviewed}/${shown} reviewed · ${events.length - shown} below threshold`}</span>
         </div>
       </header>
       <section className="sc-work">
@@ -388,7 +456,7 @@ function Workspace({
         <SpectrogramPane specRef={specRef} size={specSize} recording={recording} tiles={tiles} tilesVersion={tilesVersion}
           view={view} scale={scale} mode={prefs.mode} events={events} activeKey={selectedKey} hoverKey={hoverKey}
           showTags={prefs.showTags} colors={colors}
-          isBelow={(e) => !passes(e)} isUnfocused={(e) => focusCls !== null && e.cls !== focusCls}
+          isBelow={(e) => !passes(e)} isUnfocused={(e) => (focusCls !== null && e.cls !== focusCls) || (task !== null && e.clipId === null)}
           cursorT={cursorT} onSelect={select} onCursor={moveCursor} onViewTime={(t) => setView(t)} onZoom={zoomAround}
           onFreqRange={setFreqRange} onPreview={store.preview} onEditEnd={store.finishPreview} onDraw={draw} onHover={setHoverKey} />
 
@@ -409,11 +477,12 @@ function Workspace({
             </Lanes>
           </div>
           <EventInspector event={active} classes={projectClasses} colors={colors} headshots={headshots} position={position}
-            total={navList.length} threshold={active && active.score !== null ? thresholdOf(active.cls) : null}
+            total={task ? task.total : navList.length} threshold={active && active.score !== null ? thresholdOf(active.cls) : null}
             scoreNorm={scoreNorm} playing={playing && eventOnly}
             onStep={step} onVerdict={annotate} onPlay={togglePlayEvent} onReclassify={reclassify}
             onComment={(text) => store.setComment(active.key, text)} onCommentDone={() => store.saveComment(active.key)}
-            onDelete={deleteActive} />
+            onDelete={deleteActive}
+            focusClass={active !== null && active.key === classFocusKey} onClassFocused={() => setClassFocusKey(null)} />
         </div>
       </section>
 
@@ -435,10 +504,11 @@ function Workspace({
 function ShortcutsHelp({ onClose }) {
   const rows = [
     ['A S D F', 'Accept / reject / uncertain / not reviewed (on an event you drew, F deletes it)'],
-    ['J K or ← →', 'Previous / next event above its threshold (within the focused class if focused; unreviewed only if ticked)'],
-    ['Shift + J K', 'Previous / next recording. Stepping past the last event of a recording opens the next one'],
+    ['J K or ← →', 'Previous / next event above its threshold (within the focused class if focused; unreviewed only if ticked). In a task: previous / next clip of the task'],
+    ['Shift + J K · U I', 'Previous / next recording (Soundscape; stepping past the last event of a recording opens the next one). In a task: previous / next bin'],
     ['Space', 'Play from the cursor / pause (the cursor stays where it stopped)'],
     ['P', 'Play the selected event only'],
+    [', .', 'Move the cursor 1.5 s back / forward (jumps playback if playing)'],
     ['Click spectrogram or lanes', 'Set the playback cursor (jumps playback if already playing)'],
     ['Drag spectrogram', 'Pan · ⌘/Ctrl + scroll to zoom'],
     ['Drag the kHz handles', 'Crop the visible frequency range · double-click a handle to reset'],
@@ -449,7 +519,7 @@ function ShortcutsHelp({ onClose }) {
     ['⌘/Ctrl + Z', 'Undo the last change and jump back to it'],
     ['Click class chip', 'Jump to its top hit and set its threshold'],
     ['◎ / double-click chip', 'Focus on one class'],
-    ['Esc', 'Close popover → exit focus → deselect'],
+    ['Esc', 'Close popover → exit class focus → deselect (in a task: back to the grid)'],
     ['?', 'Show this panel'],
   ];
   return (
