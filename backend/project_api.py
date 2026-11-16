@@ -320,10 +320,12 @@ class ProjectApi:
 
     @handle_errors
     async def recording_events(self, request):
-        """Body: recording_id, user_id."""
+        """Body: recording_id, user_id, task_path (an annotation task whose clips are the candidates, or null)."""
         data = await request.json()
         project = self._require_project()
-        return web.json_response(await project.run(project.recording_events, data["recording_id"], data["user_id"]))
+        return web.json_response(
+            await project.run(project.recording_events, data["recording_id"], data["user_id"], data["task_path"])
+        )
 
     @handle_errors
     async def save_event_annotation(self, request):
@@ -335,11 +337,11 @@ class ProjectApi:
 
     @handle_errors
     async def delete_event_annotation(self, request):
-        """Body: user_id, recording_id, annotation_id, detection_id (or null)."""
+        """Body: user_id, recording_id, annotation_id, drawn (true for an event the reviewer drew)."""
         data = await request.json()
         project = self._require_project()
         await project.run(
-            project.delete_annotation, data["user_id"], data["recording_id"], data["annotation_id"], data["detection_id"]
+            project.delete_annotation, data["user_id"], data["recording_id"], data["annotation_id"], data["drawn"]
         )
         return web.json_response({"status": "deleted"})
 

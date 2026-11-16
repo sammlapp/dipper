@@ -104,6 +104,41 @@ SQL_TO_METADATA_TYPE = {"INTEGER": "integer", "BIGINT": "integer", "DOUBLE": "nu
 METADATA_TYPE_OF_PYTHON = {int: "integer", float: "number", str: "text"}
 
 
+def _clip_key(clip):
+    return (
+        clip["recording_id"], clip["class_name"],
+        round(clip["start_time"] / TIME_EPSILON), round(clip["end_time"] / TIME_EPSILON),
+    )
+
+
+def _clip_labels(task, annotation_rows):
+    """The label of each clip of `task` that has an annotation, keyed like `_task_progress`'s labels.
+
+    `annotation_rows`: (id, recording_id, label, start_time, end_time, label_type) of one reviewer.
+    An annotation belongs to a clip like it belongs to a detection (recording_view.pair_events):
+    the clip of the same class it overlaps most. So a clip stays labeled when the Soundscape view
+    moves the annotation's bounds, and the clip window the grid writes matches its clip exactly.
+    """
+    clips_of = {}
+    for i, clip in enumerate(task["clips"]):
+        clips_of.setdefault(clip["recording_id"], []).append({
+            "id": i, "class_name": clip["class_name"], "start_time": clip["start_time"],
+            "end_time": clip["end_time"], "score": clip["score"],
+        })
+    annotations_of = {}
+    for aid, rid, label, start, end, label_type in annotation_rows:
+        annotations_of.setdefault(rid, []).append({
+            "id": aid, "class_name": label, "start_time": start, "end_time": end,
+            "low_freq": None, "high_freq": None, "label": TYPE_TO_LABEL[label_type],
+        })
+    labels = {}
+    for rid, clips in clips_of.items():
+        for event in recording_view.pair_events(clips, annotations_of.get(rid, [])):
+            if event["detection_id"] is not None and event["label"] != "":
+                labels[_clip_key(task["clips"][event["detection_id"]])] = event["label"]
+    return labels
+
+
 def _task_progress(task, labels):
     """Progress of one user on a task, counted like the Review tab (`utils/reviewTask.js`).
 
@@ -743,14 +778,11 @@ class Project:
         for path in sorted(self.tasks_dir.glob("*.json")):
             task = self._read_task(path)
             rows = self.db.db.execute(
-                "SELECT recording_id, label, start_time, end_time, label_type FROM annotations "
+                "SELECT id, recording_id, label, start_time, end_time, label_type FROM annotations "
                 "WHERE provenance = ? AND task_id = ?",
                 [user_id, task["task_id"]],
             ).fetchall()
-            labels = {
-                (rid, label, round(start / TIME_EPSILON), round(end / TIME_EPSILON)): TYPE_TO_LABEL[label_type]
-                for rid, label, start, end, label_type in rows
-            }
+            labels = _clip_labels(task, rows)
             filenames = self._task_filenames(task)
             for clip in task["clips"]:  # a task may be stratified by file, which its clip list does not store
                 clip["file"] = filenames[clip["recording_id"]]
@@ -773,22 +805,21 @@ class Project:
         """Resolve a task's clips against the database for the Review tab.
 
         Returns the task definition without its clip list, plus `clips`: each clip with its
-        audio file name (from the recordings table) and `user_id`'s current annotation.
+        audio file name (from the recordings table) and `user_id`'s current annotation (the
+        annotation that belongs to the clip, see `_clip_labels`).
         """
         task = self._read_task(task_path)
         recording_ids = sorted({c["recording_id"] for c in task["clips"]})
         filenames = self._task_filenames(task)
-        existing = {}
         rows = self.db.db.execute(
             """
-            SELECT recording_id, start_time, end_time, label, label_type
+            SELECT id, recording_id, label, start_time, end_time, label_type
             FROM annotations
             WHERE provenance = ? AND recording_id IN (SELECT UNNEST(?))
             """,
             [user_id, recording_ids],
         ).fetchall()
-        for rid, start, end, label, label_type in rows:
-            existing[(rid, label, round(start / TIME_EPSILON), round(end / TIME_EPSILON))] = label_type
+        labels = _clip_labels(task, rows)
         comments = {}
         rows = self.db.db.execute(
             """
@@ -803,15 +834,11 @@ class Project:
 
         clips = []
         for i, clip in enumerate(task["clips"]):
-            key = (
-                clip["recording_id"], clip["class_name"],
-                round(clip["start_time"] / TIME_EPSILON), round(clip["end_time"] / TIME_EPSILON),
-            )
-            label_type = existing.get(key)
+            key = _clip_key(clip)
             loaded = {
                 "id": i,
                 "file": filenames[clip["recording_id"]],
-                "annotation": "" if label_type is None else TYPE_TO_LABEL[label_type],
+                "annotation": labels.get(key, ""),
                 "comments": comments.get(key, ""),
                 **clip,
             }
@@ -924,10 +951,16 @@ class Project:
             raise ProjectError(f"Recording {recording_id} is not in the project database")
         return row[0]
 
-    def recording_events(self, recording_id, user_id):
+    def recording_events(self, recording_id, user_id, task_path):
         """What the Soundscape view shows for one recording: its audio properties and its events
         (every detection, with `user_id`'s annotation of it, plus the annotations that belong to
-        no detection; see recording_view.pair_events), each with the reviewer's comment."""
+        no detection; see recording_view.pair_events), each with the reviewer's comment.
+
+        With `task_path` (the focus view of an annotation task), the task's clips of this
+        recording are the candidates being reviewed, shown among the detections: an event has
+        `clip_id` (the clip's index in the task, as `load_task` numbers them) if it is a
+        candidate. A candidate that is not in the detections table (its score is below the
+        detection threshold) is an event with `model_class` and `score` but no `detection_id`."""
         if not user_id:
             raise ProjectError("A user id is required to review a recording: annotations are recorded under it")
         filename = self.recording_filename(recording_id)
@@ -960,23 +993,44 @@ class Project:
                 [recording_id, user_id],
             ).fetchall()
         }
+        clip_of, absent = {}, set()  # detection key -> clip id; keys of candidates that are not detections
+        if task_path is not None:
+            by_window = {(d["class_name"], round(d["start_time"] / TIME_EPSILON), round(d["end_time"] / TIME_EPSILON)): d
+                         for d in detections}
+            for i, clip in enumerate(self._read_task(task_path)["clips"]):
+                if clip["recording_id"] != recording_id:
+                    continue
+                stored = by_window.get((clip["class_name"], round(clip["start_time"] / TIME_EPSILON),
+                                        round(clip["end_time"] / TIME_EPSILON)))
+                if stored is not None:
+                    clip_of[stored["id"]] = i
+                    continue
+                key = f"clip{i}"
+                absent.add(key)
+                clip_of[key] = i
+                detections.append({"id": key, "class_name": clip["class_name"], "start_time": clip["start_time"],
+                                   "end_time": clip["end_time"], "score": clip["score"]})
         events = recording_view.pair_events(detections, annotations)
         for event in events:
             event["comment"] = comments.get(_comment_key(*event["comment_key"]), "")
+            event["clip_id"] = clip_of.get(event["detection_id"])
+            if event["detection_id"] in absent:
+                event["detection_id"] = None
+        scores = [d["score"] for d in detections]
         return {
             "recording": {"id": recording_id, "filename": filename, **info, "tile_seconds": recording_view.TILE_SECONDS},
             "events": events,
-            "scores": {"min": min((d["score"] for d in detections), default=None),
-                       "max": max((d["score"] for d in detections), default=None)},
+            "scores": {"min": min(scores, default=None), "max": max(scores, default=None)},
         }
 
     def save_annotation(self, user_id, recording_id, item):
         """Create or update one of `user_id`'s annotations from the Soundscape view; returns its id.
 
-        `item`: annotation_id (None to create), detection_id (the detection the event belongs to,
-        or None), class_name, start_time, end_time, low_freq, high_freq (both None or both set),
-        label ('yes' | 'no' | 'uncertain'). The comment of an event that belongs to no detection
-        is keyed by the annotation, so it moves along when the annotation's class or bounds change.
+        `item`: annotation_id (None to create), drawn (True for an event the reviewer drew, which
+        is no model prediction), task_id (the annotation task being reviewed, or None), class_name,
+        start_time, end_time, low_freq, high_freq (both None or both set), label ('yes' | 'no' |
+        'uncertain'). The comment of a drawn event is keyed by the annotation, so it moves along
+        when the annotation's class or bounds change.
         """
         if not user_id:
             raise ProjectError("A user id is required to save annotations")
@@ -1000,7 +1054,7 @@ class Project:
                 provenance=user_id,
                 handle_duplicates="allow",
                 timestamp=now,
-                task_id=None,
+                task_id=item["task_id"],
                 low_freq=low,
                 high_freq=high,
             )
@@ -1016,7 +1070,7 @@ class Project:
             [item["class_name"], LABEL_TO_TYPE[item["label"]].value, item["start_time"], item["end_time"],
              low, high, now, annotation_id],
         )
-        if item["detection_id"] is None:
+        if item["drawn"]:
             self.db.db.execute(
                 """
                 UPDATE clip_comments SET label = ?, start_time = ?, end_time = ?
@@ -1029,11 +1083,11 @@ class Project:
         self.db.commit()
         return annotation_id
 
-    def delete_annotation(self, user_id, recording_id, annotation_id, detection_id):
-        """Remove one of `user_id`'s annotations (the event goes back to unreviewed if it belongs
-        to a detection). The comment of an event without a detection goes with it."""
+    def delete_annotation(self, user_id, recording_id, annotation_id, drawn):
+        """Remove one of `user_id`'s annotations (the event goes back to unreviewed if it is a
+        model prediction). The comment of a drawn event goes with it."""
         old = self._own_annotation(user_id, recording_id, annotation_id)
-        if detection_id is None:
+        if drawn:
             self.set_comments(user_id, None, [{**{k: old[k] for k in ("class_name", "start_time", "end_time")},
                                                "recording_id": recording_id, "comment": ""}])
         self.db.remove_annotation(annotation_id)
