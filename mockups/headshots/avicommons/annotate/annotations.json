@@ -1,0 +1,5012 @@
+{
+ "Acadian Flycatcher": {
+  "status": "ok",
+  "eye": [
+   625,
+   104
+  ],
+  "tip": [
+   759,
+   68
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "acafly",
+  "key": "39210578"
+ },
+ "Alder Flycatcher": {
+  "status": "ok",
+  "eye": [
+   589,
+   116
+  ],
+  "tip": [
+   708,
+   107
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "aldfly",
+  "key": "dNYiefeK8iBwttsR"
+ },
+ "American Avocet": {
+  "status": "ok",
+  "eye": [
+   611,
+   102
+  ],
+  "tip": [
+   791,
+   181
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "ameavo",
+  "key": "339540045"
+ },
+ "American Bittern": {
+  "status": "ok",
+  "eye": [
+   629,
+   158
+  ],
+  "tip": [
+   797,
+   62
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amebit",
+  "key": "31093836"
+ },
+ "American Coot": {
+  "status": "ok",
+  "eye": [
+   696,
+   261
+  ],
+  "tip": [
+   810,
+   338
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "y00475",
+  "key": "339539856"
+ },
+ "American Crow": {
+  "status": "ok",
+  "eye": [
+   570,
+   117
+  ],
+  "tip": [
+   675,
+   209
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amecro",
+  "key": "339534323"
+ },
+ "American Dipper": {
+  "status": "ok",
+  "eye": [
+   649,
+   133
+  ],
+  "tip": [
+   796,
+   156
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amedip",
+  "key": "339534107"
+ },
+ "American Golden-Plover": {
+  "status": "ok",
+  "eye": [
+   673,
+   155
+  ],
+  "tip": [
+   792,
+   200
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amgplo",
+  "key": "68141939"
+ },
+ "American Goldfinch": {
+  "status": "ok",
+  "eye": [
+   710,
+   127
+  ],
+  "tip": [
+   817,
+   176
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amegfi",
+  "key": "339455469"
+ },
+ "American Goshawk": {
+  "status": "ok",
+  "eye": [
+   713,
+   113
+  ],
+  "tip": [
+   773,
+   157
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norgos",
+  "key": "12651287"
+ },
+ "American Kestrel": {
+  "status": "ok",
+  "eye": [
+   549,
+   119
+  ],
+  "tip": [
+   615,
+   150
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amekes",
+  "key": "339455397"
+ },
+ "American Pipit": {
+  "status": "ok",
+  "eye": [
+   617,
+   128
+  ],
+  "tip": [
+   765,
+   127
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amepip",
+  "key": "345313334"
+ },
+ "American Redstart": {
+  "status": "ok",
+  "eye": [
+   698,
+   172
+  ],
+  "tip": [
+   835,
+   158
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amered",
+  "key": "339600708"
+ },
+ "American Robin": {
+  "status": "ok",
+  "eye": [
+   713,
+   110
+  ],
+  "tip": [
+   846,
+   112
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amerob",
+  "key": "QzfAu3WsYCKH7o2k"
+ },
+ "American Three-toed Woodpecker": {
+  "status": "ok",
+  "eye": [
+   372,
+   120
+  ],
+  "tip": [
+   491,
+   61
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "attwoo1",
+  "key": "339581698"
+ },
+ "American Tree Sparrow": {
+  "status": "ok",
+  "eye": [
+   664,
+   165
+  ],
+  "tip": [
+   770,
+   178
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amtspa",
+  "key": "339619562"
+ },
+ "American Wigeon": {
+  "status": "ok",
+  "eye": [
+   689,
+   174
+  ],
+  "tip": [
+   809,
+   244
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amewig",
+  "key": "374492146"
+ },
+ "American Woodcock": {
+  "status": "ok",
+  "eye": [
+   568,
+   135
+  ],
+  "tip": [
+   834,
+   364
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amewoo",
+  "key": "66954076"
+ },
+ "Anna's Hummingbird": {
+  "status": "ok",
+  "eye": [
+   458,
+   153
+  ],
+  "tip": [
+   634,
+   109
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "annhum",
+  "key": "76154878"
+ },
+ "Arctic Tern": {
+  "status": "ok",
+  "eye": [
+   691,
+   216
+  ],
+  "tip": [
+   817,
+   264
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "arcter",
+  "key": "91472207"
+ },
+ "Baird's Sandpiper": {
+  "status": "ok",
+  "eye": [
+   689,
+   194
+  ],
+  "tip": [
+   834,
+   289
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "baisan",
+  "key": "446142166"
+ },
+ "Baird's Sparrow": {
+  "status": "ok",
+  "eye": [
+   712,
+   110
+  ],
+  "tip": [
+   830,
+   144
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "baispa",
+  "key": "204499200"
+ },
+ "Bald Eagle": {
+  "status": "ok",
+  "eye": [
+   556,
+   95
+  ],
+  "tip": [
+   618,
+   131
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "baleag",
+  "key": "339442930"
+ },
+ "Baltimore Oriole": {
+  "status": "ok",
+  "eye": [
+   573,
+   104
+  ],
+  "tip": [
+   742,
+   144
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "balori",
+  "key": "339534144"
+ },
+ "Band-tailed Pigeon": {
+  "status": "ok",
+  "eye": [
+   521,
+   94
+  ],
+  "tip": [
+   588,
+   127
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "batpig1",
+  "key": "358848698"
+ },
+ "Bank Swallow": {
+  "status": "ok",
+  "eye": [
+   674,
+   309
+  ],
+  "tip": [
+   754,
+   334
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "banswa",
+  "key": "375211844"
+ },
+ "Barn Owl": {
+  "status": "ok",
+  "eye": [
+   496,
+   388
+  ],
+  "tip": [
+   518,
+   449
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "webowl1",
+  "key": "174737078"
+ },
+ "Barn Swallow": {
+  "status": "ok",
+  "eye": [
+   492,
+   326
+  ],
+  "tip": [
+   523,
+   331
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "barswa",
+  "key": "301375722"
+ },
+ "Barred Owl": {
+  "status": "ok",
+  "eye": [
+   447,
+   118
+  ],
+  "tip": [
+   484,
+   179
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brdowl",
+  "key": "362185627"
+ },
+ "Bay-breasted Warbler": {
+  "status": "ok",
+  "eye": [
+   727,
+   215
+  ],
+  "tip": [
+   845,
+   270
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "babwar",
+  "key": "339455515"
+ },
+ "Bell's Vireo": {
+  "status": "ok",
+  "eye": [
+   712,
+   204
+  ],
+  "tip": [
+   834,
+   237
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "belvir",
+  "key": "339580952"
+ },
+ "Belted Kingfisher": {
+  "status": "ok",
+  "eye": [
+   581,
+   201
+  ],
+  "tip": [
+   727,
+   335
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "belkin1",
+  "key": "341912800"
+ },
+ "Bewick's Wren": {
+  "status": "ok",
+  "eye": [
+   575,
+   204
+  ],
+  "tip": [
+   771,
+   172
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bewwre",
+  "key": "339534489"
+ },
+ "Black Oystercatcher": {
+  "status": "ok",
+  "eye": [
+   623,
+   125
+  ],
+  "tip": [
+   765,
+   230
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "blkoys",
+  "key": "321248110"
+ },
+ "Black Rail": {
+  "status": "ok",
+  "eye": [
+   720,
+   210
+  ],
+  "tip": [
+   799,
+   263
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "blkrai",
+  "key": "244648442"
+ },
+ "Black Tern": {
+  "status": "ok",
+  "eye": [
+   693,
+   180
+  ],
+  "tip": [
+   804,
+   218
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "blkter",
+  "key": "200142204"
+ },
+ "Black Turnstone": {
+  "status": "ok",
+  "eye": [
+   642,
+   128
+  ],
+  "tip": [
+   756,
+   169
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "blktur",
+  "key": "339601459"
+ },
+ "Black-and-white Warbler": {
+  "status": "ok",
+  "eye": [
+   399,
+   94
+  ],
+  "tip": [
+   486,
+   47
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bawwar",
+  "key": "339593151"
+ },
+ "Black-backed Woodpecker": {
+  "status": "ok",
+  "eye": [
+   386,
+   104
+  ],
+  "tip": [
+   506,
+   70
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkbwoo",
+  "key": "205025864"
+ },
+ "Black-bellied Plover": {
+  "status": "ok",
+  "eye": [
+   634,
+   148
+  ],
+  "tip": [
+   750,
+   190
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkbplo",
+  "key": "394120334"
+ },
+ "Black-billed Cuckoo": {
+  "status": "ok",
+  "eye": [
+   601,
+   94
+  ],
+  "tip": [
+   683,
+   127
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkbcuc",
+  "key": "179546890"
+ },
+ "Black-billed Magpie": {
+  "status": "ok",
+  "eye": [
+   699,
+   107
+  ],
+  "tip": [
+   805,
+   90
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkbmag1",
+  "key": "447484583"
+ },
+ "Black-capped Chickadee": {
+  "status": "ok",
+  "eye": [
+   554,
+   183
+  ],
+  "tip": [
+   666,
+   136
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkcchi",
+  "key": "339619545"
+ },
+ "Black-crowned Night Heron": {
+  "status": "ok",
+  "eye": [
+   675,
+   170
+  ],
+  "tip": [
+   796,
+   261
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bcnher",
+  "key": "BWzzZO9DSEFsILjQ"
+ },
+ "Black-headed Grosbeak": {
+  "status": "ok",
+  "eye": [
+   632,
+   104
+  ],
+  "tip": [
+   750,
+   138
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkhgro",
+  "key": "390443967"
+ },
+ "Black-throated Blue Warbler": {
+  "status": "ok",
+  "eye": [
+   701,
+   130
+  ],
+  "tip": [
+   833,
+   103
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "btbwar",
+  "key": "339608514"
+ },
+ "Black-throated Gray Warbler": {
+  "status": "ok",
+  "eye": [
+   573,
+   163
+  ],
+  "tip": [
+   711,
+   107
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "btywar",
+  "key": "186094643"
+ },
+ "Black-throated Green Warbler": {
+  "status": "ok",
+  "eye": [
+   681,
+   137
+  ],
+  "tip": [
+   840,
+   144
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "btnwar",
+  "key": "339455645"
+ },
+ "Blackburnian Warbler": {
+  "status": "ok",
+  "eye": [
+   730,
+   213
+  ],
+  "tip": [
+   851,
+   219
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkbwar",
+  "key": "339455589"
+ },
+ "Blackpoll Warbler": {
+  "status": "ok",
+  "eye": [
+   709,
+   150
+  ],
+  "tip": [
+   838,
+   139
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bkpwar",
+  "key": "abB0p0cexDmdr4da"
+ },
+ "Blue Jay": {
+  "status": "ok",
+  "eye": [
+   627,
+   160
+  ],
+  "tip": [
+   766,
+   180
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "blujay",
+  "key": "346243432"
+ },
+ "Blue-gray Gnatcatcher": {
+  "status": "ok",
+  "eye": [
+   639,
+   196
+  ],
+  "tip": [
+   794,
+   222
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "buggna",
+  "key": "450463461"
+ },
+ "Blue-headed Vireo": {
+  "status": "ok",
+  "eye": [
+   680,
+   177
+  ],
+  "tip": [
+   832,
+   173
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "buhvir",
+  "key": "339593425"
+ },
+ "Blue-winged Teal": {
+  "status": "ok",
+  "eye": [
+   669,
+   270
+  ],
+  "tip": [
+   819,
+   376
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "buwtea",
+  "key": "17202655"
+ },
+ "Blue-winged Warbler": {
+  "status": "ok",
+  "eye": [
+   687,
+   118
+  ],
+  "tip": [
+   812,
+   154
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "buwwar",
+  "key": "40701990"
+ },
+ "Bobolink": {
+  "status": "ok",
+  "eye": [
+   674,
+   109
+  ],
+  "tip": [
+   780,
+   145
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "boboli",
+  "key": "8092159"
+ },
+ "Bohemian Waxwing": {
+  "status": "ok",
+  "eye": [
+   714,
+   121
+  ],
+  "tip": [
+   812,
+   90
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bohwax",
+  "key": "107680821"
+ },
+ "Bonaparte's Gull": {
+  "status": "ok",
+  "eye": [
+   704,
+   158
+  ],
+  "tip": [
+   808,
+   212
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bongul",
+  "key": "407642589"
+ },
+ "Boreal Chickadee": {
+  "status": "ok",
+  "eye": [
+   733,
+   225
+  ],
+  "tip": [
+   824,
+   261
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "borchi2",
+  "key": "254713714"
+ },
+ "Boreal Owl": {
+  "status": "ok",
+  "eye": [
+   474,
+   153
+  ],
+  "tip": [
+   580,
+   217
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "borowl",
+  "key": "99326272"
+ },
+ "Brant": {
+  "status": "ok",
+  "eye": [
+   697,
+   126
+  ],
+  "tip": [
+   810,
+   179
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brant",
+  "key": "91930571"
+ },
+ "Brewer's Blackbird": {
+  "status": "ok",
+  "eye": [
+   727,
+   115
+  ],
+  "tip": [
+   838,
+   112
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brebla",
+  "key": "208024261"
+ },
+ "Brewer's Sparrow": {
+  "status": "ok",
+  "eye": [
+   564,
+   109
+  ],
+  "tip": [
+   647,
+   115
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brespa",
+  "key": "441876499"
+ },
+ "Broad-winged Hawk": {
+  "status": "ok",
+  "eye": [
+   471,
+   341
+  ],
+  "tip": [
+   526,
+   369
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brwhaw",
+  "key": "423770029"
+ },
+ "Brown Creeper": {
+  "status": "ok",
+  "eye": [
+   386,
+   149
+  ],
+  "tip": [
+   413,
+   50
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brncre",
+  "key": "219812163"
+ },
+ "Brown Thrasher": {
+  "status": "ok",
+  "eye": [
+   548,
+   133
+  ],
+  "tip": [
+   729,
+   130
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "brnthr",
+  "key": "341448567"
+ },
+ "Brown-headed Cowbird": {
+  "status": "ok",
+  "eye": [
+   735,
+   96
+  ],
+  "tip": [
+   842,
+   129
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bnhcow",
+  "key": "NOLIxVrdAddrV9hr"
+ },
+ "Bufflehead": {
+  "status": "ok",
+  "eye": [
+   650,
+   220
+  ],
+  "tip": [
+   766,
+   301
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "buffle",
+  "key": "402661663"
+ },
+ "Bullock's Oriole": {
+  "status": "ok",
+  "eye": [
+   700,
+   92
+  ],
+  "tip": [
+   805,
+   107
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bulori",
+  "key": "6XopwXCcp34mYwZz"
+ },
+ "Bushtit": {
+  "status": "ok",
+  "eye": [
+   743,
+   220
+  ],
+  "tip": [
+   827,
+   266
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "bushti",
+  "key": "339580975"
+ },
+ "California Gull": {
+  "status": "ok",
+  "eye": [
+   697,
+   114
+  ],
+  "tip": [
+   821,
+   153
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "calgul",
+  "key": "395500787"
+ },
+ "California Quail": {
+  "status": "ok",
+  "eye": [
+   599,
+   145
+  ],
+  "tip": [
+   664,
+   159
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "calqua",
+  "key": "9846164"
+ },
+ "Canada Goose": {
+  "status": "ok",
+  "eye": [
+   743,
+   182
+  ],
+  "tip": [
+   833,
+   215
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "cangoo",
+  "key": "439449638"
+ },
+ "Canada Jay": {
+  "status": "ok",
+  "eye": [
+   559,
+   111
+  ],
+  "tip": [
+   647,
+   133
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gryjay",
+  "key": "31718325"
+ },
+ "Canada Warbler": {
+  "status": "ok",
+  "eye": [
+   632,
+   130
+  ],
+  "tip": [
+   782,
+   129
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "canwar",
+  "key": "335546903"
+ },
+ "Cape May Warbler": {
+  "status": "ok",
+  "eye": [
+   671,
+   129
+  ],
+  "tip": [
+   809,
+   125
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "camwar",
+  "key": "339455383"
+ },
+ "Carolina Wren": {
+  "status": "ok",
+  "eye": [
+   486,
+   97
+  ],
+  "tip": [
+   604,
+   94
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "carwre",
+  "key": "339603342"
+ },
+ "Caspian Tern": {
+  "status": "ok",
+  "eye": [
+   682,
+   131
+  ],
+  "tip": [
+   846,
+   160
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "caster1",
+  "key": "FfF9FARHUMepsfa2"
+ },
+ "Cassin's Finch": {
+  "status": "ok",
+  "eye": [
+   681,
+   135
+  ],
+  "tip": [
+   785,
+   157
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "casfin",
+  "key": "iir0hRA23S9jpJqd"
+ },
+ "Cassin's Vireo": {
+  "status": "ok",
+  "eye": [
+   655,
+   142
+  ],
+  "tip": [
+   807,
+   130
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "casvir",
+  "key": "50546741"
+ },
+ "Cedar Waxwing": {
+  "status": "ok",
+  "eye": [
+   496,
+   98
+  ],
+  "tip": [
+   555,
+   99
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "cedwax",
+  "key": "339610702"
+ },
+ "Cerulean Warbler": {
+  "status": "ok",
+  "eye": [
+   676,
+   277
+  ],
+  "tip": [
+   834,
+   290
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "cerwar",
+  "key": "8IG5LTPelf4jhvfO"
+ },
+ "Chestnut-backed Chickadee": {
+  "status": "ok",
+  "eye": [
+   686,
+   229
+  ],
+  "tip": [
+   811,
+   288
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "chbchi",
+  "key": "339443040"
+ },
+ "Chestnut-collared Longspur": {
+  "status": "ok",
+  "eye": [
+   719,
+   155
+  ],
+  "tip": [
+   846,
+   165
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "chclon",
+  "key": "55766380"
+ },
+ "Chestnut-sided Warbler": {
+  "status": "ok",
+  "eye": [
+   675,
+   136
+  ],
+  "tip": [
+   815,
+   126
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "chswar",
+  "key": "309747567"
+ },
+ "Chimney Swift": {
+  "status": "ok",
+  "eye": [
+   509,
+   287
+  ],
+  "tip": [
+   577,
+   299
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "chiswi",
+  "key": "339593191"
+ },
+ "Chipping Sparrow": {
+  "status": "ok",
+  "eye": [
+   599,
+   153
+  ],
+  "tip": [
+   715,
+   206
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "chispa",
+  "key": "2883290"
+ },
+ "Chuck-will's-widow": {
+  "status": "ok",
+  "eye": [
+   710,
+   130
+  ],
+  "tip": [
+   828,
+   119
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "chwwid",
+  "key": "16038254"
+ },
+ "Clapper Rail": {
+  "status": "ok",
+  "eye": [
+   681,
+   154
+  ],
+  "tip": [
+   797,
+   187
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "clarai11",
+  "key": "13191438"
+ },
+ "Clark's Nutcracker": {
+  "status": "ok",
+  "eye": [
+   653,
+   112
+  ],
+  "tip": [
+   813,
+   139
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "clanut",
+  "key": "316891190"
+ },
+ "Clay-colored Sparrow": {
+  "status": "ok",
+  "eye": [
+   720,
+   170
+  ],
+  "tip": [
+   821,
+   176
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "clcspa",
+  "key": "128677751"
+ },
+ "Cliff Swallow": {
+  "status": "ok",
+  "eye": [
+   594,
+   255
+  ],
+  "tip": [
+   653,
+   273
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "cliswa",
+  "key": "369174157"
+ },
+ "Common Gallinule": {
+  "status": "ok",
+  "eye": [
+   660,
+   100
+  ],
+  "tip": [
+   755,
+   144
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comgal1",
+  "key": "30905992"
+ },
+ "Common Goldeneye": {
+  "status": "ok",
+  "eye": [
+   652,
+   285
+  ],
+  "tip": [
+   828,
+   372
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comgol",
+  "key": "248120204"
+ },
+ "Common Grackle": {
+  "status": "ok",
+  "eye": [
+   684,
+   108
+  ],
+  "tip": [
+   822,
+   119
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comgra",
+  "key": "339621130"
+ },
+ "Common Loon": {
+  "status": "ok",
+  "eye": [
+   668,
+   167
+  ],
+  "tip": [
+   830,
+   166
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comloo",
+  "key": "133220928"
+ },
+ "Common Merganser": {
+  "status": "ok",
+  "eye": [
+   680,
+   264
+  ],
+  "tip": [
+   823,
+   266
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "commer",
+  "key": "369390008"
+ },
+ "Common Murre": {
+  "status": "ok",
+  "eye": [
+   495,
+   93
+  ],
+  "tip": [
+   585,
+   102
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "commur",
+  "key": "296032150"
+ },
+ "Common Nighthawk": {
+  "status": "ok",
+  "eye": [
+   582,
+   311
+  ],
+  "tip": [
+   620,
+   322
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comnig",
+  "key": "413683724"
+ },
+ "Common Poorwill": {
+  "status": "ok",
+  "eye": [
+   733,
+   202
+  ],
+  "tip": [
+   823,
+   198
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "compoo",
+  "key": "339539681"
+ },
+ "Common Raven": {
+  "status": "ok",
+  "eye": [
+   628,
+   102
+  ],
+  "tip": [
+   731,
+   112
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comrav",
+  "key": "339534100"
+ },
+ "Common Tern": {
+  "status": "ok",
+  "eye": [
+   662,
+   170
+  ],
+  "tip": [
+   792,
+   207
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comter",
+  "key": "277408518"
+ },
+ "Common Yellowthroat": {
+  "status": "ok",
+  "eye": [
+   712,
+   178
+  ],
+  "tip": [
+   843,
+   212
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "comyel",
+  "key": "339455534"
+ },
+ "Connecticut Warbler": {
+  "status": "ok",
+  "eye": [
+   646,
+   156
+  ],
+  "tip": [
+   822,
+   122
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "conwar",
+  "key": "279206116"
+ },
+ "Cooper's Hawk": {
+  "status": "ok",
+  "eye": [
+   427,
+   87
+  ],
+  "tip": [
+   473,
+   108
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "coohaw",
+  "key": "432024135"
+ },
+ "Dark-eyed Junco": {
+  "status": "ok",
+  "eye": [
+   642,
+   144
+  ],
+  "tip": [
+   756,
+   146
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "daejun",
+  "key": "339456305"
+ },
+ "Dickcissel": {
+  "status": "ok",
+  "eye": [
+   632,
+   113
+  ],
+  "tip": [
+   754,
+   126
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "dickci",
+  "key": "339600330"
+ },
+ "Double-crested Cormorant": {
+  "status": "ok",
+  "eye": [
+   641,
+   87
+  ],
+  "tip": [
+   759,
+   99
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "doccor",
+  "key": "182713821"
+ },
+ "Downy Woodpecker": {
+  "status": "ok",
+  "eye": [
+   419,
+   122
+  ],
+  "tip": [
+   499,
+   71
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "dowwoo",
+  "key": "30300134"
+ },
+ "Dunlin": {
+  "status": "ok",
+  "eye": [
+   639,
+   162
+  ],
+  "tip": [
+   754,
+   267
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "dunlin",
+  "key": "279003291"
+ },
+ "Dusky Flycatcher": {
+  "status": "ok",
+  "eye": [
+   705,
+   150
+  ],
+  "tip": [
+   850,
+   158
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "dusfly",
+  "key": "45548794"
+ },
+ "Eared Grebe": {
+  "status": "ok",
+  "eye": [
+   690,
+   230
+  ],
+  "tip": [
+   804,
+   263
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "eargre",
+  "key": "241724727"
+ },
+ "Eastern Bluebird": {
+  "status": "ok",
+  "eye": [
+   638,
+   103
+  ],
+  "tip": [
+   761,
+   127
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "easblu",
+  "key": "339456139"
+ },
+ "Eastern Kingbird": {
+  "status": "ok",
+  "eye": [
+   551,
+   95
+  ],
+  "tip": [
+   651,
+   105
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "easkin",
+  "key": "389628703"
+ },
+ "Eastern Meadowlark": {
+  "status": "ok",
+  "eye": [
+   598,
+   93
+  ],
+  "tip": [
+   720,
+   88
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "easmea",
+  "key": "lFEYUMAhGs4CI81C"
+ },
+ "Eastern Phoebe": {
+  "status": "ok",
+  "eye": [
+   561,
+   142
+  ],
+  "tip": [
+   691,
+   143
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "easpho",
+  "key": "339602332"
+ },
+ "Eastern Screech-Owl": {
+  "status": "ok",
+  "eye": [
+   405,
+   145
+  ],
+  "tip": [
+   543,
+   269
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "easowl1",
+  "key": "365574840"
+ },
+ "Eastern Towhee": {
+  "status": "ok",
+  "eye": [
+   727,
+   151
+  ],
+  "tip": [
+   824,
+   151
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "eastow",
+  "key": "L26a13TefPFfYJqU"
+ },
+ "Eastern Whip-poor-will": {
+  "status": "ok",
+  "eye": [
+   709,
+   158
+  ],
+  "tip": [
+   814,
+   157
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "easwpw1",
+  "key": "250316384"
+ },
+ "Eastern Wood-Pewee": {
+  "status": "ok",
+  "eye": [
+   500,
+   91
+  ],
+  "tip": [
+   624,
+   73
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "eawpew",
+  "key": "341503545"
+ },
+ "Eurasian Collared-Dove": {
+  "status": "ok",
+  "eye": [
+   735,
+   104
+  ],
+  "tip": [
+   821,
+   161
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "eucdov",
+  "key": "339601708"
+ },
+ "European Starling": {
+  "status": "ok",
+  "eye": [
+   702,
+   184
+  ],
+  "tip": [
+   830,
+   183
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "eursta",
+  "key": "366405174"
+ },
+ "Evening Grosbeak": {
+  "status": "ok",
+  "eye": [
+   618,
+   123
+  ],
+  "tip": [
+   750,
+   155
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "evegro",
+  "key": "4xE7wJmCeIQNIv0s"
+ },
+ "Field Sparrow": {
+  "status": "ok",
+  "eye": [
+   568,
+   105
+  ],
+  "tip": [
+   656,
+   107
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "fiespa",
+  "key": "190744047"
+ },
+ "Fish Crow": {
+  "status": "ok",
+  "eye": [
+   687,
+   97
+  ],
+  "tip": [
+   804,
+   96
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "fiscro",
+  "key": "339593213"
+ },
+ "Forster's Tern": {
+  "status": "ok",
+  "eye": [
+   617,
+   232
+  ],
+  "tip": [
+   712,
+   267
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "forter",
+  "key": "208085206"
+ },
+ "Fox Sparrow": {
+  "status": "ok",
+  "eye": [
+   654,
+   135
+  ],
+  "tip": [
+   755,
+   160
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "foxspa",
+  "key": "339449075"
+ },
+ "Franklin's Gull": {
+  "status": "ok",
+  "eye": [
+   665,
+   126
+  ],
+  "tip": [
+   777,
+   163
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "fragul",
+  "key": "376806454"
+ },
+ "Gadwall": {
+  "status": "ok",
+  "eye": [
+   645,
+   185
+  ],
+  "tip": [
+   823,
+   284
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gadwal",
+  "key": "175540266"
+ },
+ "Glaucous-winged Gull": {
+  "status": "ok",
+  "eye": [
+   670,
+   105
+  ],
+  "tip": [
+   803,
+   153
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "glwgul",
+  "key": "419893847"
+ },
+ "Golden Eagle": {
+  "status": "ok",
+  "eye": [
+   536,
+   367
+  ],
+  "tip": [
+   582,
+   378
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "goleag",
+  "key": "428150224"
+ },
+ "Golden-crowned Kinglet": {
+  "status": "ok",
+  "eye": [
+   692,
+   210
+  ],
+  "tip": [
+   824,
+   210
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gockin",
+  "key": "339581486"
+ },
+ "Golden-crowned Sparrow": {
+  "status": "ok",
+  "eye": [
+   681,
+   125
+  ],
+  "tip": [
+   784,
+   157
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gocspa",
+  "key": "417066179"
+ },
+ "Golden-winged Warbler": {
+  "status": "ok",
+  "eye": [
+   525,
+   97
+  ],
+  "tip": [
+   648,
+   67
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gowwar",
+  "key": "396091103"
+ },
+ "Grasshopper Sparrow": {
+  "status": "ok",
+  "eye": [
+   672,
+   124
+  ],
+  "tip": [
+   825,
+   142
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "graspa",
+  "key": "349800016"
+ },
+ "Gray Catbird": {
+  "status": "ok",
+  "eye": [
+   700,
+   226
+  ],
+  "tip": [
+   816,
+   235
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grycat",
+  "key": "30612745"
+ },
+ "Gray Flycatcher": {
+  "status": "ok",
+  "eye": [
+   581,
+   118
+  ],
+  "tip": [
+   701,
+   91
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gryfly",
+  "key": "339540802"
+ },
+ "Gray Partridge": {
+  "status": "ok",
+  "eye": [
+   669,
+   132
+  ],
+  "tip": [
+   776,
+   150
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grypar",
+  "key": "347693916"
+ },
+ "Gray-cheeked Thrush": {
+  "status": "ok",
+  "eye": [
+   707,
+   119
+  ],
+  "tip": [
+   825,
+   103
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gycthr",
+  "key": "334582955"
+ },
+ "Great Black-backed Gull": {
+  "status": "ok",
+  "eye": [
+   634,
+   113
+  ],
+  "tip": [
+   770,
+   156
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gbbgul",
+  "key": "179379095"
+ },
+ "Great Blue Heron": {
+  "status": "ok",
+  "eye": [
+   611,
+   85
+  ],
+  "tip": [
+   714,
+   101
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grbher3",
+  "key": "339448367"
+ },
+ "Great Crested Flycatcher": {
+  "status": "ok",
+  "eye": [
+   586,
+   96
+  ],
+  "tip": [
+   693,
+   112
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grcfly",
+  "key": "339455668"
+ },
+ "Great Egret": {
+  "status": "ok",
+  "eye": [
+   445,
+   78
+  ],
+  "tip": [
+   535,
+   73
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "greegr",
+  "key": "339455578"
+ },
+ "Great Gray Owl": {
+  "status": "ok",
+  "eye": [
+   444,
+   118
+  ],
+  "tip": [
+   436,
+   204
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grgowl",
+  "key": "6542744"
+ },
+ "Great Horned Owl": {
+  "status": "ok",
+  "eye": [
+   421,
+   94
+  ],
+  "tip": [
+   434,
+   180
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grhowl",
+  "key": "339581682"
+ },
+ "Greater White-fronted Goose": {
+  "status": "ok",
+  "eye": [
+   697,
+   107
+  ],
+  "tip": [
+   811,
+   177
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gwfgoo",
+  "key": "365529785"
+ },
+ "Greater Yellowlegs": {
+  "status": "ok",
+  "eye": [
+   689,
+   237
+  ],
+  "tip": [
+   784,
+   334
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "greyel",
+  "key": "173544347"
+ },
+ "Green Heron": {
+  "status": "ok",
+  "eye": [
+   644,
+   172
+  ],
+  "tip": [
+   785,
+   191
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "grnher",
+  "key": "339592831"
+ },
+ "Green-winged Teal": {
+  "status": "ok",
+  "eye": [
+   708,
+   269
+  ],
+  "tip": [
+   791,
+   351
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "gnwtea",
+  "key": "339618866"
+ },
+ "Hairy Woodpecker": {
+  "status": "ok",
+  "eye": [
+   378,
+   126
+  ],
+  "tip": [
+   482,
+   94
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "haiwoo",
+  "key": "383612779"
+ },
+ "Hammond's Flycatcher": {
+  "status": "ok",
+  "eye": [
+   685,
+   148
+  ],
+  "tip": [
+   813,
+   146
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "hamfly",
+  "key": "339594987"
+ },
+ "Harris's Sparrow": {
+  "status": "ok",
+  "eye": [
+   709,
+   136
+  ],
+  "tip": [
+   823,
+   175
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "harspa",
+  "key": "382799462"
+ },
+ "Henslow's Sparrow": {
+  "status": "ok",
+  "eye": [
+   695,
+   154
+  ],
+  "tip": [
+   821,
+   173
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "henspa",
+  "key": "399643013"
+ },
+ "Hermit Thrush": {
+  "status": "ok",
+  "eye": [
+   631,
+   123
+  ],
+  "tip": [
+   759,
+   106
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "herthr",
+  "key": "339618371"
+ },
+ "Herring Gull": {
+  "status": "ok",
+  "eye": [
+   658,
+   88
+  ],
+  "tip": [
+   776,
+   124
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "amhgul1",
+  "key": "268899528"
+ },
+ "Hooded Merganser": {
+  "status": "ok",
+  "eye": [
+   666,
+   267
+  ],
+  "tip": [
+   810,
+   329
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "hoomer",
+  "key": "107024656"
+ },
+ "Hooded Warbler": {
+  "status": "ok",
+  "eye": [
+   718,
+   224
+  ],
+  "tip": [
+   854,
+   204
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "hoowar",
+  "key": "348737812"
+ },
+ "Horned Grebe": {
+  "status": "ok",
+  "eye": [
+   683,
+   270
+  ],
+  "tip": [
+   824,
+   332
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "horgre",
+  "key": "199229290"
+ },
+ "Horned Lark": {
+  "status": "ok",
+  "eye": [
+   647,
+   139
+  ],
+  "tip": [
+   769,
+   129
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "horlar",
+  "key": "179163028"
+ },
+ "House Finch": {
+  "status": "ok",
+  "eye": [
+   652,
+   116
+  ],
+  "tip": [
+   766,
+   139
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "houfin",
+  "key": "DzFZcHoKwyx9JOmg"
+ },
+ "House Sparrow": {
+  "status": "ok",
+  "eye": [
+   649,
+   127
+  ],
+  "tip": [
+   773,
+   142
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "houspa",
+  "key": "167298004"
+ },
+ "House Wren": {
+  "status": "ok",
+  "eye": [
+   650,
+   154
+  ],
+  "tip": [
+   820,
+   134
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "houwre",
+  "key": "339534184"
+ },
+ "Indigo Bunting": {
+  "status": "ok",
+  "eye": [
+   618,
+   143
+  ],
+  "tip": [
+   739,
+   159
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "indbun",
+  "key": "339455404"
+ },
+ "Kentucky Warbler": {
+  "status": "ok",
+  "eye": [
+   721,
+   144
+  ],
+  "tip": [
+   857,
+   148
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "kenwar",
+  "key": "339619159"
+ },
+ "Killdeer": {
+  "status": "ok",
+  "eye": [
+   633,
+   113
+  ],
+  "tip": [
+   756,
+   155
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "killde",
+  "key": "280146909"
+ },
+ "King Rail": {
+  "status": "ok",
+  "eye": [
+   622,
+   78
+  ],
+  "tip": [
+   741,
+   134
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "kinrai4",
+  "key": "333790223"
+ },
+ "Kirtland's Warbler": {
+  "status": "ok",
+  "eye": [
+   657,
+   103
+  ],
+  "tip": [
+   807,
+   102
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "kirwar",
+  "key": "132847140"
+ },
+ "Lapland Longspur": {
+  "status": "ok",
+  "eye": [
+   715,
+   117
+  ],
+  "tip": [
+   818,
+   133
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "laplon",
+  "key": "239778"
+ },
+ "Lark Sparrow": {
+  "status": "ok",
+  "eye": [
+   717,
+   119
+  ],
+  "tip": [
+   840,
+   149
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "larspa",
+  "key": "94637053"
+ },
+ "Lazuli Bunting": {
+  "status": "ok",
+  "eye": [
+   664,
+   149
+  ],
+  "tip": [
+   765,
+   168
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lazbun",
+  "key": "208893185"
+ },
+ "LeConte's Sparrow": {
+  "status": "ok",
+  "eye": [
+   659,
+   149
+  ],
+  "tip": [
+   821,
+   154
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lecspa",
+  "key": "339593504"
+ },
+ "Least Bittern": {
+  "status": "ok",
+  "eye": [
+   563,
+   179
+  ],
+  "tip": [
+   716,
+   218
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "leabit",
+  "key": "5035435"
+ },
+ "Least Flycatcher": {
+  "status": "ok",
+  "eye": [
+   540,
+   103
+  ],
+  "tip": [
+   640,
+   130
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "leafly",
+  "key": "341999698"
+ },
+ "Least Sandpiper": {
+  "status": "ok",
+  "eye": [
+   665,
+   184
+  ],
+  "tip": [
+   806,
+   282
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "leasan",
+  "key": "446142152"
+ },
+ "Lesser Black-backed Gull": {
+  "status": "ok",
+  "eye": [
+   667,
+   101
+  ],
+  "tip": [
+   786,
+   130
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lbbgul",
+  "key": "226616"
+ },
+ "Lesser Yellowlegs": {
+  "status": "ok",
+  "eye": [
+   633,
+   117
+  ],
+  "tip": [
+   762,
+   194
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lesyel",
+  "key": "260886663"
+ },
+ "Lincoln's Sparrow": {
+  "status": "ok",
+  "eye": [
+   636,
+   152
+  ],
+  "tip": [
+   772,
+   191
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "linspa",
+  "key": "339455606"
+ },
+ "Loggerhead Shrike": {
+  "status": "ok",
+  "eye": [
+   564,
+   121
+  ],
+  "tip": [
+   668,
+   131
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "logshr",
+  "key": "371045755"
+ },
+ "Long-billed Curlew": {
+  "status": "ok",
+  "eye": [
+   522,
+   128
+  ],
+  "tip": [
+   690,
+   201
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lobcur",
+  "key": "339534140"
+ },
+ "Long-billed Dowitcher": {
+  "status": "ok",
+  "eye": [
+   543,
+   142
+  ],
+  "tip": [
+   798,
+   242
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lobdow",
+  "key": "73040184"
+ },
+ "Long-eared Owl": {
+  "status": "ok",
+  "eye": [
+   451,
+   151
+  ],
+  "tip": [
+   449,
+   221
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "loeowl",
+  "key": "11717920"
+ },
+ "Long-tailed Duck": {
+  "status": "ok",
+  "eye": [
+   723,
+   256
+  ],
+  "tip": [
+   813,
+   301
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "lotduc",
+  "key": "H2sOgyHDD4tQ47p0"
+ },
+ "Louisiana Waterthrush": {
+  "status": "ok",
+  "eye": [
+   688,
+   164
+  ],
+  "tip": [
+   841,
+   173
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "louwat",
+  "key": "327809009"
+ },
+ "MacGillivray's Warbler": {
+  "status": "ok",
+  "eye": [
+   628,
+   109
+  ],
+  "tip": [
+   772,
+   116
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "macwar",
+  "key": "1UCiehEVvEUWrmZ3"
+ },
+ "Magnolia Warbler": {
+  "status": "ok",
+  "eye": [
+   734,
+   189
+  ],
+  "tip": [
+   854,
+   181
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "magwar",
+  "key": "76620557"
+ },
+ "Mallard": {
+  "status": "ok",
+  "eye": [
+   714,
+   184
+  ],
+  "tip": [
+   861,
+   274
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "mallar3",
+  "key": "442898452"
+ },
+ "Marbled Godwit": {
+  "status": "ok",
+  "eye": [
+   670,
+   202
+  ],
+  "tip": [
+   797,
+   401
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "margod",
+  "key": "362386465"
+ },
+ "Marbled Murrelet": {
+  "status": "ok",
+  "eye": [
+   658,
+   148
+  ],
+  "tip": [
+   818,
+   131
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "marmur",
+  "key": "187221194"
+ },
+ "Marsh Wren": {
+  "status": "ok",
+  "eye": [
+   633,
+   121
+  ],
+  "tip": [
+   782,
+   74
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "marwre",
+  "key": "323535318"
+ },
+ "Merlin": {
+  "status": "ok",
+  "eye": [
+   556,
+   81
+  ],
+  "tip": [
+   617,
+   110
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "merlin",
+  "key": "336198952"
+ },
+ "Mountain Bluebird": {
+  "status": "ok",
+  "eye": [
+   707,
+   139
+  ],
+  "tip": [
+   829,
+   150
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "moublu",
+  "key": "245267194"
+ },
+ "Mountain Chickadee": {
+  "status": "ok",
+  "eye": [
+   693,
+   258
+  ],
+  "tip": [
+   829,
+   279
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "mouchi",
+  "key": "264443940"
+ },
+ "Mourning Dove": {
+  "status": "ok",
+  "eye": [
+   701,
+   114
+  ],
+  "tip": [
+   786,
+   172
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "moudov",
+  "key": "339534392"
+ },
+ "Mourning Warbler": {
+  "status": "ok",
+  "eye": [
+   647,
+   304
+  ],
+  "tip": [
+   781,
+   347
+  ],
+  "width": 900,
+  "height": 676,
+  "code": "mouwar",
+  "key": "449678294"
+ },
+ "Mute Swan": {
+  "status": "ok",
+  "eye": [
+   722,
+   176
+  ],
+  "tip": [
+   800,
+   244
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "mutswa",
+  "key": "339456590"
+ },
+ "Nashville Warbler": {
+  "status": "ok",
+  "eye": [
+   489,
+   118
+  ],
+  "tip": [
+   561,
+   43
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "naswar",
+  "key": "37403566"
+ },
+ "Nelson's Sparrow": {
+  "status": "ok",
+  "eye": [
+   733,
+   157
+  ],
+  "tip": [
+   853,
+   191
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "nstspa",
+  "key": "169290049"
+ },
+ "Northern Cardinal": {
+  "status": "ok",
+  "eye": [
+   591,
+   171
+  ],
+  "tip": [
+   682,
+   205
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norcar",
+  "key": "339455598"
+ },
+ "Northern Flicker": {
+  "status": "ok",
+  "eye": [
+   584,
+   92
+  ],
+  "tip": [
+   735,
+   126
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norfli",
+  "key": "339621615"
+ },
+ "Northern Harrier": {
+  "status": "ok",
+  "eye": [
+   706,
+   496
+  ],
+  "tip": [
+   753,
+   535
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norhar2",
+  "key": "416811797"
+ },
+ "Northern Hawk Owl": {
+  "status": "ok",
+  "eye": [
+   484,
+   104
+  ],
+  "tip": [
+   483,
+   174
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "nohowl",
+  "key": "241591797"
+ },
+ "Northern Parula": {
+  "status": "ok",
+  "eye": [
+   682,
+   182
+  ],
+  "tip": [
+   837,
+   192
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norpar",
+  "key": "113407360"
+ },
+ "Northern Pintail": {
+  "status": "ok",
+  "eye": [
+   621,
+   198
+  ],
+  "tip": [
+   803,
+   276
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norpin",
+  "key": "43984369"
+ },
+ "Northern Pygmy-Owl": {
+  "status": "ok",
+  "eye": [
+   545,
+   137
+  ],
+  "tip": [
+   539,
+   230
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "nopowl",
+  "key": "363312301"
+ },
+ "Northern Rough-winged Swallow": {
+  "status": "ok",
+  "eye": [
+   585,
+   118
+  ],
+  "tip": [
+   671,
+   140
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "nrwswa",
+  "key": "339603231"
+ },
+ "Northern Saw-whet Owl": {
+  "status": "ok",
+  "eye": [
+   481,
+   114
+  ],
+  "tip": [
+   469,
+   209
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "nswowl",
+  "key": "52379975"
+ },
+ "Northern Shoveler": {
+  "status": "ok",
+  "eye": [
+   644,
+   218
+  ],
+  "tip": [
+   845,
+   302
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norsho",
+  "key": "391449647"
+ },
+ "Northern Shrike": {
+  "status": "ok",
+  "eye": [
+   562,
+   112
+  ],
+  "tip": [
+   698,
+   125
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norshr4",
+  "key": "RTWV5Wp3S8Iq7Ss3"
+ },
+ "Northern Waterthrush": {
+  "status": "ok",
+  "eye": [
+   703,
+   195
+  ],
+  "tip": [
+   827,
+   212
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "norwat",
+  "key": "447390743"
+ },
+ "Olive-sided Flycatcher": {
+  "status": "ok",
+  "eye": [
+   451,
+   103
+  ],
+  "tip": [
+   560,
+   112
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "olsfly",
+  "key": "433088027"
+ },
+ "Orange-crowned Warbler": {
+  "status": "ok",
+  "eye": [
+   707,
+   197
+  ],
+  "tip": [
+   847,
+   207
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "orcwar",
+  "key": "339595486"
+ },
+ "Orchard Oriole": {
+  "status": "ok",
+  "eye": [
+   708,
+   175
+  ],
+  "tip": [
+   834,
+   200
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "orcori",
+  "key": "YIKDtIXTLY6GbYKY"
+ },
+ "Osprey": {
+  "status": "ok",
+  "eye": [
+   498,
+   332
+  ],
+  "tip": [
+   530,
+   346
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "osprey",
+  "key": "339534655"
+ },
+ "Ovenbird": {
+  "status": "ok",
+  "eye": [
+   707,
+   172
+  ],
+  "tip": [
+   844,
+   159
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "ovenbi1",
+  "key": "370494089"
+ },
+ "Pacific Wren": {
+  "status": "ok",
+  "eye": [
+   599,
+   125
+  ],
+  "tip": [
+   780,
+   110
+  ],
+  "width": 900,
+  "height": 676,
+  "code": "pacwre1",
+  "key": "9s3HIp025HbHI3ls"
+ },
+ "Palm Warbler": {
+  "status": "ok",
+  "eye": [
+   687,
+   154
+  ],
+  "tip": [
+   816,
+   118
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "palwar",
+  "key": "339621036"
+ },
+ "Pectoral Sandpiper": {
+  "status": "ok",
+  "eye": [
+   582,
+   110
+  ],
+  "tip": [
+   739,
+   202
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "pecsan",
+  "key": "229203014"
+ },
+ "Peregrine Falcon": {
+  "status": "ok",
+  "eye": [
+   532,
+   87
+  ],
+  "tip": [
+   588,
+   117
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "perfal",
+  "key": "339583213"
+ },
+ "Philadelphia Vireo": {
+  "status": "ok",
+  "eye": [
+   688,
+   198
+  ],
+  "tip": [
+   828,
+   239
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "phivir",
+  "key": "339618663"
+ },
+ "Pied-billed Grebe": {
+  "status": "ok",
+  "eye": [
+   640,
+   200
+  ],
+  "tip": [
+   744,
+   223
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "pibgre",
+  "key": "339534364"
+ },
+ "Pileated Woodpecker": {
+  "status": "ok",
+  "eye": [
+   370,
+   106
+  ],
+  "tip": [
+   469,
+   58
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "pilwoo",
+  "key": "452234616"
+ },
+ "Pine Grosbeak": {
+  "status": "ok",
+  "eye": [
+   630,
+   92
+  ],
+  "tip": [
+   734,
+   94
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "pingro",
+  "key": "173642708"
+ },
+ "Pine Siskin": {
+  "status": "ok",
+  "eye": [
+   735,
+   279
+  ],
+  "tip": [
+   842,
+   311
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "pinsis",
+  "key": "107214108"
+ },
+ "Pine Warbler": {
+  "status": "ok",
+  "eye": [
+   651,
+   146
+  ],
+  "tip": [
+   811,
+   159
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "pinwar",
+  "key": "235937"
+ },
+ "Prairie Warbler": {
+  "status": "ok",
+  "eye": [
+   566,
+   134
+  ],
+  "tip": [
+   725,
+   113
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "prawar",
+  "key": "339593137"
+ },
+ "Prothonotary Warbler": {
+  "status": "ok",
+  "eye": [
+   675,
+   140
+  ],
+  "tip": [
+   836,
+   139
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "prowar",
+  "key": "191080234"
+ },
+ "Purple Finch": {
+  "status": "ok",
+  "eye": [
+   688,
+   121
+  ],
+  "tip": [
+   811,
+   148
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "purfin",
+  "key": "cpoHBMM5kkCeDxYv"
+ },
+ "Purple Martin": {
+  "status": "ok",
+  "eye": [
+   696,
+   163
+  ],
+  "tip": [
+   829,
+   184
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "purmar",
+  "key": "353076993"
+ },
+ "Red Crossbill": {
+  "status": "ok",
+  "eye": [
+   604,
+   104
+  ],
+  "tip": [
+   727,
+   149
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "redcro",
+  "key": "92108347"
+ },
+ "Red-bellied Woodpecker": {
+  "status": "ok",
+  "eye": [
+   327,
+   135
+  ],
+  "tip": [
+   426,
+   57
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rebwoo",
+  "key": "185102017"
+ },
+ "Red-breasted Nuthatch": {
+  "status": "ok",
+  "eye": [
+   674,
+   172
+  ],
+  "tip": [
+   844,
+   89
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rebnut",
+  "key": "339443031"
+ },
+ "Red-breasted Sapsucker": {
+  "status": "ok",
+  "eye": [
+   354,
+   140
+  ],
+  "tip": [
+   424,
+   56
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rebsap",
+  "key": "447955315"
+ },
+ "Red-eyed Vireo": {
+  "status": "ok",
+  "eye": [
+   690,
+   256
+  ],
+  "tip": [
+   821,
+   340
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "reevir1",
+  "key": "xLqgVwf2ICMYfUIF"
+ },
+ "Red-headed Woodpecker": {
+  "status": "ok",
+  "eye": [
+   447,
+   96
+  ],
+  "tip": [
+   552,
+   94
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rehwoo",
+  "key": "379153925"
+ },
+ "Red-naped Sapsucker": {
+  "status": "ok",
+  "eye": [
+   392,
+   98
+  ],
+  "tip": [
+   497,
+   64
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rensap",
+  "key": "12503017"
+ },
+ "Red-necked Grebe": {
+  "status": "ok",
+  "eye": [
+   653,
+   283
+  ],
+  "tip": [
+   833,
+   364
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rengre",
+  "key": "268550859"
+ },
+ "Red-necked Phalarope": {
+  "status": "ok",
+  "eye": [
+   662,
+   196
+  ],
+  "tip": [
+   799,
+   272
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "renpha",
+  "key": "95285409"
+ },
+ "Red-shouldered Hawk": {
+  "status": "ok",
+  "eye": [
+   555,
+   345
+  ],
+  "tip": [
+   594,
+   370
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "reshaw",
+  "key": "445856770"
+ },
+ "Red-tailed Hawk": {
+  "status": "ok",
+  "eye": [
+   472,
+   320
+  ],
+  "tip": [
+   538,
+   335
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rethaw",
+  "key": "446614530"
+ },
+ "Red-throated Loon": {
+  "status": "ok",
+  "eye": [
+   651,
+   152
+  ],
+  "tip": [
+   855,
+   152
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "retloo",
+  "key": "zGzd7ayjYVCHTXLI"
+ },
+ "Red-winged Blackbird": {
+  "status": "ok",
+  "eye": [
+   743,
+   122
+  ],
+  "tip": [
+   847,
+   169
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rewbla",
+  "key": "344575143"
+ },
+ "Redhead": {
+  "status": "ok",
+  "eye": [
+   575,
+   198
+  ],
+  "tip": [
+   759,
+   291
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "redhea",
+  "key": "180996917"
+ },
+ "Redpoll": {
+  "status": "ok",
+  "eye": [
+   689,
+   168
+  ],
+  "tip": [
+   800,
+   221
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "redpol1",
+  "key": "107180210"
+ },
+ "Ring-billed Gull": {
+  "status": "ok",
+  "eye": [
+   675,
+   118
+  ],
+  "tip": [
+   806,
+   164
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "ribgul",
+  "key": "394305334"
+ },
+ "Ring-necked Duck": {
+  "status": "ok",
+  "eye": [
+   684,
+   222
+  ],
+  "tip": [
+   859,
+   339
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rinduc",
+  "key": "431257693"
+ },
+ "Ring-necked Pheasant": {
+  "status": "ok",
+  "eye": [
+   712,
+   93
+  ],
+  "tip": [
+   789,
+   121
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rinphe1",
+  "key": "184617378"
+ },
+ "Rock Pigeon": {
+  "status": "ok",
+  "eye": [
+   580,
+   100
+  ],
+  "tip": [
+   662,
+   153
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rocpig",
+  "key": "339708078"
+ },
+ "Rock Ptarmigan": {
+  "status": "ok",
+  "eye": [
+   651,
+   101
+  ],
+  "tip": [
+   736,
+   112
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rocpta1",
+  "key": "429408669"
+ },
+ "Rock Wren": {
+  "status": "ok",
+  "eye": [
+   669,
+   149
+  ],
+  "tip": [
+   842,
+   119
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rocwre",
+  "key": "339539926"
+ },
+ "Rose-breasted Grosbeak": {
+  "status": "ok",
+  "eye": [
+   486,
+   87
+  ],
+  "tip": [
+   602,
+   121
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "robgro",
+  "key": "339609024"
+ },
+ "Rough-legged Hawk": {
+  "status": "ok",
+  "eye": [
+   527,
+   431
+  ],
+  "tip": [
+   568,
+   432
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rolhaw",
+  "key": "261407677"
+ },
+ "Ruby-crowned Kinglet": {
+  "status": "ok",
+  "eye": [
+   678,
+   270
+  ],
+  "tip": [
+   839,
+   226
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "ruckin",
+  "key": "448749998"
+ },
+ "Ruby-throated Hummingbird": {
+  "status": "ok",
+  "eye": [
+   526,
+   129
+  ],
+  "tip": [
+   734,
+   168
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rthhum",
+  "key": "339618487"
+ },
+ "Ruddy Duck": {
+  "status": "ok",
+  "eye": [
+   607,
+   243
+  ],
+  "tip": [
+   777,
+   347
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rudduc",
+  "key": "384435480"
+ },
+ "Ruddy Turnstone": {
+  "status": "ok",
+  "eye": [
+   731,
+   219
+  ],
+  "tip": [
+   842,
+   280
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rudtur",
+  "key": "IJwX3kC3jF7r8lL0"
+ },
+ "Ruffed Grouse": {
+  "status": "ok",
+  "eye": [
+   543,
+   97
+  ],
+  "tip": [
+   597,
+   98
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rufgro",
+  "key": "339539416"
+ },
+ "Rufous Hummingbird": {
+  "status": "ok",
+  "eye": [
+   446,
+   139
+  ],
+  "tip": [
+   635,
+   89
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rufhum",
+  "key": "190172582"
+ },
+ "Rusty Blackbird": {
+  "status": "ok",
+  "eye": [
+   661,
+   148
+  ],
+  "tip": [
+   800,
+   129
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "rusbla",
+  "key": "169948454"
+ },
+ "Sanderling": {
+  "status": "ok",
+  "eye": [
+   690,
+   193
+  ],
+  "tip": [
+   820,
+   279
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sander",
+  "key": "339539369"
+ },
+ "Sandhill Crane": {
+  "status": "ok",
+  "eye": [
+   534,
+   88
+  ],
+  "tip": [
+   621,
+   120
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sancra",
+  "key": "434178908"
+ },
+ "Savannah Sparrow": {
+  "status": "ok",
+  "eye": [
+   691,
+   168
+  ],
+  "tip": [
+   809,
+   181
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "savspa",
+  "key": "339592798"
+ },
+ "Say's Phoebe": {
+  "status": "ok",
+  "eye": [
+   667,
+   149
+  ],
+  "tip": [
+   804,
+   155
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "saypho",
+  "key": "339581509"
+ },
+ "Scarlet Tanager": {
+  "status": "ok",
+  "eye": [
+   705,
+   182
+  ],
+  "tip": [
+   833,
+   234
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "scatan",
+  "key": "qdFpdPJAJlMUwJtJ"
+ },
+ "Sedge Wren": {
+  "status": "ok",
+  "eye": [
+   540,
+   96
+  ],
+  "tip": [
+   668,
+   128
+  ],
+  "width": 900,
+  "height": 676,
+  "code": "sedwre1",
+  "key": "214895092"
+ },
+ "Semipalmated Plover": {
+  "status": "ok",
+  "eye": [
+   686,
+   174
+  ],
+  "tip": [
+   805,
+   227
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "semplo",
+  "key": "339592503"
+ },
+ "Semipalmated Sandpiper": {
+  "status": "ok",
+  "eye": [
+   679,
+   127
+  ],
+  "tip": [
+   803,
+   223
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "semsan",
+  "key": "9VChNjoIebIPt9iU"
+ },
+ "Sharp-shinned Hawk": {
+  "status": "ok",
+  "eye": [
+   460,
+   74
+  ],
+  "tip": [
+   503,
+   101
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "shshaw",
+  "key": "112860673"
+ },
+ "Sharp-tailed Grouse": {
+  "status": "ok",
+  "eye": [
+   594,
+   132
+  ],
+  "tip": [
+   682,
+   139
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "shtgro",
+  "key": "kbG6LpBB5QdxIiFL"
+ },
+ "Short-billed Dowitcher": {
+  "status": "ok",
+  "eye": [
+   626,
+   171
+  ],
+  "tip": [
+   767,
+   284
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "shbdow",
+  "key": "295197907"
+ },
+ "Short-billed Gull": {
+  "status": "ok",
+  "eye": [
+   653,
+   86
+  ],
+  "tip": [
+   758,
+   122
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "mewgul2",
+  "key": "212530632"
+ },
+ "Short-eared Owl": {
+  "status": "ok",
+  "eye": [
+   663,
+   124
+  ],
+  "tip": [
+   665,
+   212
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sheowl",
+  "key": "VKr4PZOAcikKOGH6"
+ },
+ "Snow Bunting": {
+  "status": "ok",
+  "eye": [
+   651,
+   107
+  ],
+  "tip": [
+   771,
+   134
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "snobun",
+  "key": "339592520"
+ },
+ "Snow Goose": {
+  "status": "ok",
+  "eye": [
+   588,
+   69
+  ],
+  "tip": [
+   687,
+   118
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "snogoo",
+  "key": "437389217"
+ },
+ "Solitary Sandpiper": {
+  "status": "ok",
+  "eye": [
+   647,
+   132
+  ],
+  "tip": [
+   792,
+   212
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "solsan",
+  "key": "339602231"
+ },
+ "Song Sparrow": {
+  "status": "ok",
+  "eye": [
+   721,
+   131
+  ],
+  "tip": [
+   831,
+   164
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sonspa",
+  "key": "339456170"
+ },
+ "Sora": {
+  "status": "ok",
+  "eye": [
+   671,
+   363
+  ],
+  "tip": [
+   765,
+   459
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sora",
+  "key": "219812804"
+ },
+ "Spotted Sandpiper": {
+  "status": "ok",
+  "eye": [
+   594,
+   123
+  ],
+  "tip": [
+   746,
+   191
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sposan",
+  "key": "339592775"
+ },
+ "Spotted Towhee": {
+  "status": "ok",
+  "eye": [
+   688,
+   179
+  ],
+  "tip": [
+   806,
+   212
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "spotow",
+  "key": "Eo47PkhSAHiZyNOG"
+ },
+ "Sprague's Pipit": {
+  "status": "ok",
+  "eye": [
+   618,
+   107
+  ],
+  "tip": [
+   767,
+   106
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sprpip",
+  "key": "202810534"
+ },
+ "Spruce Grouse": {
+  "status": "ok",
+  "eye": [
+   594,
+   81
+  ],
+  "tip": [
+   679,
+   87
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sprgro",
+  "key": "11386623"
+ },
+ "Steller's Jay": {
+  "status": "ok",
+  "eye": [
+   566,
+   135
+  ],
+  "tip": [
+   672,
+   167
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "stejay",
+  "key": "172546683"
+ },
+ "Summer Tanager": {
+  "status": "ok",
+  "eye": [
+   620,
+   120
+  ],
+  "tip": [
+   752,
+   159
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "sumtan",
+  "key": "339614377"
+ },
+ "Swainson's Hawk": {
+  "status": "ok",
+  "eye": [
+   459,
+   351
+  ],
+  "tip": [
+   496,
+   352
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "swahaw",
+  "key": "13361371"
+ },
+ "Swainson's Thrush": {
+  "status": "ok",
+  "eye": [
+   630,
+   128
+  ],
+  "tip": [
+   761,
+   97
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "swathr",
+  "key": "118229344"
+ },
+ "Swamp Sparrow": {
+  "status": "ok",
+  "eye": [
+   729,
+   176
+  ],
+  "tip": [
+   847,
+   205
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "swaspa",
+  "key": "38166197"
+ },
+ "Tennessee Warbler": {
+  "status": "ok",
+  "eye": [
+   670,
+   147
+  ],
+  "tip": [
+   830,
+   186
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "tenwar",
+  "key": "397063705"
+ },
+ "Thick-billed Longspur": {
+  "status": "ok",
+  "eye": [
+   669,
+   94
+  ],
+  "tip": [
+   807,
+   98
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "mcclon",
+  "key": "349782175"
+ },
+ "Townsend's Solitaire": {
+  "status": "ok",
+  "eye": [
+   650,
+   98
+  ],
+  "tip": [
+   763,
+   108
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "towsol",
+  "key": "339621828"
+ },
+ "Townsend's Warbler": {
+  "status": "ok",
+  "eye": [
+   727,
+   159
+  ],
+  "tip": [
+   850,
+   196
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "towwar",
+  "key": "2633055"
+ },
+ "Tree Swallow": {
+  "status": "ok",
+  "eye": [
+   654,
+   120
+  ],
+  "tip": [
+   754,
+   125
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "treswa",
+  "key": "335549357"
+ },
+ "Trumpeter Swan": {
+  "status": "ok",
+  "eye": [
+   717,
+   182
+  ],
+  "tip": [
+   806,
+   257
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "truswa",
+  "key": "320972323"
+ },
+ "Tufted Titmouse": {
+  "status": "ok",
+  "eye": [
+   724,
+   252
+  ],
+  "tip": [
+   832,
+   261
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "tuftit",
+  "key": "169894103"
+ },
+ "Tundra Swan": {
+  "status": "ok",
+  "eye": [
+   715,
+   164
+  ],
+  "tip": [
+   820,
+   263
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "tunswa",
+  "key": "AKom1aC695IZABRL"
+ },
+ "Upland Sandpiper": {
+  "status": "ok",
+  "eye": [
+   670,
+   116
+  ],
+  "tip": [
+   801,
+   160
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "uplsan",
+  "key": "297249244"
+ },
+ "Varied Thrush": {
+  "status": "ok",
+  "eye": [
+   701,
+   168
+  ],
+  "tip": [
+   836,
+   172
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "varthr",
+  "key": "112830018"
+ },
+ "Vaux's Swift": {
+  "status": "ok",
+  "eye": [
+   540,
+   269
+  ],
+  "tip": [
+   588,
+   271
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "vauswi",
+  "key": "339623423"
+ },
+ "Veery": {
+  "status": "ok",
+  "eye": [
+   600,
+   143
+  ],
+  "tip": [
+   761,
+   129
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "veery",
+  "key": "66ZuzQIMaBIWbBpH"
+ },
+ "Vesper Sparrow": {
+  "status": "ok",
+  "eye": [
+   642,
+   110
+  ],
+  "tip": [
+   757,
+   133
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "vesspa",
+  "key": "393498947"
+ },
+ "Violet-green Swallow": {
+  "status": "ok",
+  "eye": [
+   655,
+   109
+  ],
+  "tip": [
+   798,
+   135
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "vigswa",
+  "key": "7s3GbzSIWsWmRath"
+ },
+ "Virginia Rail": {
+  "status": "ok",
+  "eye": [
+   655,
+   121
+  ],
+  "tip": [
+   822,
+   217
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "virrai",
+  "key": "339592480"
+ },
+ "Warbling Vireo": {
+  "status": "ok",
+  "eye": [
+   637,
+   118
+  ],
+  "tip": [
+   774,
+   120
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "eawvir1",
+  "key": "39184781"
+ },
+ "Western Flycatcher": {
+  "status": "ok",
+  "eye": [
+   566,
+   148
+  ],
+  "tip": [
+   712,
+   157
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wesfly",
+  "key": "107471638"
+ },
+ "Western Grebe": {
+  "status": "ok",
+  "eye": [
+   627,
+   146
+  ],
+  "tip": [
+   794,
+   188
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wesgre",
+  "key": "ZHBE2IlxImi19IGU"
+ },
+ "Western Kingbird": {
+  "status": "ok",
+  "eye": [
+   680,
+   142
+  ],
+  "tip": [
+   826,
+   177
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "weskin",
+  "key": "39671647"
+ },
+ "Western Meadowlark": {
+  "status": "ok",
+  "eye": [
+   542,
+   94
+  ],
+  "tip": [
+   667,
+   74
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wesmea",
+  "key": "339581656"
+ },
+ "Western Tanager": {
+  "status": "ok",
+  "eye": [
+   723,
+   132
+  ],
+  "tip": [
+   845,
+   170
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "westan",
+  "key": "289912656"
+ },
+ "Western Wood-Pewee": {
+  "status": "ok",
+  "eye": [
+   607,
+   148
+  ],
+  "tip": [
+   738,
+   180
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wewpew",
+  "key": "95736689"
+ },
+ "Whimbrel": {
+  "status": "ok",
+  "eye": [
+   584,
+   99
+  ],
+  "tip": [
+   758,
+   165
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whimbr3",
+  "key": "339600754"
+ },
+ "White-breasted Nuthatch": {
+  "status": "ok",
+  "eye": [
+   536,
+   509
+  ],
+  "tip": [
+   637,
+   605
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whbnut",
+  "key": "339456281"
+ },
+ "White-crowned Sparrow": {
+  "status": "ok",
+  "eye": [
+   645,
+   130
+  ],
+  "tip": [
+   751,
+   125
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whcspa",
+  "key": "383612839"
+ },
+ "White-eyed Vireo": {
+  "status": "ok",
+  "eye": [
+   656,
+   155
+  ],
+  "tip": [
+   811,
+   158
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whevir",
+  "key": "339593093"
+ },
+ "White-rumped Sandpiper": {
+  "status": "ok",
+  "eye": [
+   703,
+   182
+  ],
+  "tip": [
+   836,
+   269
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whrsan",
+  "key": "XsZDxXdWDlYWYYZF"
+ },
+ "White-throated Sparrow": {
+  "status": "ok",
+  "eye": [
+   675,
+   154
+  ],
+  "tip": [
+   801,
+   170
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whtspa",
+  "key": "339455526"
+ },
+ "White-winged Crossbill": {
+  "status": "ok",
+  "eye": [
+   685,
+   129
+  ],
+  "tip": [
+   805,
+   198
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "whwcro",
+  "key": "353039022"
+ },
+ "Wild Turkey": {
+  "status": "ok",
+  "eye": [
+   606,
+   234
+  ],
+  "tip": [
+   662,
+   298
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wiltur",
+  "key": "31353610"
+ },
+ "Willet": {
+  "status": "ok",
+  "eye": [
+   602,
+   93
+  ],
+  "tip": [
+   744,
+   191
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "willet1",
+  "key": "348917357"
+ },
+ "Willow Flycatcher": {
+  "status": "ok",
+  "eye": [
+   472,
+   145
+  ],
+  "tip": [
+   601,
+   133
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wilfly",
+  "key": "26435499"
+ },
+ "Willow Ptarmigan": {
+  "status": "ok",
+  "eye": [
+   633,
+   94
+  ],
+  "tip": [
+   710,
+   113
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wilpta",
+  "key": "329495429"
+ },
+ "Wilson's Phalarope": {
+  "status": "ok",
+  "eye": [
+   684,
+   236
+  ],
+  "tip": [
+   776,
+   320
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wilpha",
+  "key": "381136722"
+ },
+ "Wilson's Snipe": {
+  "status": "ok",
+  "eye": [
+   561,
+   126
+  ],
+  "tip": [
+   735,
+   230
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wilsni1",
+  "key": "397384885"
+ },
+ "Wilson's Warbler": {
+  "status": "ok",
+  "eye": [
+   689,
+   295
+  ],
+  "tip": [
+   847,
+   249
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wlswar",
+  "key": "339618557"
+ },
+ "Winter Wren": {
+  "status": "ok",
+  "eye": [
+   623,
+   170
+  ],
+  "tip": [
+   786,
+   184
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "winwre3",
+  "key": "394612352"
+ },
+ "Wood Duck": {
+  "status": "ok",
+  "eye": [
+   742,
+   194
+  ],
+  "tip": [
+   840,
+   281
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "wooduc",
+  "key": "442702061"
+ },
+ "Wood Thrush": {
+  "status": "ok",
+  "eye": [
+   486,
+   96
+  ],
+  "tip": [
+   596,
+   82
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "woothr",
+  "key": "392565012"
+ },
+ "Yellow Rail": {
+  "status": "ok",
+  "eye": [
+   719,
+   208
+  ],
+  "tip": [
+   830,
+   249
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yelrai",
+  "key": "444939306"
+ },
+ "Yellow Warbler": {
+  "status": "ok",
+  "eye": [
+   665,
+   149
+  ],
+  "tip": [
+   814,
+   170
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yelwar1",
+  "key": "481360240"
+ },
+ "Yellow-bellied Flycatcher": {
+  "status": "ok",
+  "eye": [
+   533,
+   126
+  ],
+  "tip": [
+   695,
+   128
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yebfly",
+  "key": "339597119"
+ },
+ "Yellow-bellied Sapsucker": {
+  "status": "ok",
+  "eye": [
+   360,
+   111
+  ],
+  "tip": [
+   465,
+   66
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yebsap",
+  "key": "254906437"
+ },
+ "Yellow-billed Cuckoo": {
+  "status": "ok",
+  "eye": [
+   402,
+   82
+  ],
+  "tip": [
+   480,
+   71
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yebcuc",
+  "key": "339455760"
+ },
+ "Yellow-breasted Chat": {
+  "status": "ok",
+  "eye": [
+   602,
+   90
+  ],
+  "tip": [
+   720,
+   103
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yebcha",
+  "key": "421548126"
+ },
+ "Yellow-headed Blackbird": {
+  "status": "ok",
+  "eye": [
+   720,
+   110
+  ],
+  "tip": [
+   838,
+   144
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yehbla",
+  "key": "K26v3TSw05kLwPBm"
+ },
+ "Yellow-rumped Warbler": {
+  "status": "ok",
+  "eye": [
+   761,
+   183
+  ],
+  "tip": [
+   862,
+   198
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yerwar",
+  "key": "339456053"
+ },
+ "Yellow-throated Vireo": {
+  "status": "ok",
+  "eye": [
+   678,
+   242
+  ],
+  "tip": [
+   830,
+   218
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yetvir",
+  "key": "287845633"
+ },
+ "Yellow-throated Warbler": {
+  "status": "ok",
+  "eye": [
+   553,
+   101
+  ],
+  "tip": [
+   686,
+   117
+  ],
+  "width": 900,
+  "height": 675,
+  "code": "yetwar",
+  "key": "MxIjWCdSox4YpwRt"
+ }
+}

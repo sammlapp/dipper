@@ -1,3 +1,7 @@
+Prompt
+
+draw a panel with "headshot" illustrations of these bird species, with accurate anatomy, plumage, and field marks. Lay them out in a grid on a near-white background with whitespace separating each one, ensuring enough spacing that they can be cropped cleanly without cross-species contamination. Keep the style, background, and layout of the grid consistent across panels and matching the first set of panels you created. Species:
+
 ## HawkEars species (235)
 
 ### Batch 1
@@ -307,7 +311,6 @@
 - [x] Yellow-headed Blackbird — *Xanthocephalus xanthocephalus*
 - [x] Yellow-throated Vireo — *Vireo flavifrons*
 
-
 ## Neotropical / other (pasted list) (33)
 
 ### Batch 1
@@ -354,7 +357,6 @@
 - [ ] Andean Cock-of-the-rock — *Rupicola peruvianus*
 - [ ] Tatama Tapaculo — *Scytalopus alvarezlopezi*
 - [ ] Toucan Barbet — *Semnornis ramphastinus*
-
 
 ## Hawaiian species (74)
 
@@ -456,10 +458,8 @@
 - [ ] Laysan honeycreeper — *Himatione fraithii* (EX)
 - [ ] Poʻouli — *Melamprosops phaeosoma* (EX)
 
-
 ## Other (1)
 
 ### Batch 1
 
 - [ ] Spotted Owl — *Strix occidentalis*
-

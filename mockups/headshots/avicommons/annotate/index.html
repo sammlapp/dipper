@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Headshot annotation</title>
+<style>
+  :root { --bg: #14161b; --panel: #1d2027; --line: #2d323c; --text: #e6e8ec; --muted: #8b93a1; --eye: #ff4d4d; --tip: #3db8ff; --box: #ffd23f; --ok: #3f9d5a; --skip: #8b93a1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 250px 1fr; background: var(--bg); color: var(--text); font: 14px -apple-system, system-ui, sans-serif; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  aside input { margin: 10px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  #list { overflow-y: auto; flex: 1; }
+  #list div { padding: 5px 12px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  #list div:hover { background: #262a33; }
+  #list div.cur { background: #2f3542; }
+  #list i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+  #list i.ok { background: var(--ok); border-color: var(--ok); }
+  #list i.skip { background: var(--skip); border-color: var(--skip); }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  header { padding: 10px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; }
+  header .meta { color: var(--muted); font-size: 12.5px; }
+  header .prog { margin-left: auto; color: var(--muted); font-size: 12.5px; }
+  #body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 190px; }
+  #stage { position: relative; min-height: 0; display: grid; place-items: center; padding: 12px; }
+  #wrap { position: relative; display: inline-block; line-height: 0; cursor: crosshair; }
+  #photo { max-width: calc(100vw - 250px - 190px - 40px); max-height: calc(100vh - 130px); display: block; user-select: none; -webkit-user-drag: none; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #side { padding: 14px 14px 14px 0; display: flex; flex-direction: column; gap: 12px; color: var(--muted); font-size: 12.5px; }
+  #preview { width: 132px; height: 132px; border-radius: 12px; background: #f6f1e7; box-shadow: 0 0 0 2px #555; }
+  #side b { color: var(--text); }
+  kbd { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 11.5px ui-monospace, monospace; color: var(--text); }
+  .step { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  #warn { color: #ff8f6b; min-height: 1.2em; }
+  #status { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: var(--muted); }
+  label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<aside>
+  <input id="filter" placeholder="Filter species (press /)" autocomplete="off">
+  <div id="list"></div>
+</aside>
+<main>
+  <header>
+    <h1 id="name"></h1>
+    <span class="meta" id="meta"></span>
+    <span class="prog" id="prog"></span>
+  </header>
+  <div id="body">
+    <div id="stage"><div id="wrap"><img id="photo" alt=""><svg id="overlay"></svg></div></div>
+    <div id="side">
+      <canvas id="preview" width="264" height="264"></canvas>
+      <div id="warn"></div>
+      <div class="step"><span class="dot" style="background:var(--eye)"></span><b>1.</b> click the <b>eye</b></div>
+      <div class="step"><span class="dot" style="background:var(--tip)"></span><b>2.</b> click the <b>bill tip</b></div>
+      <div>The bird may face either way; the crop is flipped to face right.</div>
+      <div><kbd>S</kbd> skip (no usable photo)<br><kbd>Backspace</kbd> redo this one<br><kbd>←</kbd> <kbd>→</kbd> previous / next<br><kbd>N</kbd> next unannotated<br><kbd>/</kbd> filter</div>
+      <label><input type="checkbox" id="auto" checked> advance after bill click</label>
+    </div>
+  </div>
+</main>
+<div id="status"></div>
+<script src="species.js"></script>
+<script>
+// Crop geometry: the crop is a square whose side is SIDE_PER_BILL times the eye-to-bill-tip distance,
+// with the eye at (EYE_X, EYE_Y) of the square (fractions measured from the top-left, after flipping to face right).
+const SIDE_PER_BILL = 2.4, EYE_X = 0.46, EYE_Y = 0.38;
+const photoUrl = s => `https://static.avicommons.org/${s.code}-${s.key}-900.jpg`;
+
+const $ = id => document.getElementById(id);
+const photo = $('photo'), overlay = $('overlay'), preview = $('preview'), pctx = preview.getContext('2d');
+let annotations = {}, index = 0, clicks = [], saveTimer = null;
+
+function geometry(eye, tip, w) {
+  const flip = tip[0] < eye[0];
+  const dist = Math.hypot(tip[0] - eye[0], tip[1] - eye[1]);
+  const side = SIDE_PER_BILL * dist;
+  const ex = flip ? w - eye[0] : eye[0];          // eye x in the flipped (facing-right) frame
+  const x0f = ex - EYE_X * side;
+  const x0 = flip ? w - (x0f + side) : x0f;       // back to original image coordinates
+  return { flip, side, x0, y0: eye[1] - EYE_Y * side };
+}
+
+function svg(tag, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+  return el;
+}
+
+function draw() {
+  const s = SPECIES[index], a = annotations[s.name];
+  const w = photo.naturalWidth, h = photo.naturalHeight;
+  overlay.replaceChildren();
+  overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  pctx.clearRect(0, 0, preview.width, preview.height);
+  $('warn').textContent = '';
+  const eye = clicks[0] || (a && a.eye), tip = clicks[1] || (a && a.tip);
+  const mark = (p, color) => overlay.append(svg('circle', { cx: p[0], cy: p[1], r: w / 160, fill: 'none', stroke: color, 'stroke-width': w / 300 }),
+                                            svg('circle', { cx: p[0], cy: p[1], r: w / 700, fill: color }));
+  if (eye) mark(eye, 'var(--eye)');
+  if (tip) mark(tip, 'var(--tip)');
+  if (eye && tip) {
+    const g = geometry(eye, tip, w);
+    overlay.append(svg('line', { x1: eye[0], y1: eye[1], x2: tip[0], y2: tip[1], stroke: 'var(--tip)', 'stroke-width': w / 500 }));
+    const outside = g.x0 < 0 || g.y0 < 0 || g.x0 + g.side > w || g.y0 + g.side > h;
+    overlay.append(svg('rect', { x: g.x0, y: g.y0, width: g.side, height: g.side, fill: 'none',
+      stroke: outside ? '#ff8f6b' : 'var(--box)', 'stroke-width': w / 300, 'stroke-dasharray': outside ? `${w / 60} ${w / 100}` : '' }));
+    if (outside) $('warn').textContent = 'Crop extends past the photo edge.';
+    pctx.save();
+    if (g.flip) { pctx.translate(preview.width, 0); pctx.scale(-1, 1); }
+    pctx.drawImage(photo, g.x0, g.y0, g.side, g.side, 0, 0, preview.width, preview.height);
+    pctx.restore();
+  }
+}
+
+function show(i) {
+  index = Math.max(0, Math.min(SPECIES.length - 1, i));
+  clicks = [];
+  const s = SPECIES[index];
+  $('name').textContent = s.name;
+  $('meta').textContent = `${s.photo_name !== s.name ? 'photo: ' + s.photo_name + ' · ' : ''}${s.by} · ${s.license}`;
+  photo.onload = draw;
+  photo.src = photoUrl(s);
+  for (let k = 1; k <= 3; k++) if (SPECIES[index + k]) new Image().src = photoUrl(SPECIES[index + k]);
+  renderList();
+  updateProgress();
+  const cur = $('list').querySelector('.cur');
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function updateProgress() {
+  const done = Object.values(annotations).filter(a => a.status === 'ok').length;
+  const skipped = Object.values(annotations).filter(a => a.status === 'skip').length;
+  $('prog').textContent = `${index + 1} / ${SPECIES.length} · ${done} annotated · ${skipped} skipped`;
+}
+
+function renderList() {
+  const q = $('filter').value.trim().toLowerCase();
+  const list = $('list');
+  list.replaceChildren(...SPECIES.map((s, i) => [s, i]).filter(([s]) => s.name.toLowerCase().includes(q)).map(([s, i]) => {
+    const row = document.createElement('div');
+    row.className = i === index ? 'cur' : '';
+    const dot = document.createElement('i');
+    dot.className = (annotations[s.name] || {}).status || '';
+    row.append(dot, s.name);
+    row.onclick = () => show(i);
+    return row;
+  }));
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  $('status').textContent = 'saving…';
+  saveTimer = setTimeout(async () => {
+    try {
+      const res = await fetch('/annotations.json', { method: 'POST', body: JSON.stringify(annotations, null, 1) });
+      $('status').textContent = res.ok ? 'saved' : `save failed (${res.status})`;
+    } catch (err) {
+      $('status').textContent = 'save failed: ' + err.message;
+    }
+  }, 300);
+}
+
+function commit(entry) {
+  annotations[SPECIES[index].name] = entry;
+  save();
+  updateProgress();
+  renderList();
+}
+
+$('wrap').addEventListener('click', ev => {
+  const r = photo.getBoundingClientRect();
+  const p = [(ev.clientX - r.left) / r.width * photo.naturalWidth, (ev.clientY - r.top) / r.height * photo.naturalHeight];
+  if (clicks.length === 2) clicks = [];
+  clicks.push(p);
+  if (clicks.length === 2) {
+    commit({ status: 'ok', eye: clicks[0].map(Math.round), tip: clicks[1].map(Math.round), width: photo.naturalWidth, height: photo.naturalHeight,
+             code: SPECIES[index].code, key: SPECIES[index].key });
+    if ($('auto').checked) setTimeout(() => show(index + 1), 350);
+  }
+  draw();
+});
+
+function skip() { commit({ status: 'skip', code: SPECIES[index].code, key: SPECIES[index].key }); show(index + 1); }
+function redo() { delete annotations[SPECIES[index].name]; clicks = []; save(); updateProgress(); renderList(); draw(); }
+function nextTodo() {
+  for (let k = 1; k <= SPECIES.length; k++) {
+    const i = (index + k) % SPECIES.length;
+    if (!annotations[SPECIES[i].name]) return show(i);
+  }
+}
+
+document.addEventListener('keydown', ev => {
+  if (ev.target === $('filter')) { if (ev.key === 'Escape' || ev.key === 'Enter') ev.target.blur(); return; }
+  if (ev.metaKey || ev.ctrlKey) return;
+  const key = ev.key.toLowerCase();
+  if (key === 'arrowright' || key === 'enter') show(index + 1);
+  else if (key === 'arrowleft') show(index - 1);
+  else if (key === 's') skip();
+  else if (key === 'backspace') redo();
+  else if (key === 'n') nextTodo();
+  else if (key === '/') { ev.preventDefault(); $('filter').focus(); }
+});
+$('filter').addEventListener('input', renderList);
+
+(async () => {
+  try { annotations = await (await fetch('/annotations.json')).json(); }
+  catch (err) { $('status').textContent = 'no save server (run serve.py): ' + err.message; }
+  const first = SPECIES.findIndex(s => !annotations[s.name]);
+  show(first < 0 ? 0 : first);
+})();
+</script>
+</body>
+</html>
