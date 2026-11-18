@@ -1,0 +1,26 @@
+{
+ "black-necked-stilt": {
+  "matched": "Himantopus mexicanus",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "by": "Edwin Price",
+  "url": "https://images.phylopic.org/images/5285ada3-bf4e-4901-8e39-b3366d27aa56/vector.svg"
+ },
+ "black-throated-blue-warbler": {
+  "matched": "Setophaga",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "magnolia-warbler": {
+  "matched": "Setophaga magnolia",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "golden-winged-warbler": {
+  "matched": "Parulidae",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/e6792a0c-6baf-41e8-8b51-eaf00cc7d6f5/vector.svg"
+ }
+}

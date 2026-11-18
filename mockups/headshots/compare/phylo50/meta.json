@@ -1,0 +1,379 @@
+{
+ "Acadian Flycatcher": {
+  "slug": "acadian-flycatcher",
+  "sci": "Empidonax virescens",
+  "level": "none"
+ },
+ "American Golden-Plover": {
+  "slug": "american-golden-plover",
+  "sci": "Pluvialis dominica",
+  "matched": "Pluvialis",
+  "level": "genus",
+  "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "by": "Emily Willoughby",
+  "url": "https://images.phylopic.org/images/a861cc3b-4940-4b80-84d7-5d1b07ba6a28/vector.svg"
+ },
+ "American Three-toed Woodpecker": {
+  "slug": "american-three-toed-woodpecker",
+  "sci": "Picoides dorsalis",
+  "matched": "Picoides dorsalis",
+  "level": "species",
+  "license": "https://creativecommons.org/licenses/by/3.0/",
+  "by": "Gareth Monger",
+  "url": "https://images.phylopic.org/images/d06e801f-665b-4bda-bbe5-345c9eb6ba0c/vector.svg"
+ },
+ "Baird's Sparrow": {
+  "slug": "bairds-sparrow",
+  "sci": "Centronyx bairdii",
+  "level": "none"
+ },
+ "Bell's Vireo": {
+  "slug": "bells-vireo",
+  "sci": "Vireo bellii",
+  "matched": "Vireo",
+  "level": "genus",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "by": "Caleb Gordon",
+  "url": "https://images.phylopic.org/images/86539c8f-a49e-4ccf-8be4-dc848d78ed8d/vector.svg"
+ },
+ "Black-and-white Warbler": {
+  "slug": "black-and-white-warbler",
+  "sci": "Mniotilta varia",
+  "matched": "Mniotilta varia",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Jason Dilworth",
+  "url": "https://images.phylopic.org/images/076f4f45-4b4f-4982-a04f-7b133e3b0464/vector.svg"
+ },
+ "Black-throated Blue Warbler": {
+  "slug": "black-throated-blue-warbler",
+  "sci": "Setophaga caerulescens",
+  "matched": "Setophaga",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "Blue-winged Warbler": {
+  "slug": "blue-winged-warbler",
+  "sci": "Vermivora cyanoptera",
+  "level": "none"
+ },
+ "Brewer's Sparrow": {
+  "slug": "brewers-sparrow",
+  "sci": "Spizella breweri",
+  "matched": "Spizella",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/c67e67ab-cd83-4b15-b7ca-203591d05d96/vector.svg"
+ },
+ "California Gull": {
+  "slug": "california-gull",
+  "sci": "Larus californicus",
+  "matched": "Larus",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Sharon Wegner-Larsen",
+  "url": "https://images.phylopic.org/images/0871b630-2dcd-4d35-b0a4-6a6551140553/vector.svg"
+ },
+ "Caspian Tern": {
+  "slug": "caspian-tern",
+  "sci": "Hydroprogne caspia",
+  "matched": "Hydroprogne caspia",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/834a54ad-faa8-4242-baf3-0b2e739258e5/vector.svg"
+ },
+ "Chestnut-sided Warbler": {
+  "slug": "chestnut-sided-warbler",
+  "sci": "Setophaga pensylvanica",
+  "matched": "Setophaga",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "Common Gallinule": {
+  "slug": "common-gallinule",
+  "sci": "Gallinula galeata",
+  "matched": "Gallinula",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/c3551df6-2dfc-4b84-b8b3-aa59fbb272bd/vector.svg"
+ },
+ "Common Poorwill": {
+  "slug": "common-poorwill",
+  "sci": "Phalaenoptilus nuttallii",
+  "level": "none"
+ },
+ "Double-crested Cormorant": {
+  "slug": "double-crested-cormorant",
+  "sci": "Nannopterum auritum",
+  "matched": "Nannopterum auritum",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/4509d2cf-7f91-4423-8cc3-1617dc311300/vector.svg"
+ },
+ "Eastern Screech-Owl": {
+  "slug": "eastern-screech-owl",
+  "sci": "Megascops asio",
+  "matched": "Megascops asio",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Jason Dilworth",
+  "url": "https://images.phylopic.org/images/287a0319-b793-4638-8b16-93839522a91e/vector.svg"
+ },
+ "Fish Crow": {
+  "slug": "fish-crow",
+  "sci": "Corvus ossifragus",
+  "matched": "Corvus",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Peileppe",
+  "url": "https://images.phylopic.org/images/2db31c7c-b0a9-460f-807e-da9181f21cf6/vector.svg"
+ },
+ "Golden-crowned Kinglet": {
+  "slug": "golden-crowned-kinglet",
+  "sci": "Regulus satrapa",
+  "matched": "Regulus",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Ferran Sayol",
+  "url": "https://images.phylopic.org/images/7a3cb468-5bc2-4f9a-823a-f81aefd3d575/vector.svg"
+ },
+ "Great Egret": {
+  "slug": "great-egret",
+  "sci": "Ardea alba",
+  "matched": "Ardea alba",
+  "level": "species",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "by": "JJ Harrison",
+  "url": "https://images.phylopic.org/images/221a4f65-d161-49ea-b1a8-a7f3a8a7e7cb/vector.svg"
+ },
+ "Hammond's Flycatcher": {
+  "slug": "hammonds-flycatcher",
+  "sci": "Empidonax hammondii",
+  "level": "none"
+ },
+ "Horned Lark": {
+  "slug": "horned-lark",
+  "sci": "Eremophila alpestris",
+  "matched": "Eremophila alpestris",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/4b69318d-2c1f-43bc-9d12-1bfd5cc03f9f/vector.svg"
+ },
+ "Kirtland's Warbler": {
+  "slug": "kirtlands-warbler",
+  "sci": "Setophaga kirtlandii",
+  "matched": "Setophaga",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "Least Sandpiper": {
+  "slug": "least-sandpiper",
+  "sci": "Calidris minutilla",
+  "matched": "Calidris",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Edwin Price",
+  "url": "https://images.phylopic.org/images/3813ebf5-b823-4f08-b05c-076fa09426e5/vector.svg"
+ },
+ "Long-eared Owl": {
+  "slug": "long-eared-owl",
+  "sci": "Asio otus",
+  "matched": "Asio otus",
+  "level": "species",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "by": "hedera.baltica",
+  "url": "https://images.phylopic.org/images/4d807333-2126-4922-946a-1f9ec23aca56/vector.svg"
+ },
+ "Marbled Murrelet": {
+  "slug": "marbled-murrelet",
+  "sci": "Brachyramphus marmoratus",
+  "matched": "Brachyramphus marmoratus",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Mat\u00edas Mu\u00f1oz",
+  "url": "https://images.phylopic.org/images/03d85eae-5489-4014-9d6d-d74c28200cf0/vector.svg"
+ },
+ "Mute Swan": {
+  "slug": "mute-swan",
+  "sci": "Cygnus olor",
+  "matched": "Cygnus olor",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "An Ignorant Atheist",
+  "url": "https://images.phylopic.org/images/05cd7d8c-6b2c-4b97-b7b8-053559019eeb/vector.svg"
+ },
+ "Northern Parula": {
+  "slug": "northern-parula",
+  "sci": "Setophaga americana",
+  "matched": "Setophaga americana",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/facd378e-54ac-4307-8ba0-d3172ccdf464/vector.svg"
+ },
+ "Northern Waterthrush": {
+  "slug": "northern-waterthrush",
+  "sci": "Parkesia noveboracensis",
+  "matched": "Parkesia",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/400015ad-67f0-46d4-87b1-abfc7305d66b/vector.svg"
+ },
+ "Palm Warbler": {
+  "slug": "palm-warbler",
+  "sci": "Setophaga palmarum",
+  "matched": "Setophaga",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "Pine Siskin": {
+  "slug": "pine-siskin",
+  "sci": "Spinus pinus",
+  "matched": "Carduelis",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Andy Wilson",
+  "url": "https://images.phylopic.org/images/4a4885cb-2ab5-432d-bed7-db7dc0445018/vector.svg"
+ },
+ "Red-bellied Woodpecker": {
+  "slug": "red-bellied-woodpecker",
+  "sci": "Melanerpes carolinus",
+  "matched": "Melanerpes carolinus",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Jason Dilworth",
+  "url": "https://images.phylopic.org/images/113eb033-aa74-475c-b0ba-5bf9caf8d794/vector.svg"
+ },
+ "Red-necked Phalarope": {
+  "slug": "red-necked-phalarope",
+  "sci": "Phalaropus lobatus",
+  "matched": "Phalaropus lobatus",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Oscar G. Miranda",
+  "url": "https://images.phylopic.org/images/9bfb8270-43ce-46b9-b2ee-5b3d3baf384a/vector.svg"
+ },
+ "Ring-billed Gull": {
+  "slug": "ring-billed-gull",
+  "sci": "Larus delawarensis",
+  "matched": "Larus delawarensis",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Jason Dilworth",
+  "url": "https://images.phylopic.org/images/404d3b71-d39f-420a-9728-aecfc21e5a1b/vector.svg"
+ },
+ "Ruddy Duck": {
+  "slug": "ruddy-duck",
+  "sci": "Oxyura jamaicensis",
+  "matched": "Oxyura jamaicensis",
+  "level": "species",
+  "license": "https://creativecommons.org/licenses/by-nc/3.0/",
+  "by": "Gabriela Palomo-Munoz",
+  "url": "https://images.phylopic.org/images/396e8da0-426f-49a4-8f17-f5114c7a8260/vector.svg"
+ },
+ "Savannah Sparrow": {
+  "slug": "savannah-sparrow",
+  "sci": "Passerculus sandwichensis",
+  "matched": "Passerculus sandwichensis",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Caleb M. Gordon",
+  "url": "https://images.phylopic.org/images/83f3bb6b-ccd1-4615-bc26-3d5a381dfa9c/vector.svg"
+ },
+ "Sharp-tailed Grouse": {
+  "slug": "sharp-tailed-grouse",
+  "sci": "Tympanuchus phasianellus",
+  "matched": "Tympanuchus",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "by": "Samantha Straus",
+  "url": "https://images.phylopic.org/images/6ebe88e0-0e5c-4f76-85fb-6427aee1d741/vector.svg"
+ },
+ "Song Sparrow": {
+  "slug": "song-sparrow",
+  "sci": "Melospiza melodia",
+  "matched": "Melospiza melodia",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Jason Dilworth",
+  "url": "https://images.phylopic.org/images/db541de1-beeb-4d25-b207-81c29f4572dd/vector.svg"
+ },
+ "Summer Tanager": {
+  "slug": "summer-tanager",
+  "sci": "Piranga rubra",
+  "level": "none"
+ },
+ "Townsend's Warbler": {
+  "slug": "townsends-warbler",
+  "sci": "Setophaga townsendi",
+  "matched": "Setophaga",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ },
+ "Vaux's Swift": {
+  "slug": "vauxs-swift",
+  "sci": "Chaetura vauxi",
+  "matched": "Chaetura",
+  "level": "genus",
+  "license": "https://creativecommons.org/licenses/by-nc/3.0/",
+  "by": "Gabriela Palomo-Munoz",
+  "url": "https://images.phylopic.org/images/7b090d05-1244-4d11-a7fb-68870152d3b9/vector.svg"
+ },
+ "Western Grebe": {
+  "slug": "western-grebe",
+  "sci": "Aechmophorus occidentalis",
+  "matched": "Aechmophorus occidentalis",
+  "level": "species",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": null,
+  "url": "https://images.phylopic.org/images/725bea68-c647-4220-829b-f4e5fc8c097c/vector.svg"
+ },
+ "White-eyed Vireo": {
+  "slug": "white-eyed-vireo",
+  "sci": "Vireo griseus",
+  "matched": "Vireo",
+  "level": "genus",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "by": "Caleb Gordon",
+  "url": "https://images.phylopic.org/images/86539c8f-a49e-4ccf-8be4-dc848d78ed8d/vector.svg"
+ },
+ "Wilson's Phalarope": {
+  "slug": "wilsons-phalarope",
+  "sci": "Phalaropus tricolor",
+  "matched": "Phalaropus",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Oscar G. Miranda",
+  "url": "https://images.phylopic.org/images/9bfb8270-43ce-46b9-b2ee-5b3d3baf384a/vector.svg"
+ },
+ "Yellow-bellied Flycatcher": {
+  "slug": "yellow-bellied-flycatcher",
+  "sci": "Empidonax flaviventris",
+  "level": "none"
+ },
+ "Yellow-throated Warbler": {
+  "slug": "yellow-throated-warbler",
+  "sci": "Setophaga dominica",
+  "matched": "Setophaga",
+  "level": "genus",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "by": "Dylan GE Gomes",
+  "url": "https://images.phylopic.org/images/6310e004-20ed-4cca-a436-99280568f7e1/vector.svg"
+ }
+}
