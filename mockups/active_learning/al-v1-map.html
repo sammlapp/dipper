@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V1 · Embedding map — active learning</title>
+<link rel="stylesheet" href="al.css">
+<style>
+  .main { flex: 1; display: flex; min-height: 0; }
+  .mapwrap { position: relative; flex: 1; min-width: 0; background: #f8fafb; }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  #map.lasso { cursor: crosshair; }
+  .maptools { position: absolute; top: 12px; left: 14px; display: flex; gap: 10px; align-items: center; }
+  .maptools .lab { color: var(--muted); font-size: 12px; margin-right: -4px; }
+  .legend { position: absolute; left: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.85); padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); }
+  .legend .ramp { width: 110px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(213,220,228), rgb(92,160,200), rgb(200,40,90)); }
+  .legend .shapes { display: flex; gap: 10px; margin-left: 8px; }
+  .hint { position: absolute; right: 14px; bottom: 12px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.85); padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); }
+  #tip { position: absolute; pointer-events: none; display: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 11.5px; z-index: 5; }
+  #tip .row { display: flex; justify-content: space-between; margin-top: 4px; gap: 14px; }
+  aside { width: 400px; flex: none; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  #focus { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #focus .empty { color: var(--muted); padding: 22px 6px; text-align: center; line-height: 1.5; }
+  .frow { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
+  .ring { margin-top: 10px; padding: 8px 10px; background: #f3f6f9; border-radius: 8px; }
+  .ring input { width: 100%; accent-color: var(--accent); }
+  #queue { flex: 1; overflow: auto; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; }
+  .qc { border: 1px solid var(--line); border-radius: 8px; padding: 5px; background: #fff; }
+  .qc.hov { border-color: var(--accent); background: #f0fbf9; }
+  .qc canvas { width: 100%; height: auto; }
+  .qc .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 11.5px; }
+  .qc .lbl button { padding: 2px 7px; }
+  .bulk { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); background: #f8fafb; }
+  .bulk .grow { flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Dipper<span>Active learning · V1 Map</span></div>
+  <div class="cls">Class: <b id="cls"></b></div>
+  <div class="stats">
+    <span><span class="dotp"></span><b id="nPos">0</b> yes</span>
+    <span><span class="dotn"></span><b id="nNeg">0</b> no</span>
+    <span><span class="dotu"></span><b id="nUnc">0</b> unsure</span>
+    <span>model AP <b id="nAp">–</b> <small id="nApDelta"></small></span>
+    <button id="undo">↶ Undo</button>
+  </div>
+</header>
+<div class="sim-note">Mock-up: the map is a 2-D stand-in for the embedding space and the classifier is simulated, so labelling really does re-score the pool.</div>
+
+<div class="main">
+  <div class="mapwrap">
+    <canvas id="map"></canvas>
+    <div class="maptools">
+      <div class="segctl" id="toolSeg"><button data-t="pan" class="on">✋ Pan</button><button data-t="lasso">◌ Lasso</button></div>
+      <span class="lab">Colour</span>
+      <div class="segctl" id="colSeg"><button data-c="score" class="on">Score</button><button data-c="site">Site</button><button data-c="truth">Truth (demo)</button></div>
+      <button id="reset">Fit view</button>
+    </div>
+    <div class="legend">
+      <span>low</span><span class="ramp"></span><span>high score</span>
+      <span class="shapes"><span><b style="color:#15803d">●</b> yes</span><span><b style="color:#b91c1c">✕</b> no</span><span><b style="color:#b45309">◆</b> unsure</span></span>
+    </div>
+    <div class="hint"><span class="kbd">Hover</span> a point + <span class="kbd">Y</span>/<span class="kbd">N</span>/<span class="kbd">U</span> · <span class="kbd">click</span> to inspect · wheel zooms · lasso to grab a region</div>
+    <div id="tip"></div>
+  </div>
+
+  <aside>
+    <div id="focus"></div>
+    <div class="tabs" id="tabs">
+      <button data-tab="near" class="on" title="Raw similarity search: unlabeled clips closest to any of your yes-examples">Similar to yes</button>
+      <button data-tab="unc" title="Classifier is least sure — most informative to label">Uncertain</button>
+      <button data-tab="top" title="Highest classifier score">Top scored</button>
+      <button data-tab="sel" id="selTab">Lasso (0)</button>
+    </div>
+    <div id="queue"></div>
+    <div class="bulk">
+      <span class="muted">This page:</span>
+      <button id="pageYes" class="lbl"><span class="y" style="color:var(--pos);font-weight:700">✓ all yes</span></button>
+      <button id="pageNo"><span style="color:var(--neg);font-weight:700">✗ all no</span></button>
+      <span class="grow"></span>
+      <button id="more">Next page ›</button>
+    </div>
+  </aside>
+</div>
+
+<script src="al-common.js"></script>
+<script>
+(() => {
+  const pool = AL.makePool(), N = pool.length;
+  document.getElementById('cls').textContent = AL.TARGET;
+  const labels = new Map(), undoStack = [];
+  let scores, prevAp = null, order = [];
+  let tool = 'pan', colorMode = 'score', tab = 'near', page = 0;
+  let focusId = null, hoverId = null, ringR = 0.07;
+  const selection = new Set();
+  let view = { k: 1, tx: 0, ty: 0 }, lassoPts = null, drag = null;
+
+  const seed = AL.pickSeed(pool);
+  labels.set(seed.id, { v: 1, w: 1 });
+  focusId = seed.id;
+
+  const cv = document.getElementById('map'), ctx = cv.getContext('2d');
+  let W = 0, H = 0; const PAD = 36;
+  function resize() {
+    const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); draw();
+  }
+  new ResizeObserver(resize).observe(cv);
+
+  const sx = (c) => (PAD + c.x * (W - 2 * PAD)) * view.k + view.tx;
+  const sy = (c) => (PAD + (1 - c.y) * (H - 2 * PAD)) * view.k + view.ty;
+
+  function refit() {
+    scores = AL.fit(pool, labels);
+    const ev = AL.evalScores(pool, scores);
+    order = pool.map((_, i) => i).sort((a, b) => scores[a] - scores[b]);
+    AL.updateHeader(labels, ev, prevAp); prevAp = ev.ap;
+  }
+
+  function setLabel(ids, v) {
+    const snap = [];
+    ids.forEach((id) => {
+      snap.push([id, labels.get(id) || null]);
+      const cur = labels.get(id);
+      if (cur && cur.v === v) labels.delete(id); else labels.set(id, { v, w: 1 });
+    });
+    undoStack.push(snap);
+    page = 0; refit(); draw(); renderFocus(); renderQueue();
+  }
+  document.getElementById('undo').onclick = undo;
+  function undo() {
+    const snap = undoStack.pop(); if (!snap) return;
+    snap.forEach(([id, prev]) => { if (prev) labels.set(id, prev); else labels.delete(id); });
+    refit(); draw(); renderFocus(); renderQueue();
+  }
+
+  /* ------------------------------------------------------------- map drawing */
+  const SITE_IDX = (c) => AL.SITES.indexOf(c.site);
+  const CL_COLOR = Object.fromEntries(AL.CLUSTERS.map((c) => [c.key, c.color]));
+  function baseColor(c) {
+    if (colorMode === 'site') return AL.SITE_COLORS[SITE_IDX(c)];
+    if (colorMode === 'truth') return CL_COLOR[c.cl];
+    return AL.scoreColor(scores[c.id]);
+  }
+  function draw() {
+    if (!W) return;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i++) {
+      const gx = (PAD + (i / 10) * (W - 2 * PAD)) * view.k + view.tx, gy = (PAD + (i / 10) * (H - 2 * PAD)) * view.k + view.ty;
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+    }
+    const r = 3.6 + Math.min(5, (view.k - 1) * 1.6);
+    // unlabeled first, low score first so high scores sit on top
+    for (const i of order) {
+      if (labels.has(i)) continue;
+      const c = pool[i];
+      ctx.beginPath(); ctx.arc(sx(c), sy(c), r, 0, 7);
+      ctx.fillStyle = baseColor(c); ctx.globalAlpha = colorMode === 'score' ? 0.55 + 0.45 * scores[i] : 0.85; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (focusId != null) { // similarity ring
+      const f = pool[focusId];
+      ctx.beginPath(); ctx.arc(sx(f), sy(f), ringR * (W - 2 * PAD) * view.k, 0, 7);
+      ctx.fillStyle = 'rgba(15,118,110,.07)'; ctx.fill(); ctx.setLineDash([5, 4]); ctx.strokeStyle = '#0f766e'; ctx.stroke(); ctx.setLineDash([]);
+    }
+    selection.forEach((i) => { const c = pool[i]; ctx.beginPath(); ctx.arc(sx(c), sy(c), r + 3, 0, 7); ctx.strokeStyle = '#18222e'; ctx.lineWidth = 1.5; ctx.stroke(); });
+    labels.forEach((l, i) => {
+      const c = pool[i], x = sx(c), y = sy(c);
+      ctx.lineWidth = 2;
+      if (l.v === 1) { ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.fillStyle = AL.COLORS.pos; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); }
+      else if (l.v === 0) { ctx.strokeStyle = AL.COLORS.neg; ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.moveTo(x, y - r - 2); ctx.lineTo(x + r + 2, y); ctx.lineTo(x, y + r + 2); ctx.lineTo(x - r - 2, y); ctx.closePath(); ctx.fillStyle = AL.COLORS.unc; ctx.fill(); }
+    });
+    [[focusId, '#18222e', 3], [hoverId, '#0f766e', 5]].forEach(([id, col, pad]) => {
+      if (id == null) return; const c = pool[id];
+      ctx.beginPath(); ctx.arc(sx(c), sy(c), r + pad + 1, 0, 7); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    });
+    if (lassoPts && lassoPts.length > 1) {
+      ctx.beginPath(); lassoPts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+      ctx.fillStyle = 'rgba(24,34,46,.08)'; ctx.fill(); ctx.strokeStyle = '#18222e'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  /* ------------------------------------------------------------- map interaction */
+  function hit(mx, my) {
+    let best = null, bd = 100;
+    pool.forEach((c) => { const d = (sx(c) - mx) ** 2 + (sy(c) - my) ** 2; if (d < bd) { bd = d; best = c; } });
+    return best;
+  }
+  function inPoly(pts, x, y) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('mousedown', (e) => {
+    const [x, y] = pt(e);
+    drag = { x, y, moved: false, tx: view.tx, ty: view.ty };
+    if (tool === 'lasso') lassoPts = [[x, y]];
+  });
+  window.addEventListener('mousemove', (e) => {
+    const [x, y] = pt(e);
+    if (drag) {
+      if (Math.hypot(x - drag.x, y - drag.y) > 3) drag.moved = true;
+      if (tool === 'pan') { view.tx = drag.tx + x - drag.x; view.ty = drag.ty + y - drag.y; }
+      else lassoPts.push([x, y]);
+      hideTip(); draw(); return;
+    }
+    const inside = e.target === cv, h = inside ? hit(x, y) : null;
+    setHover(h ? h.id : null, e);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    if (tool === 'lasso' && drag.moved && lassoPts.length > 3) {
+      selection.clear(); pool.forEach((c) => { if (inPoly(lassoPts, sx(c), sy(c))) selection.add(c.id); });
+      setTab('sel');
+    } else if (!drag.moved) {
+      const h = hit(drag.x, drag.y); focusId = h ? h.id : focusId; renderFocus();
+    }
+    lassoPts = null; drag = null; draw();
+  });
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault(); const [x, y] = pt(e), k2 = Math.min(8, Math.max(1, view.k * Math.exp(-e.deltaY * 0.0015)));
+    view.tx = x - (x - view.tx) * (k2 / view.k); view.ty = y - (y - view.ty) * (k2 / view.k); view.k = k2; draw();
+  }, { passive: false });
+  document.getElementById('reset').onclick = () => { view = { k: 1, tx: 0, ty: 0 }; draw(); };
+  document.getElementById('toolSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tool = b.dataset.t; cv.classList.toggle('lasso', tool === 'lasso'); [...e.currentTarget.children].forEach((x) => x.classList.toggle('on', x === b)); };
+  document.getElementById('colSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; colorMode = b.dataset.c; [...e.currentTarget.children].forEach((x) => x.classList.toggle('on', x === b)); draw(); };
+
+  /* ------------------------------------------------------------- tooltip */
+  const tip = document.getElementById('tip');
+  function hideTip() { tip.style.display = 'none'; }
+  function setHover(id, e) {
+    if (id !== hoverId) { hoverId = id; draw(); markQueueHover(); }
+    if (id == null || !e || e.target !== cv) { hideTip(); return; }
+    const c = pool[id], r = cv.getBoundingClientRect();
+    tip.innerHTML = ''; tip.appendChild(AL.specCanvas(c, 190, 76));
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<span class="mono">#${c.id} · ${c.site} · ${AL.fmtTime(c.t)}</span><b>${(scores[id] * 100).toFixed(0)}%</b>`;
+    tip.appendChild(row);
+    let x = e.clientX - r.left + 16, y = e.clientY - r.top + 12;
+    if (x + 210 > r.width) x -= 240; if (y + 120 > r.height) y -= 130;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.style.display = 'block';
+  }
+
+  /* ------------------------------------------------------------- focus card */
+  function nearestPos(c) {
+    let best = null, bd = 9; labels.forEach((l, id) => { if (l.v === 1 && id !== c.id) { const d = AL.dist(pool[id], c); if (d < bd) { bd = d; best = pool[id]; } } });
+    return best;
+  }
+  function renderFocus() {
+    const el = document.getElementById('focus'); el.innerHTML = '';
+    if (focusId == null) { el.innerHTML = '<div class="empty">Click a point to inspect it.<br>Use the ring to grab everything similar.</div>'; return; }
+    const c = pool[focusId], l = labels.get(focusId), np = nearestPos(c);
+    el.appendChild(AL.specCanvas(c, 372, 118));
+    const inRing = pool.filter((p) => AL.dist(p, c) <= ringR && !labels.has(p.id)).length;
+    const d = document.createElement('div');
+    d.innerHTML = `
+      <div class="frow"><span class="mono">#${c.id} · ${c.site} · d${c.day} ${AL.fmtTime(c.t)}</span><button id="play">▶ Play</button></div>
+      <div class="frow"><span>Score <b>${(scores[c.id] * 100).toFixed(0)}%</b>${np ? ` · <span class="muted">${(AL.sim(c, np) * 100).toFixed(0)}% like yes #${np.id}</span>` : ''}</span>
+        <span class="lbl"><button class="y ${l && l.v === 1 ? 'on' : ''}" data-v="1">✓ Yes</button><button class="n ${l && l.v === 0 ? 'on' : ''}" data-v="0">✗ No</button><button class="u ${l && l.v === 0.5 ? 'on' : ''}" data-v="0.5">?</button></span></div>
+      <div class="ring"><div class="frow" style="margin:0 0 4px"><span><b>Similarity ring</b> <span class="muted">(radius ${ringR.toFixed(2)})</span></span><button id="grab">Select ${inRing} unlabeled inside</button></div>
+        <input type="range" id="ringR" min="0.02" max="0.25" step="0.005" value="${ringR}"></div>`;
+    el.appendChild(d);
+    d.querySelectorAll('.lbl button').forEach((b) => (b.onclick = () => setLabel([focusId], +b.dataset.v)));
+    d.querySelector('#ringR').oninput = (e) => { ringR = +e.target.value; draw(); d.querySelector('#grab').textContent = `Select ${pool.filter((p) => AL.dist(p, c) <= ringR && !labels.has(p.id)).length} unlabeled inside`; d.querySelector('.ring .muted').textContent = `(radius ${ringR.toFixed(2)})`; };
+    d.querySelector('#grab').onclick = () => { selection.clear(); pool.forEach((p) => { if (AL.dist(p, c) <= ringR && !labels.has(p.id)) selection.add(p.id); }); setTab('sel'); draw(); };
+  }
+
+  /* ------------------------------------------------------------- review queue */
+  const PAGE = 10;
+  function list() {
+    const un = pool.filter((c) => !labels.has(c.id));
+    const posIds = [...labels].filter(([, l]) => l.v === 1).map(([id]) => pool[id]);
+    if (tab === 'near') { const md = (c) => Math.min(...posIds.map((p) => AL.dist(p, c))); return un.map((c) => [c, md(c)]).sort((a, b) => a[1] - b[1]).map((e) => e[0]); }
+    if (tab === 'unc') return un.sort((a, b) => Math.abs(scores[a.id] - 0.5) - Math.abs(scores[b.id] - 0.5));
+    if (tab === 'top') return un.sort((a, b) => scores[b.id] - scores[a.id]);
+    return [...selection].map((i) => pool[i]).sort((a, b) => scores[b.id] - scores[a.id]);
+  }
+  let shown = [];
+  function renderQueue() {
+    document.getElementById('selTab').textContent = `Lasso (${selection.size})`;
+    const q = document.getElementById('queue'); q.innerHTML = '';
+    const all = list(), start = (page * PAGE) % Math.max(1, all.length);
+    shown = all.slice(start, start + PAGE);
+    if (!shown.length) q.innerHTML = '<div class="muted" style="grid-column:1/3;padding:24px;text-align:center">Nothing here. Lasso a region on the map, or use the similarity ring.</div>';
+    shown.forEach((c) => {
+      const l = labels.get(c.id), d = document.createElement('div');
+      d.className = 'qc' + (l ? ' state-' + (l.v === 0.5 ? 'h' : l.v) : ''); d.dataset.id = c.id;
+      d.appendChild(AL.specCanvas(c, 172, 62));
+      const m = document.createElement('div'); m.className = 'meta';
+      m.innerHTML = `<span class="mono">${(scores[c.id] * 100).toFixed(0)}%</span><span class="lbl"><button class="y">✓</button><button class="n">✗</button><button class="u">?</button></span>`;
+      d.appendChild(m);
+      const v = { y: 1, n: 0, u: 0.5 };
+      m.querySelectorAll('button').forEach((b) => (b.onclick = () => setLabel([c.id], v[b.className])));
+      d.onmouseenter = () => { hoverId = c.id; draw(); }; d.onmouseleave = () => { hoverId = null; draw(); };
+      d.ondblclick = () => { focusId = c.id; renderFocus(); draw(); };
+      q.appendChild(d);
+    });
+  }
+  function markQueueHover() { document.querySelectorAll('.qc').forEach((e) => e.classList.toggle('hov', +e.dataset.id === hoverId)); }
+  function setTab(t) { tab = t; page = 0; document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); renderQueue(); }
+  document.getElementById('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); };
+  document.getElementById('pageYes').onclick = () => setLabel(shown.filter((c) => !labels.has(c.id)).map((c) => c.id), 1);
+  document.getElementById('pageNo').onclick = () => setLabel(shown.filter((c) => !labels.has(c.id)).map((c) => c.id), 0);
+  document.getElementById('more').onclick = () => { page++; renderQueue(); };
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    const id = hoverId != null ? hoverId : focusId, k = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); undo(); }
+    else if (id != null && !e.metaKey && !e.ctrlKey) {
+      if (k === 'y') setLabel([id], 1); else if (k === 'n') setLabel([id], 0); else if (k === 'u') setLabel([id], 0.5);
+    }
+  });
+
+  refit(); renderFocus(); renderQueue(); resize();
+})();
+</script>
+</body>
+</html>

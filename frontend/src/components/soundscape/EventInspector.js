@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { useHeadshotCredit } from '../../utils/headshotCredits';
 import {
   STATUSES, fmtHz, fmtScore, fmtTime,
 } from './shared';
 
 /** Class headshot, or the class's initials in its color when there is none. */
 export function Shot({ cls, color, url, small = false }) {
+  const credit = useHeadshotCredit(url);
   return url
-    ? <span className={`sc-shot${small ? ' sc-sm' : ''}`} style={{ '--c': color }}><img src={url} alt="" /></span>
+    ? <span className={`sc-shot${small ? ' sc-sm' : ''}`} style={{ '--c': color }} title={credit}><img src={url} alt="" /></span>
     : <span className={`sc-shot sc-mono${small ? ' sc-sm' : ''}`} style={{ '--c': color }} title={`No headshot for ${cls}`}>
       {cls.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase()}
     </span>;

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AL strategy benchmark — PNRE SongSpace</title>
+<link rel="stylesheet" href="al.css">
+<style>
+  body { overflow: auto; height: auto; min-height: 100vh; }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 14px; padding: 14px 18px; align-items: start; }
+  .panel { padding: 14px; } .panel + .panel { margin-top: 12px; }
+  label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+  label.row input[type=number] { width: 70px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; }
+  select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; max-width: 200px; }
+  .strat { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .strat i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+  .strat small { color: var(--muted); }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chartbox { padding: 10px 12px; } .chartbox canvas { width: 100%; height: 260px; display: block; }
+  .chartbox h3 { margin-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; }
+  th { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  #status { font-size: 12.5px; min-height: 36px; margin-top: 8px; color: var(--muted); }
+  .bar { height: 6px; background: #e3e8ee; border-radius: 3px; overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Dipper<span>Active learning · strategy benchmark</span></div>
+  <div class="cls">SongSpace: <b id="dbName"></b></div>
+  <div class="stats"><span id="conn" class="muted"></span><a href="al-v5-live.html" style="color:#5eead4">Live workbench →</a></div>
+</header>
+<div class="sim-note" id="note">A simulated reviewer answers from the PNRE expert annotations. Every strategy starts from the same labels and labels the clips it suggests; the probe is refit after every batch on the real backend. Labels go to targets named <b>mock_bench_*</b>.</div>
+
+<div class="layout">
+  <div>
+    <div class="card panel">
+      <h3>Target species (ground truth)</h3>
+      <select id="species" style="width:100%"></select>
+      <div class="muted" style="margin-top:6px" id="spInfo"></div>
+    </div>
+    <div class="card panel">
+      <h3>Setup</h3>
+      <label class="row">Rounds <input type="number" id="rounds" value="15" min="1" max="100"></label>
+      <label class="row">Clips per round <input type="number" id="batch" value="10" min="1" max="200"></label>
+      <label class="row">Random clips labeled at start <input type="number" id="init" value="10" min="2" max="500"></label>
+      <label class="row">Repeats (different seeds) <input type="number" id="reps" value="2" min="1" max="10"></label>
+      <div class="muted"><small>Start state of every strategy: 1 positive example plus the random clips above, labeled by the oracle. All strategies share the same start for a given repeat.</small></div>
+    </div>
+    <div class="card panel">
+      <h3>Strategies</h3>
+      <div id="strats"></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="primary" id="run" style="flex:1">▶ Run benchmark</button><button id="stop" disabled>Stop</button></div>
+      <div class="bar"><i id="prog"></i></div><div id="status"></div>
+      <button id="dl" disabled style="margin-top:6px">Download results (JSON)</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="charts">
+      <div class="card chartbox"><h3>Positives found (labeled yes) vs labels used</h3><canvas id="c1"></canvas></div>
+      <div class="card chartbox"><h3>Probe average precision on the unlabeled clips</h3><canvas id="c2"></canvas></div>
+      <div class="card chartbox"><h3>Share of each suggested batch that was positive</h3><canvas id="c3"></canvas></div>
+      <div class="card chartbox"><h3>Time per round (ms), by operation</h3><canvas id="c4"></canvas></div>
+    </div>
+    <div class="card panel" style="margin-top:12px"><h3>Summary (mean over repeats, final round)</h3><table id="sum"></table></div>
+    <div class="card panel"><h3>Backend operations (all calls from this page)</h3><table id="ops"></table></div>
+  </div>
+</div>
+
+<script src="al-api.js"></script>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id), A = ALAPI;
+  $('dbName').textContent = A.db.split('/').pop();
+  const STRATS = [
+    { k: 'similar', label: 'Similar to yes', note: 'vector similarity, no probe', color: '#0f766e' },
+    { k: 'top', label: 'Probe top', note: 'highest probe score', color: '#c8285a' },
+    { k: 'uncertain', label: 'Probe uncertain', note: 'score nearest 0.5', color: '#2563eb' },
+    { k: 'boundary', label: 'Probe boundary', note: 'random in 0.2–0.8', color: '#7c3aed' },
+    { k: 'diverse', label: 'Diverse', note: 'k-means++ coverage', color: '#b45309' },
+    { k: 'random', label: 'Random', note: 'baseline', color: '#64748b' },
+    { k: 'recipe', label: 'Recipe', note: 'similar ×2, then alternate top / uncertain', color: '#000000' },
+  ];
+  const NEEDS_PROBE = new Set(['top', 'uncertain', 'boundary']);
+  $('strats').innerHTML = STRATS.map((s) => `<label class="strat"><input type="checkbox" data-k="${s.k}" checked><i style="background:${s.color}"></i>${s.label} <small>${s.note}</small></label>`).join('');
+
+  let truth, ids, results = {}, stopFlag = false;
+  try {
+    truth = await A.loadTruth();
+    const sum = await A.summary(); ids = (await A.clips({ limit: sum.n_clips })).clips.map((c) => c.clip_id);
+    $('conn').textContent = `connected · ${sum.n_clips} clips · ${sum.embedding_dim}-d ${sum.feature_extractor}`;
+  } catch (e) { $('conn').innerHTML = `<span style="color:#fca5a5">${e.message}</span>`; throw e; }
+  $('species').innerHTML = truth.species.filter((s) => s.n_pos >= 20).map((s) => `<option value="${s.code}" ${s.code === 'OVEN' ? 'selected' : ''}>${s.name} (${s.code}) · ${s.n_pos} clips · ${(100 * s.n_pos / truth.n_clips).toFixed(1)}%</option>`).join('');
+  const showSp = () => { const s = truth.byCode[$('species').value]; $('spInfo').textContent = `${s.n_pos} of ${truth.n_clips} clips contain it. A strategy that never wastes a label would find ${Math.min(s.n_pos, +$('rounds').value * +$('batch').value)} in ${$('rounds').value * $('batch').value} labels.`; };
+  $('species').onchange = showSp; $('rounds').onchange = $('batch').onchange = showSp; showSp();
+
+  const pick = (arr, k, rnd) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, k); };
+
+  async function runOne(strategy, rep, cfg) {
+    const target = `mock_bench_${strategy}`, pos = cfg.sp.set, rnd = A.rng(1000 + rep);
+    const have = await A.labelsGet(target);
+    if (have.labels.length) await A.labelsSet(target, have.labels.map((l) => ({ clip_id: l.clip_id, label: null })));
+    const labeled = new Set(), out = { labels: [], found: [], ap: [], yield: [], ms: [], fallback: 0 };
+    const label = (cids) => cids.map((c) => { labeled.add(c); return { clip_id: c, label: pos.has(c) ? 'yes' : 'no' }; });
+    const seedPos = pick(cfg.sp.clip_ids, 1, rnd), rand = pick(ids.filter((c) => !seedPos.includes(c)), cfg.init, rnd);
+    let yes = 0, probeOk = false;
+    const apply = async (cids) => { const ls = label(cids); yes += ls.filter((l) => l.label === 'yes').length; await A.labelsSet(target, ls); return ls; };
+    const refit = async () => {
+      try { await A.fit(target); const s = await A.scores(target); probeOk = true; return A.averagePrecision(s.clip_id, s.score, pos, labeled); }
+      catch (e) { if (/no probe|fewer|at least|yes|no label/i.test(e.message)) { probeOk = false; return null; } throw e; }
+    };
+    await apply([...seedPos, ...rand]);
+    out.labels.push(labeled.size); out.found.push(yes); out.ap.push(await refit()); out.yield.push(null); out.ms.push({});
+    for (let r = 1; r <= cfg.rounds && !stopFlag; r++) {
+      let s = strategy === 'recipe' ? (r <= 2 ? 'similar' : r % 2 ? 'top' : 'uncertain') : strategy;
+      if (NEEDS_PROBE.has(s) && !probeOk) { s = 'random'; out.fallback++; }
+      const ms = {}, t = (name, p0) => (ms[name] = performance.now() - p0);
+      let p0 = performance.now(); const sg = await A.suggest(target, s, cfg.batch, { seed: rep * 100 + r }, 'bench'); t('suggest', p0);
+      const cids = sg.clips.map((c) => c.clip_id);
+      p0 = performance.now(); const before = yes; await apply(cids); t('labels/set', p0);
+      p0 = performance.now(); let ap = null;
+      try { await A.fit(target); t('fit', p0); p0 = performance.now(); const sc = await A.scores(target); t('scores', p0); probeOk = true; ap = A.averagePrecision(sc.clip_id, sc.score, pos, labeled); } catch (e) { probeOk = false; }
+      out.labels.push(labeled.size); out.found.push(yes); out.ap.push(ap); out.yield.push(cids.length ? (yes - before) / cids.length : null); out.ms.push(ms);
+    }
+    return out;
+  }
+
+  const mean = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const meanSeries = (runs, f) => runs[0].labels.map((_, i) => mean(runs.map((r) => f(r, i))));
+
+  function chart(canvas, series, o) {
+    const w = canvas.clientWidth, h = canvas.clientHeight, d = 2; canvas.width = w * d; canvas.height = h * d;
+    const g = canvas.getContext('2d'); g.scale(d, d); const L = 40, B = 24, T = 8, R = 10, cw = w - L - R, ch = h - T - B;
+    const xs = series.flatMap((s) => s.x), ys = series.flatMap((s) => s.y.filter((v) => v != null));
+    if (!xs.length) { g.fillStyle = '#6b7684'; g.font = '12px system-ui'; g.fillText('Run the benchmark', 12, 24); return; }
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = o.yMax != null ? o.yMax : Math.max(1e-9, ...ys, ...(o.ideal ? o.ideal.y : [0])) * 1.05;
+    const X = (v) => L + ((v - x0) / (x1 - x0 || 1)) * cw, Y = (v) => T + ch - (v / y1) * ch;
+    g.strokeStyle = '#e8edf2'; g.fillStyle = '#6b7684'; g.font = '10.5px system-ui'; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) { const v = (y1 * i) / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(o.pct ? Math.round(v * 100) + '%' : v >= 10 ? Math.round(v) : v.toFixed(2), L - 4, Y(v) + 3.5); }
+    g.textAlign = 'center'; for (let i = 0; i <= 4; i++) { const v = x0 + ((x1 - x0) * i) / 4; g.fillText(Math.round(v), X(v), h - 8); }
+    if (o.ideal) { g.setLineDash([4, 4]); g.strokeStyle = '#9aa7b4'; g.beginPath(); o.ideal.x.forEach((x, i) => (i ? g.lineTo(X(x), Y(o.ideal.y[i])) : g.moveTo(X(x), Y(o.ideal.y[i])))); g.stroke(); g.setLineDash([]); }
+    series.forEach((s) => { g.strokeStyle = s.color; g.lineWidth = 2; g.beginPath(); let on = false; s.x.forEach((x, i) => { if (s.y[i] == null) return; on ? g.lineTo(X(x), Y(s.y[i])) : g.moveTo(X(x), Y(s.y[i])); on = true; }); g.stroke(); });
+  }
+
+  function render() {
+    const act = STRATS.filter((s) => results[s.k] && results[s.k].length);
+    const S = (f) => act.map((s) => { const runs = results[s.k]; return { color: s.color, x: meanSeries(runs, (r, i) => r.labels[i]), y: meanSeries(runs, f) }; });
+    const sp = truth.byCode[$('species').value], maxX = Math.max(1, ...act.map((s) => results[s.k][0].labels.at(-1)));
+    chart($('c1'), S((r, i) => r.found[i]), { ideal: { x: [0, Math.min(sp.n_pos, maxX), maxX], y: [0, Math.min(sp.n_pos, maxX), Math.min(sp.n_pos, maxX)] } });
+    chart($('c2'), S((r, i) => r.ap[i]), { yMax: 1 });
+    chart($('c3'), S((r, i) => r.yield[i]), { yMax: 1, pct: true });
+    const ops = ['suggest', 'labels/set', 'fit', 'scores'], cols = ['#0f766e', '#7c3aed', '#c8285a', '#2563eb'];
+    const c4 = act.map((s) => ({ color: s.color, x: meanSeries(results[s.k], (r, i) => r.labels[i]), y: meanSeries(results[s.k], (r, i) => Object.values(r.ms[i]).reduce((a, b) => a + b, 0)) }));
+    chart($('c4'), c4, {});
+    $('sum').innerHTML = `<tr><th>Strategy</th><th>Labels</th><th>Positives found</th><th>% of species</th><th>Probe AP</th><th>Mean batch yield</th><th>ms/round (suggest · fit · scores)</th></tr>` + act.map((s) => {
+      const runs = results[s.k], last = (f) => mean(runs.map((r) => f(r, r.labels.length - 1))), med = (name) => { const v = runs.flatMap((r) => r.ms.map((m) => m[name]).filter((x) => x != null)).sort((a, b) => a - b); return v.length ? Math.round(v[Math.floor(v.length / 2)]) : '–'; };
+      const found = last((r, i) => r.found[i]), ap = last((r, i) => r.ap[i]), y = mean(runs.map((r) => mean(r.yield)));
+      return `<tr><td><span class="strat" style="display:inline-flex"><i style="background:${s.color}"></i>${s.label}</span></td><td>${Math.round(last((r, i) => r.labels[i]))}</td><td><b>${found.toFixed(1)}</b></td><td>${(100 * found / sp.n_pos).toFixed(1)}%</td><td>${ap == null ? '–' : ap.toFixed(3)}</td><td>${y == null ? '–' : (100 * y).toFixed(0) + '%'}</td><td>${med('suggest')} · ${med('fit')} · ${med('scores')}</td></tr>`;
+    }).join('');
+    $('ops').innerHTML = '<tr><th>Operation</th><th>Calls</th><th>Median ms</th><th>p95 ms</th><th>Avg KB</th></tr>' + A.stats().map((s) => `<tr><td>${s.op}</td><td>${s.n}</td><td>${s.median.toFixed(0)}</td><td>${s.p95.toFixed(0)}</td><td>${s.kb.toFixed(1)}</td></tr>`).join('');
+  }
+
+  $('run').onclick = async () => {
+    const sp = truth.byCode[$('species').value], cfg = { sp, rounds: +$('rounds').value, batch: +$('batch').value, init: +$('init').value, reps: +$('reps').value };
+    const chosen = STRATS.filter((s) => document.querySelector(`[data-k=${s.k}]`).checked);
+    results = {}; stopFlag = false; $('run').disabled = true; $('stop').disabled = true; $('stop').disabled = false; $('dl').disabled = true;
+    const total = chosen.length * cfg.reps; let done = 0;
+    try {
+      for (let rep = 0; rep < cfg.reps && !stopFlag; rep++) for (const s of chosen) {
+        if (stopFlag) break;
+        $('status').textContent = `${s.label}, repeat ${rep + 1}/${cfg.reps}…`;
+        const t0 = performance.now(); const r = await runOne(s.k, rep, cfg); (results[s.k] = results[s.k] || []).push(r);
+        done++; $('prog').style.width = (100 * done) / total + '%'; $('status').textContent = `${s.label} repeat ${rep + 1}: ${((performance.now() - t0) / 1000).toFixed(1)} s for ${cfg.rounds} rounds${r.fallback ? ` (${r.fallback} rounds fell back to random: no probe yet)` : ''}`; render();
+      }
+      $('status').textContent = stopFlag ? 'Stopped.' : 'Done. ' + $('status').textContent;
+    } catch (e) { $('status').innerHTML = `<span style="color:var(--neg)">${e.message}</span>`; }
+    $('run').disabled = false; $('stop').disabled = true; $('dl').disabled = false;
+    window.__benchCfg = cfg;
+  };
+  $('stop').onclick = () => { stopFlag = true; };
+  $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ cfg: window.__benchCfg, ops: A.stats(), results }, null, 1)], { type: 'application/json' })); a.download = `al_bench_${$('species').value}.json`; a.click(); };
+  window.addEventListener('resize', render); A.onCall(() => {}); render();
+  const qs = new URLSearchParams(location.search);
+  ['rounds', 'batch', 'init', 'reps'].forEach((k) => { if (qs.get(k)) $(k).value = qs.get(k); });
+  if (qs.get('species')) { $('species').value = qs.get('species'); showSp(); }
+  if (qs.get('only')) document.querySelectorAll('[data-k]').forEach((c) => (c.checked = qs.get('only').split(',').includes(c.dataset.k)));
+  if (qs.get('auto')) $('run').click();
+})();
+</script>
+</body>
+</html>

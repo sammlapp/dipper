@@ -1,12 +1,14 @@
 import { STATE_LABEL } from '../../utils/reviewTask';
+import { useHeadshotCredit } from '../../utils/headshotCredits';
 
 const hashHue = (name) => [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 
 /** Headshot if the backend has one for this class name, otherwise a colored chip with its initials. */
 export function SpeciesShot({ name, headshotUrl, large = false }) {
   const chip = name.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase();
+  const credit = useHeadshotCredit(headshotUrl);
   return (
-    <span className={`rv-shot${large ? ' lg' : ''}`} style={{ '--c': `hsl(${hashHue(name)} 55% 50%)` }}>
+    <span className={`rv-shot${large ? ' lg' : ''}`} style={{ '--c': `hsl(${hashHue(name)} 55% 50%)` }} title={credit}>
       {headshotUrl ? <img src={headshotUrl} alt="" /> : chip}
     </span>
   );

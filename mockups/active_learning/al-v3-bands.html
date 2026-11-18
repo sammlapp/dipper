@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V3 · Score bands and rounds — active learning</title>
+<link rel="stylesheet" href="al.css">
+<style>
+  .main { flex: 1; display: grid; grid-template-columns: 270px 1fr; min-height: 0; }
+  .rounds { background: var(--panel); border-right: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+  .rd { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; position: relative; background: #fff; }
+  .rd.cur { border-color: var(--accent); background: #f0fbf9; }
+  .rd .t { display: flex; justify-content: space-between; align-items: baseline; }
+  .rd .delta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .rd + .rd::before { content: ''; position: absolute; left: 18px; top: -15px; height: 14px; width: 2px; background: var(--line); }
+  .train { padding: 10px; width: 100%; font-size: 14px; }
+  .pending { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .pending b { font-size: 20px; }
+  .seedrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seedrow canvas { border-radius: 4px; }
+
+  .work { display: flex; flex-direction: column; padding: 14px 18px; gap: 12px; min-width: 0; min-height: 0; overflow: auto; }
+  .est { display: flex; gap: 12px; }
+  .est .card { padding: 10px 14px; flex: 1; }
+  .est .v { font-size: 22px; font-weight: 700; } .est .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .bands { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+  .band { display: flex; flex-direction: column; align-items: stretch; border: 1px solid transparent; border-radius: 8px; padding: 6px 4px; cursor: pointer; background: #fff; border-color: var(--line); }
+  .band:hover { border-color: #9fb0c0; }
+  .band.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(15,118,110,.25); }
+  .band .plot { height: 84px; display: flex; align-items: flex-end; justify-content: center; }
+  .band .bar { width: 70%; background: linear-gradient(#5ca0c8, #c8285a); border-radius: 3px 3px 0 0; opacity: .75; min-height: 2px; }
+  .band .rng { text-align: center; font-size: 11px; margin-top: 4px; font-weight: 600; }
+  .band .cnt { text-align: center; font-size: 11px; color: var(--muted); }
+  .band .lab { display: flex; height: 7px; margin: 5px 6px 2px; border-radius: 3px; overflow: hidden; background: #e3e8ee; }
+  .band .lab i { display: block; height: 100%; }
+  .band .prec { text-align: center; font-size: 11.5px; min-height: 30px; }
+  .band .prec b { font-size: 13px; }
+
+  .sheetHead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .sheetHead h2 { margin: 0; font-size: 15px; }
+  .brushes { display: inline-flex; gap: 4px; align-items: center; }
+  .brushes button { padding: 4px 10px; font-weight: 700; }
+  .brushes button.on.y { background: var(--pos); color: #fff; border-color: var(--pos); }
+  .brushes button.on.n { background: var(--neg); color: #fff; border-color: var(--neg); }
+  .brushes button.on.u { background: var(--unc); color: #fff; border-color: var(--unc); }
+  .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; user-select: none; }
+  .tile { position: relative; border-radius: 6px; padding: 3px; background: #fff; border: 1px solid var(--line); cursor: crosshair; }
+  .tile canvas { width: 100%; height: auto; pointer-events: none; }
+  .tile .m { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 2px 0; }
+  .tile .badge { position: absolute; top: 7px; right: 7px; width: 20px; height: 20px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .tile.s1 { border-color: var(--pos); background: #effaf2; } .tile.s1 .badge { background: var(--pos); }
+  .tile.s0 { border-color: var(--neg); background: #fdf1f1; } .tile.s0 .badge { background: var(--neg); }
+  .tile.sh { border-color: var(--unc); background: #fdf6ea; } .tile.sh .badge { background: var(--unc); }
+  .tile.new::after { content: ''; position: absolute; left: 4px; bottom: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .changed { padding: 8px 12px; background: #ecf7f6; border: 1px solid #bfe3df; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Dipper<span>Active learning · V3 Bands &amp; rounds</span></div>
+  <div class="cls">Class: <b id="cls"></b></div>
+  <div class="stats">
+    <span><span class="dotp"></span><b id="nPos">0</b> yes</span>
+    <span><span class="dotn"></span><b id="nNeg">0</b> no</span>
+    <span><span class="dotu"></span><b id="nUnc">0</b> unsure</span>
+    <span>model AP <b id="nAp">–</b> <small id="nApDelta"></small></span>
+  </div>
+</header>
+<div class="sim-note">Mock-up: embeddings and classifier are simulated. Scores only change when you train a round, as in a real batch workflow.</div>
+
+<div class="main">
+  <div class="rounds">
+    <section>
+      <h3>Start from examples</h3>
+      <div class="seedrow" id="seedrow"></div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button id="addEx">＋ Add example</button><button id="simSearch">Search by example</button></div>
+      <div class="muted" style="margin-top:6px"><small>Drop audio, paste recording@time, or pick from the library. “Search by example” ranks the whole pool by similarity (round 0).</small></div>
+    </section>
+    <section>
+      <h3>Rounds</h3>
+      <div id="rounds" style="display:flex;flex-direction:column;gap:14px"></div>
+    </section>
+    <section style="margin-top:auto">
+      <div class="pending"><b id="pend">0</b><span class="muted">new labels since<br>the last round</span></div>
+      <button class="train primary" id="train">Train round 1</button>
+    </section>
+  </div>
+
+  <div class="work">
+    <div class="est">
+      <div class="card"><h3>Estimated positives in pool</h3><div class="v" id="estPos">–</div><small class="muted" id="estNote"></small></div>
+      <div class="card"><h3>If you stopped now (score ≥ 50%)</h3><div class="v" id="estCut">–</div><small class="muted" id="estCutNote"></small></div>
+      <div class="card"><h3>Reading this</h3><small class="muted">Each column is a score band of the whole pool. Bars = clips in the band. Under each bar: your labels. Percent = positives among <i>randomly sampled</i> clips you checked in that band.</small></div>
+    </div>
+
+    <div class="bands" id="bands"></div>
+
+    <div class="changed" id="changed"></div>
+
+    <div class="sheetHead">
+      <h2 id="sheetTitle"></h2>
+      <span class="muted" id="sheetSub"></span>
+      <span style="margin-left:auto" class="brushes">Paint
+        <button class="y on" data-b="1">✓ <span class="kbd">1</span></button><button class="n" data-b="0">✗ <span class="kbd">2</span></button><button class="u" data-b="0.5">? <span class="kbd">3</span></button>
+        <span class="muted" style="margin:0 4px">click or drag across tiles; click a painted tile to clear</span>
+      </span>
+      <button id="resample">↻ New sample</button>
+      <button id="rest"><span id="restTxt"></span></button>
+    </div>
+    <div class="sheet" id="sheet"></div>
+  </div>
+</div>
+
+<script src="al-common.js"></script>
+<script>
+(() => {
+  const pool = AL.makePool(), R = AL.rng(5), NB = 10, SHEET = 24;
+  document.getElementById('cls').textContent = AL.TARGET;
+  const $ = (id) => document.getElementById(id);
+  const labels = new Map();          // current labels (live)
+  let trained = new Map();           // labels used by the last fit
+  let scores, prevScores = null, ev, prevAp = null, sel = 8, brush = 1, round = 0;
+  const rounds = [], sample = {}, newIds = new Set();
+
+  const seed = AL.pickSeed(pool);
+  labels.set(seed.id, { v: 1, w: 1 });
+
+  const bandOf = (i) => Math.min(NB - 1, Math.floor(scores[i] * NB));
+  function fit() {
+    prevScores = scores; scores = AL.fit(pool, labels); trained = new Map(labels);
+    ev = AL.evalScores(pool, scores);
+    AL.updateHeader(labels, ev, prevAp);
+    let p = 0, n = 0; labels.forEach((l) => { if (l.v === 1) p++; else if (l.v === 0) n++; });
+    rounds.push({ r: round, p, n, ap: ev.ap, prev: prevAp });
+    prevAp = ev.ap; Object.keys(sample).forEach((k) => delete sample[k]); newIds.clear();
+  }
+
+  function bandSample(b) {
+    if (sample[b]) return sample[b];
+    const inBand = pool.filter((c) => bandOf(c.id) === b);
+    const labeled = inBand.filter((c) => labels.has(c.id)), un = inBand.filter((c) => !labels.has(c.id));
+    for (let i = un.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [un[i], un[j]] = [un[j], un[i]]; }
+    return (sample[b] = labeled.slice(0, 8).concat(un).slice(0, SHEET));
+  }
+
+  /* ---------------------------------------------------------- band stats */
+  function bandStats(b) {
+    const inBand = pool.filter((c) => bandOf(c.id) === b);
+    let y = 0, n = 0, h = 0;
+    inBand.forEach((c) => { const l = labels.get(c.id); if (l) { if (l.v === 1) y++; else if (l.v === 0) n++; else h++; } });
+    return { count: inBand.length, y, n, h };
+  }
+  function renderBands() {
+    const stats = [...Array(NB).keys()].map(bandStats), max = Math.max(...stats.map((s) => s.count));
+    $('bands').innerHTML = stats.map((s, b) => {
+      const k = s.y + s.n, [lo, hi] = AL.wilson(s.y, k);
+      const prec = k >= 3 ? `<b>${Math.round((s.y / k) * 100)}%</b><br><span class="muted">${Math.round(lo * 100)}–${Math.round(hi * 100)}% · n=${k}</span>` : `<span class="muted">${k ? 'n=' + k + ', too few' : 'unchecked'}</span>`;
+      return `<div class="band ${b === sel ? 'sel' : ''}" data-b="${b}"><div class="plot"><div class="bar" style="height:${Math.sqrt(s.count / max) * 100}%"></div></div>
+        <div class="rng mono">${b * 10}–${b * 10 + 10}%</div><div class="cnt mono">${s.count} clips</div>
+        <div class="lab"><i style="width:${Math.min(100, s.y * 8)}%;background:var(--pos)"></i><i style="width:${Math.min(100, s.n * 8)}%;background:var(--neg)"></i></div>
+        <div class="prec">${prec}</div></div>`;
+    }).join('');
+    document.querySelectorAll('.band').forEach((e) => (e.onclick = () => { sel = +e.dataset.b; renderBands(); renderSheet(); }));
+    // estimates: only bands with >= 3 checked clips contribute; the rest are reported as unknown
+    let est = 0, known = 0, unknown = 0, cut = 0, cutK = 0;
+    stats.forEach((s, b) => {
+      const k = s.y + s.n; if (k >= 3) { est += (s.y / k) * s.count; known += s.count; } else unknown += s.count;
+      if (b >= 5) { cut += s.count; if (k >= 3) cutK += (s.y / k) * s.count; }
+    });
+    $('estPos').innerHTML = `≈ ${Math.round(est)} <small>in ${known} clips checked</small>`;
+    $('estNote').textContent = unknown ? `${unknown} clips are in bands you have not sampled enough` : 'all bands sampled';
+    const cutKnown = stats.slice(5).every((s) => s.y + s.n >= 3);
+    $('estCut').innerHTML = cutKnown ? `${Math.round((cutK / Math.max(1, cut)) * 100)}% precise <small>${cut} clips</small>` : `${cut} clips <small>precision unknown</small>`;
+    $('estCutNote').textContent = cutKnown ? 'from labelled samples per band' : 'sample the upper bands to estimate precision';
+  }
+
+  /* ---------------------------------------------------------- contact sheet */
+  function renderSheet() {
+    const st = bandStats(sel), items = bandSample(sel), s = $('sheet'); s.innerHTML = '';
+    $('sheetTitle').textContent = `Band ${sel * 10}–${sel * 10 + 10}%`;
+    $('sheetSub').textContent = `random sample of ${items.length} of ${st.count} clips`;
+    const unl = pool.filter((c) => bandOf(c.id) === sel && !labels.has(c.id)).length;
+    $('restTxt').textContent = sel >= 7 ? `Mark remaining ${unl} as ✓ yes…` : sel <= 2 ? `Mark remaining ${unl} as ✗ no…` : 'No bulk action in the middle bands';
+    $('rest').disabled = sel > 2 && sel < 7;
+    items.forEach((c) => {
+      const l = labels.get(c.id), d = document.createElement('div');
+      d.className = 'tile' + (l ? ' s' + (l.v === 0.5 ? 'h' : l.v) : '') + (newIds.has(c.id) ? ' new' : ''); d.dataset.id = c.id;
+      d.appendChild(AL.specCanvas(c, 144, 56));
+      d.insertAdjacentHTML('beforeend', `<div class="m mono"><span>${(scores[c.id] * 100).toFixed(0)}%</span><span class="muted">#${c.id} ${c.site}</span></div>${l ? `<div class="badge">${l.v === 1 ? '✓' : l.v === 0 ? '✗' : '?'}</div>` : ''}`);
+      s.appendChild(d);
+    });
+  }
+  let painting = null;
+  function paint(id) {
+    const l = labels.get(id);
+    if (painting === null) painting = l && l.v === brush ? 'clear' : brush;
+    if (painting === 'clear') labels.delete(id); else labels.set(id, { v: painting, w: 1 });
+    newIds.add(id); refreshCounts();
+  }
+  $('sheet').addEventListener('mousedown', (e) => { const t = e.target.closest('.tile'); if (!t) return; e.preventDefault(); painting = null; paint(+t.dataset.id); renderSheet(); });
+  $('sheet').addEventListener('mouseover', (e) => { if (painting === null || !(e.buttons & 1)) return; const t = e.target.closest('.tile'); if (t) { paint(+t.dataset.id); renderSheet(); } });
+  window.addEventListener('mouseup', () => { painting = null; renderBands(); });
+  document.querySelector('.brushes').onclick = (e) => { const b = e.target.closest('button[data-b]'); if (b) setBrush(+b.dataset.b); };
+  function setBrush(v) { brush = v; document.querySelectorAll('.brushes button').forEach((b) => b.classList.toggle('on', +b.dataset.b === v)); }
+  $('resample').onclick = () => { delete sample[sel]; renderSheet(); };
+  $('rest').onclick = () => {
+    const v = sel >= 7 ? 1 : 0, ids = pool.filter((c) => bandOf(c.id) === sel && !labels.has(c.id)).map((c) => c.id);
+    if (!ids.length) return;
+    if (!confirm(`Label ${ids.length} unchecked clips in this band as ${v ? 'YES' : 'NO'} (weak labels)? They are marked weak and weighted half.`)) return;
+    ids.forEach((id) => labels.set(id, { v, w: 0.5, weak: true })); refreshCounts(); renderBands(); renderSheet();
+  };
+
+  /* ---------------------------------------------------------- rounds + seeds */
+  function refreshCounts() {
+    const pend = [...labels].filter(([id, l]) => !trained.has(id) || trained.get(id).v !== l.v).length + [...trained].filter(([id]) => !labels.has(id)).length;
+    $('pend').textContent = pend; $('train').textContent = `Train round ${round + 1}`; $('train').disabled = pend === 0;
+    let p = 0, n = 0, u = 0; labels.forEach((l) => { if (l.v === 1) p++; else if (l.v === 0) n++; else u++; });
+    $('nPos').textContent = p; $('nNeg').textContent = n; $('nUnc').textContent = u;
+  }
+  function renderRounds() {
+    $('rounds').innerHTML = rounds.slice().reverse().map((x) => {
+      const d = x.prev == null ? 'seed ranking by similarity' : `AP ${x.ap >= x.prev ? '▲ +' : '▼ '}${(x.ap - x.prev).toFixed(2)}`;
+      return `<div class="rd ${x === rounds[rounds.length - 1] ? 'cur' : ''}"><div class="t"><b>Round ${x.r}</b><span class="mono">AP ${x.ap.toFixed(2)}</span></div><div class="delta">${x.p} yes · ${x.n} no · ${d}</div></div>`;
+    }).join('');
+    const sr = $('seedrow'); sr.innerHTML = '';
+    [...labels].filter(([id, l]) => l.v === 1 && !l.weak).slice(0, 6).forEach(([id]) => sr.appendChild(AL.specCanvas(pool[id], 56, 26)));
+  }
+  $('train').onclick = () => {
+    const old = scores, oldBand = (i) => Math.min(NB - 1, Math.floor(old[i] * NB));
+    round++; fit(); sel = Math.min(NB - 1, Math.max(sel, 0));
+    let up = 0, down = 0; pool.forEach((c) => { const d = bandOf(c.id) - oldBand(c.id); if (d > 0) up++; else if (d < 0) down++; });
+    const ch = $('changed'); ch.style.display = 'block';
+    ch.innerHTML = `<b>Round ${round} trained.</b> ${up} clips moved to a higher band, ${down} to a lower one. The bands were re-sampled; labels you have already made stay in place.`;
+    renderAll();
+  };
+  $('addEx').onclick = () => { const c = pool.find((p) => p.cl === 'call' && !labels.has(p.id)); labels.set(c.id, { v: 1, w: 1 }); refreshCounts(); renderRounds(); };
+  $('simSearch').onclick = () => { sel = topBand(); renderBands(); renderSheet(); };
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey) return;
+    if (e.key === '1') setBrush(1); else if (e.key === '2') setBrush(0); else if (e.key === '3') setBrush(0.5);
+    else if (e.key === 'ArrowLeft') { sel = Math.max(0, sel - 1); renderBands(); renderSheet(); } else if (e.key === 'ArrowRight') { sel = Math.min(NB - 1, sel + 1); renderBands(); renderSheet(); }
+  });
+  function renderAll() { refreshCounts(); renderRounds(); renderBands(); renderSheet(); }
+
+  const topBand = () => Math.max(...[...Array(NB).keys()].filter((b) => bandStats(b).count > 0));
+  fit(); sel = topBand(); renderAll();
+})();
+</script>
+</body>
+</html>

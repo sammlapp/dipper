@@ -24,6 +24,7 @@ sys.stdout = sys.stderr
 # Ensure this directory is on the path
 sys.path.insert(0, str(Path(__file__).parent))
 import songspace_utils as su
+import active_learning as al
 
 # Restore stdout for JSON-RPC communication
 sys.stdout = _real_stdout
@@ -38,6 +39,7 @@ DISPATCH = {
     "predict": su.predict_and_save,
     "similarity_search": su.similarity_search,
     "get_dataset_samples": su.get_dataset_samples,
+    **{f"al_{name}": fn for name, fn in al.API.items()},
 }
 
 

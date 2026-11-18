@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Active learning mock-ups</title>
+<link rel="stylesheet" href="al.css">
+<style>
+  body { overflow: auto; height: auto; padding: 40px 6vw; max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; } p.lead { color: var(--muted); max-width: 70ch; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 22px; }
+  .v { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .v h2 { margin: 0; font-size: 17px; } .v .tag { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+  .v ul { margin: 0; padding-left: 18px; line-height: 1.55; } .v a.go { margin-top: auto; align-self: flex-start; text-decoration: none; }
+  .v a.go button { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Active learning on a fixed embedding</h1>
+<p class="lead">Three takes on growing a training set from one or a few examples, ranking an unlabeled pool by similarity and a shallow classifier, and reviewing what matters most. All three share one simulated pool (600 clips) and a toy kernel classifier, so labelling re-ranks the pool for real.</p>
+<div class="card v" style="margin-top:22px;border-color:var(--accent)"><span class="tag">V4 · Merged from feedback</span><h2>Probe workbench</h2>
+  <ul><li>V1's map, plus five review sources: vector similarity, linear-probe ranking, <b>check labels</b> (leave-one-out disagreements), the <b>score-range histogram</b> from the Review panel, and map selection</li><li>V2's staged protocol as editable, savable <b>recipes</b> with stop rules (count or yield)</li><li>V3's checkpoints as a first-class object: save, compare on the map, restore, release for inference</li></ul>
+  <a class="go" href="al-v4-workbench.html"><button>Open V4</button></a></div>
+<div class="grid" style="margin-top:16px">
+  <div class="card v" style="border-color:var(--accent)"><span class="tag">V5 · Live data</span><h2>Workbench on the PNRE SongSpace</h2>
+    <ul><li>V4 wired to the real backend: clips, t-SNE map, usearch similarity, linear probe, k-fold label check</li><li>Working pool sent as <code>filters.clip_ids</code>; checkpoints in the browser</li><li>⚡ panel with per-call timings; optional oracle (PNRE annotations) and autopilot</li></ul>
+    <a class="go" href="al-v5-live.html?oracle=OVEN"><button>Open V5 (Ovenbird oracle)</button></a></div>
+  <div class="card v" style="border-color:var(--accent)"><span class="tag">Benchmark</span><h2>Strategy comparison</h2>
+    <ul><li>A simulated reviewer runs each strategy from the same start</li><li>Positives found, probe AP, batch yield and time per operation</li></ul>
+    <a class="go" href="al-bench.html"><button>Open benchmark</button></a></div>
+</div>
+<p class="lead" style="margin-top:26px">The first three variants, for reference:</p>
+<div class="grid">
+  <div class="card v"><span class="tag">V1 · Explore</span><h2>Embedding map</h2>
+    <ul><li>The whole pool as a zoomable map, coloured by classifier score</li><li>Lasso a region or draw a similarity ring around a clip, then label the whole region fast</li><li>Hover + Y/N for single clips; tabs for similar-to-yes, uncertain, top scored</li></ul>
+    <a class="go" href="al-v1-map.html"><button>Open V1</button></a></div>
+  <div class="card v"><span class="tag">V2 · Guided</span><h2>Triage stack</h2>
+    <ul><li>One big clip at a time; the app picks the next one by phase (Seed, Expand, Refine, Validate)</li><li>“Why this clip?” explains the strategy; you can override it</li><li>Echo a label to similar neighbours as weak labels; pick which example to search from</li></ul>
+    <a class="go" href="al-v2-stack.html"><button>Open V2</button></a></div>
+  <div class="card v"><span class="tag">V3 · Measure</span><h2>Score bands and rounds</h2>
+    <ul><li>Distribution of scores in 10 bands; contact sheet of a random sample per band</li><li>Paint labels by dragging across tiles; per-band precision with intervals gives a prevalence estimate</li><li>Deliberate training rounds with a change summary</li></ul>
+    <a class="go" href="al-v3-bands.html"><button>Open V3</button></a></div>
+</div>
+</body>
+</html>

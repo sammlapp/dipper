@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V4 · Probe workbench — active learning</title>
+<link rel="stylesheet" href="al.css">
+<style>
+  .main { flex: 1; display: flex; min-height: 0; }
+  .mapwrap { position: relative; flex: 1; min-width: 0; background: #f8fafb; }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  #map.lasso { cursor: crosshair; }
+  .maptools { position: absolute; top: 12px; left: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; right: 14px; }
+  .maptools .lab { color: var(--muted); font-size: 12px; margin-right: -4px; }
+  .legend { position: absolute; left: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.88); padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); }
+  .legend .ramp { width: 110px; height: 8px; border-radius: 4px; }
+  .ramp.score { background: linear-gradient(90deg, rgb(213,220,228), rgb(92,160,200), rgb(200,40,90)); }
+  .ramp.delta { background: linear-gradient(90deg, #2563eb, #dfe5ec, #ea580c); }
+  .hint { position: absolute; right: 14px; bottom: 12px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.88); padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); }
+  #tip { position: absolute; pointer-events: none; display: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 11.5px; z-index: 5; }
+  #tip .row { display: flex; justify-content: space-between; margin-top: 4px; gap: 14px; }
+
+  aside { width: 450px; flex: none; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  /* recipe */
+  #recipe { padding: 10px 12px; border-bottom: 1px solid var(--line); background: #f8fafb; }
+  .rrow { display: flex; gap: 6px; align-items: center; }
+  .rrow select { flex: 1; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+  .steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; align-items: center; }
+  .steps { counter-reset: step; }
+  .st { font-size: 11.5px; line-height: 16px; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; background: #e6ecf1; color: var(--muted); white-space: nowrap; }
+  .st::before { counter-increment: step; content: counter(step) ' '; opacity: .55; }
+  .st.cur { background: var(--accent); color: #fff; font-weight: 600; }
+  .st.done { background: #cfe9e5; color: #0b625b; }
+  .st.cp { background: #fff; border-style: dashed; border-color: #9fb0c0; }
+  .st.cp.done { border-style: solid; background: #cfe9e5; }
+  .rmsg { margin-top: 6px; font-size: 12px; color: var(--muted); min-height: 16px; }
+  .rmsg b { color: var(--accent); }
+  #editor { padding: 8px 12px 10px; border-bottom: 1px solid var(--line); display: none; background: #fff; max-height: 230px; overflow: auto; }
+  #editor.on { display: block; }
+  .erow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; font-size: 12px; }
+  .erow select, .erow input { font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+  .erow input[type=number] { width: 52px; }
+  .erow .x { padding: 0 6px; color: var(--muted); }
+
+  #focus { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .fc { display: flex; gap: 10px; }
+  .fc .fi { flex: 1; min-width: 0; font-size: 12px; display: flex; flex-direction: column; justify-content: space-between; }
+  .ringrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; }
+  .ringrow input { flex: 1; accent-color: var(--accent); }
+  .tabs button { padding: 6px 7px; font-size: 12.5px; }
+  .tabs .n { display: inline-block; background: #e6ecf1; border-radius: 999px; padding: 0 6px; font-size: 11px; margin-left: 2px; }
+  .tabs .n.warn { background: #fde4c8; color: #9a3412; font-weight: 700; }
+  #srcCtl { padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  #srcCtl .segctl button { white-space: nowrap; padding: 4px 8px; }
+  #srcCtl .note { color: var(--muted); line-height: 1.45; }
+  #queue { flex: 1; overflow: auto; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; }
+  .qc { border: 1px solid var(--line); border-radius: 8px; padding: 5px; background: #fff; }
+  .qc.hov { border-color: var(--accent); background: #f0fbf9; }
+  .qc canvas { width: 100%; height: auto; }
+  .qc .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 11.5px; gap: 4px; }
+  .qc .lbl button { padding: 2px 7px; }
+  .qc .why { font-size: 11px; color: #9a3412; margin-top: 3px; }
+  .bulk { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); background: #f8fafb; }
+  .bulk .grow { flex: 1; }
+
+  .hist-legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+  .hist-legend label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .hist-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  #hsvg { width: 100%; height: auto; cursor: crosshair; user-select: none; display: block; }
+  #hsvg text { font-size: 9.5px; fill: #6b7684; }
+  .hsum { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+
+  /* view bar, working pool, guided review */
+  .viewbar { display: flex; align-items: center; gap: 14px; padding: 6px 14px; background: #fff; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+  .viewbar .grow { flex: 1; }
+  #viewNote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .viewbar .segctl button { padding: 5px 14px; font-weight: 600; }
+  #workCtl { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  #workCtl input { width: 66px; font: inherit; padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; }
+  #workCtl .info { color: var(--muted); cursor: help; font-size: 14px; }
+  .guided { display: none; flex: 1; min-width: 0; flex-direction: column; gap: 12px; padding: 14px 22px 10px; overflow: auto; }
+  body.v-guided #focus, body.v-guided #queue, body.v-guided #bulk { display: none !important; }
+  .gtop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .gstage { position: relative; }
+  .gstage canvas.big { width: 100%; height: 290px; display: block; border-radius: 10px; background: #0b0c28; }
+  .gstage .tl, .gstage .tr { position: absolute; top: 10px; display: flex; gap: 6px; }
+  .gstage .tl { left: 10px; } .gstage .tr { right: 10px; }
+  .gstage .chip { background: rgba(255,255,255,.9); }
+  #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 0; display: none; box-shadow: 0 0 6px #fff; }
+  .because { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: #ecf7f6; border: 1px solid #bfe3df; border-radius: 8px; }
+  .because.warn { background: #fff7ed; border-color: #fed7aa; }
+  .gactions { display: flex; gap: 12px; }
+  .gactions button { flex: 1; padding: 13px 8px; font-size: 15px; font-weight: 700; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .gactions button small { font-weight: 400; opacity: .8; }
+  .gactions .yes { background: var(--pos); color: #fff; border-color: var(--pos); }
+  .gactions .no { background: var(--neg); color: #fff; border-color: var(--neg); }
+  .gactions .unc { background: #fff; color: var(--unc); border-color: var(--unc); }
+  .gactions .skip { flex: .6; color: var(--muted); }
+  .grow2 { display: grid; grid-template-columns: 1fr 250px; gap: 12px; }
+  .gfilm { display: flex; gap: 8px; overflow-x: auto; }
+  .gfilm .nx { flex: none; width: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: #fff; }
+  .gfilm .nx .m { display: flex; justify-content: space-between; font-size: 11px; margin-top: 3px; }
+  .tape { display: flex; gap: 2px; flex-wrap: wrap; padding: 4px 0; }
+  .tape i { width: 7px; height: 14px; border-radius: 2px; background: var(--pos); display: block; }
+  .tape i.n { background: var(--neg); } .tape i.u { background: var(--unc); }
+  .gempty { margin: auto; text-align: center; color: var(--muted); line-height: 1.7; }
+  .gempty b { font-size: 18px; color: var(--ink); }
+
+  /* checkpoints */
+  #cpBtn { background: #2b3a4a; border-color: #3b4c5e; color: #e9eef3; }
+  #cpBtn:hover { background: #34465a; }
+  #cpChip { font-size: 11.5px; opacity: .9; margin-left: 6px; }
+  #cppop { position: absolute; top: 8px; right: 8px; width: 410px; max-height: calc(100% - 20px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.22); z-index: 20; display: none; padding: 12px; }
+  #cppop.on { display: block; }
+  .cpsave { display: flex; gap: 6px; margin-bottom: 10px; }
+  .cpsave input { flex: 1; font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+  .live { padding: 8px 10px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; margin-bottom: 10px; font-size: 12px; }
+  .live.clean { background: #ecf7f6; border-color: #bfe3df; }
+  .cp { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; position: relative; }
+  .cp.base { border-color: var(--accent); }
+  .cp .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cp .acts { display: flex; gap: 5px; margin-top: 6px; }
+  .cp .acts button { padding: 2px 8px; font-size: 11.5px; }
+  .cp .rel { background: #fef3c7; color: #92400e; border-radius: 999px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+  .cp .auto { color: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Dipper<span>Active learning · V4 Workbench</span></div>
+  <div class="cls">Class: <b id="cls"></b></div>
+  <div class="stats">
+    <span><span class="dotp"></span><b id="nPos">0</b> yes</span>
+    <span><span class="dotn"></span><b id="nNeg">0</b> no</span>
+    <span><span class="dotu"></span><b id="nUnc">0</b> unsure</span>
+    <span>probe AP <b id="nAp">–</b> <small id="nApDelta"></small></span>
+    <button id="cpBtn">💾 Checkpoints <span id="cpChip"></span></button>
+    <button id="undo">↶ Undo</button>
+  </div>
+</header>
+<div class="sim-note">Mock-up with a simulated 2-D embedding and probe. Demo state:
+  <select id="demo"><option value="mid">mid-session (≈45 labels, 4 deliberate mistakes, 2 checkpoints)</option><option value="fresh">fresh (one example)</option></select>
+</div>
+
+<div class="viewbar">
+  <div class="segctl" id="viewSeg"><button data-v="map" class="on">🗺 Map</button><button data-v="guided">🎯 Guided review</button></div>
+  <span class="muted" id="viewNote"></span><span class="kbd">Tab</span>
+  <span class="grow"></span>
+  <div id="workCtl"></div>
+</div>
+
+<div class="main">
+  <div class="mapwrap">
+    <canvas id="map"></canvas>
+    <div class="maptools">
+      <div class="segctl" id="toolSeg"><button data-t="pan" class="on">✋ Pan</button><button data-t="lasso">◌ Lasso</button></div>
+      <span class="lab">Colour</span>
+      <div class="segctl" id="colSeg"><button data-c="score" class="on">Probe score</button><button data-c="delta" title="Change in score since a checkpoint">Δ vs checkpoint</button><button data-c="site">Site</button><button data-c="truth">Truth (demo)</button></div>
+      <button id="reset">Fit view</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="hint"><span class="kbd">Hover</span> + <span class="kbd">Y</span>/<span class="kbd">N</span>/<span class="kbd">U</span> · <span class="kbd">1–5</span> source · <span class="kbd">Tab</span> map/guided · <span class="kbd">⌘S</span> checkpoint · <span class="kbd">⌘Z</span> undo</div>
+    <div id="tip"></div>
+    <div id="cppop"></div>
+  </div>
+
+  <div class="guided" id="guided"></div>
+
+  <aside>
+    <div id="recipe"></div>
+    <div id="editor"></div>
+    <div id="focus"></div>
+    <div class="tabs" id="tabs"></div>
+    <div id="srcCtl"></div>
+    <div id="queue"></div>
+    <div class="bulk" id="bulk">
+      <span class="muted">This page:</span>
+      <button id="pageYes"><span style="color:var(--pos);font-weight:700">✓ all yes</span></button>
+      <button id="pageNo"><span style="color:var(--neg);font-weight:700">✗ all no</span></button>
+      <span class="grow"></span>
+      <button id="more">Next page ›</button>
+    </div>
+  </aside>
+</div>
+
+<script src="al-common.js"></script>
+<script>
+(() => {
+  const pool = AL.makePool(), N = pool.length, $ = (id) => document.getElementById(id);
+  const rkey = pool.map(() => Math.random()); // stable random order for the "random" probe sort
+  $('cls').textContent = AL.TARGET;
+
+  /* ------------------------------------------------------------------ state */
+  let labels = new Map(), undoStack = [], scores, loo = new Map(), prevAp = null, ev;
+  let tool = 'pan', colorMode = 'score', src = 'probe', probeMode = 'top', page = 0, checkMin = 0.6;
+  let pane = 'map', checkDir = 'all', guidedCur = null, playTimer = null;
+  const skipped = new Set(), tape = [];
+  const work = { mode: 'subset', n: 200, ids: new Set() };
+  let focusId = null, hoverId = null, ringR = 0.07, view = { k: 1, tx: 0, ty: 0 }, lassoPts = null, drag = null;
+  const selection = new Set();
+  const cps = []; let baseCp = null, compareId = null, cpCounter = 0, cpOpen = false;
+  const hist = { lo: 0.5, hi: 1, vis: { yes: true, unc: true, no: true, unl: true }, log: true, sample: [], drag: null };
+  const cloneLabels = (m) => new Map([...m].map(([k, v]) => [k, { ...v }]));
+  const SRC = { sim: 'Similar', probe: 'Probe', check: 'Check labels', hist: 'Score range', sel: 'Selection' };
+  const PAGE = 6;
+
+  function refit() {
+    scores = AL.fit(pool, labels); loo = AL.looScores(pool, labels);
+    ev = AL.evalScores(pool, scores);
+    AL.updateHeader(labels, ev, prevAp); prevAp = ev.ap;
+  }
+
+  /* ------------------------------------------------------------------ working pool */
+  // Sources, histogram and recipes draw only from the working pool: a fixed random subset of the
+  // unlabeled clips (or all of them). Labeled clips always stay in the training set.
+  const inWork = (id) => !labels.has(id) && (work.mode === 'full' || work.ids.has(id));
+  const inScope = (id) => labels.has(id) || inWork(id);
+  function newWork() {
+    const un = pool.filter((c) => !labels.has(c.id)).map((c) => c.id);
+    for (let i = un.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [un[i], un[j]] = [un[j], un[i]]; }
+    work.ids = new Set(un.slice(0, work.n)); skipped.clear(); page = 0;
+  }
+  function renderWork() {
+    const un = pool.length - labels.size, rem = [...work.ids].filter((id) => !labels.has(id)).length;
+    $('workCtl').innerHTML = `<span class="muted">Working pool</span>
+      <div class="segctl" id="wSeg"><button data-w="subset" class="${work.mode === 'subset' ? 'on' : ''}">Random subset</button><button data-w="full" class="${work.mode === 'full' ? 'on' : ''}">Full unlabeled</button></div>` +
+      (work.mode === 'subset' ? `<label>N <input type="number" id="wN" min="20" max="${un}" step="10" value="${work.n}"></label><button id="wNew" title="Draw a new random subset of the still-unlabeled clips">↻ New random ${work.n}</button><span class="mono"><b>${rem}</b> left</span>` : '') +
+      `<span class="muted">· ${un} unlabeled overall</span><span class="info" title="Recipes, sources and the histogram only draw from the working pool. A fixed random subset keeps ranking and review fast on huge collections, and makes histogram and yield numbers an unbiased sample of the unlabeled data. Labeled clips always stay in the training set. Refreshing draws a new random subset of the clips that are still unlabeled.">ⓘ</span>`;
+    $('wSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.dataset.w === work.mode) return; work.mode = b.dataset.w; skipped.clear(); page = 0; if (src === 'hist') resampleHist(); renderAll(); };
+    const n = $('wN'); if (n) n.onchange = () => { work.n = Math.max(20, +n.value || work.n); newWork(); if (src === 'hist') resampleHist(); renderAll(); };
+    const b = $('wNew'); if (b) b.onclick = () => { newWork(); if (src === 'hist') resampleHist(); renderAll(); };
+  }
+
+  /* ------------------------------------------------------------------ labelling */
+  function setLabel(ids, v) {
+    const snap = ids.map((id) => [id, labels.has(id) ? { ...labels.get(id) } : null]);
+    ids.forEach((id) => { const cur = labels.get(id); if (cur && cur.v === v) labels.delete(id); else labels.set(id, { v, w: 1 }); });
+    undoStack.push(snap); page = 0; refit(); renderAll();
+  }
+  // from a card or hotkey: in "Check labels" pressing the label you already have confirms it
+  function act(id, v) {
+    const l = labels.get(id);
+    if (src === 'check' && l && l.v === v) { undoStack.push([[id, { ...l }]]); l.verified = true; refit(); renderAll(); }
+    else setLabel([id], v);
+    tape.push(v); recipeTick(v);
+  }
+  function undo() {
+    const snap = undoStack.pop(); if (!snap) return;
+    snap.forEach(([id, prev]) => { if (prev) labels.set(id, prev); else labels.delete(id); });
+    refit(); renderAll();
+  }
+  $('undo').onclick = undo;
+
+  /* ------------------------------------------------------------------ review sources */
+  // Labeled clips (yes and no alike) that a probe trained without that label disagrees with
+  function flaggedAll() {
+    const out = [];
+    labels.forEach((l, id) => {
+      if (l.verified || l.weak || (l.v !== 0 && l.v !== 1)) return;
+      const o = loo.get(id); if (!o || o.evidence < 0.8) return;
+      const dis = Math.abs(l.v - o.score); if (dis >= checkMin) out.push([pool[id], dis, l.v]);
+    });
+    return out.sort((a, b) => b[1] - a[1]);
+  }
+  const flagged = () => flaggedAll().filter((e) => checkDir === 'all' || e[2] === (checkDir === 'yes' ? 1 : 0)).map((e) => e[0]);
+  function candidates() {
+    const un = pool.filter((c) => inWork(c.id));
+    if (src === 'sim') {
+      const ys = [...labels].filter(([, l]) => l.v === 1).map(([i]) => pool[i]); if (!ys.length) return [];
+      return un.map((c) => [c, Math.min(...ys.map((y) => AL.dist(y, c)))]).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+    }
+    if (src === 'probe') {
+      if (probeMode === 'top') return un.sort((a, b) => scores[b.id] - scores[a.id]);
+      if (probeMode === 'unc') return un.sort((a, b) => Math.abs(scores[a.id] - 0.5) - Math.abs(scores[b.id] - 0.5));
+      return un.sort((a, b) => rkey[a.id] - rkey[b.id]);
+    }
+    if (src === 'check') return flagged();
+    if (src === 'hist') return hist.sample.map((i) => pool[i]);
+    return [...selection].map((i) => pool[i]).sort((a, b) => scores[b.id] - scores[a.id]);
+  }
+  const catOf = (id) => { const l = labels.get(id); return !l ? 'unl' : l.v === 1 ? 'yes' : l.v === 0 ? 'no' : 'unc'; };
+  const histIds = () => pool.filter((c) => inScope(c.id) && scores[c.id] >= hist.lo && (scores[c.id] < hist.hi || (hist.hi >= 1 && scores[c.id] <= 1)) && hist.vis[catOf(c.id)]).map((c) => c.id);
+  function resampleHist() {
+    const ids = histIds(), n = Math.min(PAGE, ids.length);
+    for (let i = 0; i < n; i++) { const j = i + Math.floor(Math.random() * (ids.length - i)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    hist.sample = ids.slice(0, n);
+  }
+
+  /* ------------------------------------------------------------------ recipes */
+  const PRESETS = {
+    bootstrap: { name: 'Bootstrap from examples', steps: [
+      { src: 'sim', n: 15, stop: 'n' },
+      { src: 'probe', mode: 'top', n: 30, stop: 'yield', y: 0.3 },
+      { src: 'probe', mode: 'unc', n: 25, stop: 'n' },
+      { src: 'check', n: 10, stop: 'n' },
+      { src: 'checkpoint' },
+      { src: 'hist', lo: 0.5, hi: 1, vis: 'unl', n: 12, stop: 'n' },
+      { src: 'checkpoint' }] },
+    clean: { name: 'Label cleanup', steps: [{ src: 'check', n: 20, stop: 'n' }, { src: 'checkpoint' }] },
+    validate: { name: 'Validate before inference', steps: [
+      { src: 'hist', lo: 0.5, hi: 1, vis: 'unl', n: 20, stop: 'n' },
+      { src: 'hist', lo: 0.2, hi: 0.5, vis: 'unl', n: 20, stop: 'n' },
+      { src: 'checkpoint' }] },
+  };
+  const recipes = JSON.parse(JSON.stringify(PRESETS)); let rid = 'bootstrap', editing = false, rmsg = '';
+  const run = { on: false, idx: 0, done: 0, yes: 0 };
+  const steps = () => recipes[rid].steps;
+  const stepLabel = (s) => s.src === 'checkpoint' ? '💾 Checkpoint'
+    : (s.src === 'probe' ? { top: 'Probe top', unc: 'Probe uncertain', rand: 'Probe random' }[s.mode] : s.src === 'hist' ? `Range ${s.lo}–${s.hi}${s.vis === 'unl' ? ' unl.' : ''}` : SRC[s.src]) + ' ×' + s.n;
+
+  function applyStep() {
+    const s = steps()[run.idx]; src = s.src; if (s.mode) probeMode = s.mode;
+    if (s.src === 'hist') { hist.lo = s.lo; hist.hi = s.hi; hist.vis = s.vis === 'unl' ? { yes: false, unc: false, no: false, unl: true } : { yes: true, unc: true, no: true, unl: true }; resampleHist(); }
+    page = 0;
+  }
+  // moves to the next step that has something to review; checkpoint steps save immediately
+  function advance(msg) {
+    run.idx++; run.done = 0; run.yes = 0;
+    for (;;) {
+      if (run.idx >= steps().length) { run.on = false; rmsg = msg + ' <b>Recipe complete.</b>'; return; }
+      const s = steps()[run.idx];
+      if (s.src === 'checkpoint') { saveCheckpoint(`${recipes[rid].name} · step ${run.idx + 1}`, true); msg += ' Checkpoint saved.'; run.idx++; continue; }
+      applyStep();
+      if (s.src !== 'hist' && candidates().length === 0) { msg += ` Skipped “${stepLabel(s)}”: nothing to review.`; run.idx++; continue; }
+      rmsg = msg + ` Next: <b>${stepLabel(s)}</b>.`; return;
+    }
+  }
+  function startRun() {
+    run.on = true; run.idx = -1; advance('Started.');
+    if (run.on) rmsg = `Running <b>${recipes[rid].name}</b>. ` + rmsg.replace('Started. ', '');
+    refit(); renderAll();
+  }
+  function recipeTick(v) {
+    if (!run.on) return;
+    const s = steps()[run.idx]; run.done++; if (v === 1) run.yes++;
+    const pct = Math.round((run.yes / run.done) * 100);
+    if (run.done >= s.n) advance(`Step done: ${run.done} reviewed, ${pct}% yes.`);
+    else if (s.stop === 'yield' && run.done >= 8 && run.yes / run.done < s.y) advance(`Yield fell to ${pct}% (< ${Math.round(s.y * 100)}%) after ${run.done}.`);
+    else return renderRecipe();
+    renderAll();
+  }
+  function renderRecipe() {
+    const r = recipes[rid];
+    $('recipe').innerHTML = `<div class="rrow"><span class="muted" style="font-size:11px;font-weight:700;letter-spacing:.08em">RECIPE</span>
+      <select id="rsel">${Object.entries(recipes).map(([k, v]) => `<option value="${k}" ${k === rid ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <button id="rrun" class="primary">${run.on ? '⏸ Pause' : '▶ Run'}</button><button id="redit">${editing ? 'Done' : 'Edit'}</button></div>
+      <div class="steps">${r.steps.map((s, i) => {
+        const cls = s.src === 'checkpoint' ? 'st cp' : 'st';
+        const state = run.on && i === run.idx ? ' cur' : (run.on && i < run.idx) ? ' done' : '';
+        return `<span class="${cls}${state}">${stepLabel(s).replace(/ ×(\d+)$/, state === ' cur' ? ` ${run.done}/$1` : ' ×$1')}</span>`;
+      }).join('')}</div>
+      <div class="rmsg">${rmsg || 'A recipe walks through selection strategies and saves checkpoints for you. Pick a source yourself at any time to take over.'}</div>`;
+    $('rsel').onchange = (e) => { rid = e.target.value; run.on = false; rmsg = ''; renderRecipe(); renderEditor(); };
+    $('rrun').onclick = () => { if (run.on) { run.on = false; rmsg = 'Paused. Pick sources manually or press Run to restart the recipe.'; renderRecipe(); } else startRun(); };
+    $('redit').onclick = () => { editing = !editing; renderRecipe(); renderEditor(); };
+  }
+  function renderEditor() {
+    const e = $('editor'); e.classList.toggle('on', editing); if (!editing) return;
+    const r = recipes[rid];
+    e.innerHTML = r.steps.map((s, i) => {
+      const isCp = s.src === 'checkpoint';
+      return `<div class="erow" data-i="${i}"><b>${i + 1}</b>
+        <select data-f="src">${[...Object.keys(SRC).filter((k) => k !== 'sel'), 'checkpoint'].map((k) => `<option value="${k}" ${k === s.src ? 'selected' : ''}>${k === 'checkpoint' ? 'Save checkpoint' : SRC[k]}</option>`).join('')}</select>
+        ${s.src === 'probe' ? `<select data-f="mode">${[['top', 'top'], ['unc', 'uncertain'], ['rand', 'random']].map(([k, l]) => `<option value="${k}" ${k === s.mode ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+        ${s.src === 'hist' ? `<input type="number" data-f="lo" min="0" max="1" step=".05" value="${s.lo}">–<input type="number" data-f="hi" min="0" max="1" step=".05" value="${s.hi}"><select data-f="vis"><option value="unl" ${s.vis === 'unl' ? 'selected' : ''}>unlabeled</option><option value="all" ${s.vis === 'all' ? 'selected' : ''}>all</option></select>` : ''}
+        ${isCp ? '' : `×<input type="number" data-f="n" min="1" value="${s.n}"> stop <select data-f="stop"><option value="n" ${s.stop === 'n' ? 'selected' : ''}>after n</option><option value="yield" ${s.stop === 'yield' ? 'selected' : ''}>when yield &lt;</option></select>${s.stop === 'yield' ? `<input type="number" data-f="y" min="0.05" max="1" step=".05" value="${s.y}">` : ''}`}
+        <button class="x" data-del="1">✕</button></div>`;
+    }).join('') + `<div class="erow"><button id="addStep">＋ Step</button><span style="flex:1"></span><input id="newName" placeholder="Recipe name" style="width:130px"><button id="saveAs">Save as new recipe</button></div>
+      <div class="muted"><small>Yield = share of “yes” among the last reviews in the step. Recipes would live in the project file so a team can share a protocol.</small></div>`;
+    e.querySelectorAll('.erow[data-i]').forEach((row) => {
+      const i = +row.dataset.i, s = r.steps[i];
+      row.querySelectorAll('[data-f]').forEach((el) => (el.onchange = () => {
+        const f = el.dataset.f, v = el.type === 'number' ? +el.value : el.value; s[f] = v;
+        if (f === 'src') { const d = { sim: { n: 15, stop: 'n' }, probe: { mode: 'top', n: 20, stop: 'n' }, check: { n: 10, stop: 'n' }, hist: { lo: 0.5, hi: 1, vis: 'unl', n: 12, stop: 'n' }, checkpoint: {} }[v]; Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, { src: v }, d); }
+        if (f === 'stop' && v === 'yield') s.y = 0.3;
+        renderEditor(); renderRecipe();
+      }));
+      row.querySelector('[data-del]').onclick = () => { r.steps.splice(i, 1); renderEditor(); renderRecipe(); };
+    });
+    $('addStep').onclick = () => { r.steps.push({ src: 'probe', mode: 'top', n: 20, stop: 'n' }); renderEditor(); renderRecipe(); };
+    $('saveAs').onclick = () => { const nm = $('newName').value.trim() || 'My recipe'; const id = 'r' + Date.now(); recipes[id] = { name: nm, steps: JSON.parse(JSON.stringify(r.steps)) }; rid = id; run.on = false; renderRecipe(); renderEditor(); };
+  }
+
+  /* ------------------------------------------------------------------ checkpoints */
+  const clock = () => new Date().toTimeString().slice(0, 5);
+  function saveCheckpoint(name, auto) {
+    cps.push({ id: ++cpCounter, name: name || `cp${cpCounter}`, time: clock(), labels: cloneLabels(labels), scores: scores.slice(), ap: ev.ap, work: { mode: work.mode, n: work.n, ids: [...work.ids] }, released: false, auto: !!auto });
+    baseCp = cpCounter; if (!compareId) compareId = baseCp; renderCp();
+  }
+  const cpById = (id) => cps.find((c) => c.id === id);
+  function liveDiff() {
+    const b = cpById(baseCp); if (!b) return { a: 0, r: 0, c: 0 };
+    let a = 0, r = 0, c = 0;
+    labels.forEach((l, id) => { const o = b.labels.get(id); if (!o) a++; else if (o.v !== l.v) c++; });
+    b.labels.forEach((o, id) => { if (!labels.has(id)) r++; });
+    return { a, r, c };
+  }
+  function restore(id) {
+    const cp = cpById(id), d = liveDiff();
+    if (d.a + d.r + d.c > 0) saveCheckpoint('autosave before restoring “' + cp.name + '”', true);
+    labels = cloneLabels(cp.labels); work.mode = cp.work.mode; work.n = cp.work.n; work.ids = new Set(cp.work.ids); skipped.clear(); baseCp = id; undoStack = []; run.on = false; refit(); renderAll();
+  }
+  function renderCp() {
+    const d = liveDiff(), b = cpById(baseCp), dirty = d.a + d.r + d.c;
+    $('cpChip').innerHTML = b ? (dirty ? `<span style="color:#fdba74">● ${dirty} unsaved</span>` : '<span style="color:#86efac">✓ saved</span>') : '';
+    const pop = $('cppop'); pop.classList.toggle('on', cpOpen); if (!cpOpen) return;
+    const rel = cps.find((c) => c.released);
+    pop.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Probe checkpoints</h3><button id="cpClose">✕</button></div>
+      <div class="muted" style="margin:6px 0 10px;line-height:1.45"><small>The probe keeps updating as you label. A checkpoint freezes the label set, the trained probe and its metrics so you can compare, roll back, or release it for inference.</small></div>
+      <div class="live ${dirty ? '' : 'clean'}"><b>Live probe</b> · ${b ? `based on <b>${b.name}</b>` : 'no checkpoint yet'}<br>${dirty ? `${d.a} labels added · ${d.c} changed · ${d.r} removed since then` : 'identical to the checkpoint'} · AP ${ev.ap.toFixed(2)}${b ? ` (${ev.ap >= b.ap ? '+' : ''}${(ev.ap - b.ap).toFixed(2)})` : ''}</div>
+      <div class="cpsave"><input id="cpName" placeholder="cp${cpCounter + 1} · name it, e.g. “after cleaning confusers”"><button class="primary" id="cpSave">Save checkpoint <span class="kbd" style="background:none;color:#fff;border-color:#5eead4">⌘S</span></button></div>` +
+      cps.slice().reverse().map((c) => {
+        let p = 0, n = 0; c.labels.forEach((l) => { if (l.v === 1) p++; else if (l.v === 0) n++; });
+        return `<div class="cp ${c.id === baseCp ? 'base' : ''}" data-id="${c.id}"><div class="t"><b>${c.name}</b><span class="mono muted">${c.time}</span></div>
+          <div class="muted"><span class="mono">${p} yes · ${n} no · AP ${c.ap.toFixed(2)} · pool ${c.work.mode === 'full' ? 'full' : c.work.n + ' random'}</span>${c.auto ? ' <span class="auto">· auto</span>' : ''} ${c.released ? '<span class="rel">★ used for inference</span>' : ''}</div>
+          <div class="acts"><button data-a="cmp">${compareId === c.id && colorMode === 'delta' ? '● ' : ''}Compare on map</button><button data-a="rst">Restore</button><button data-a="rel">${c.released ? 'Unrelease' : '★ Release for inference'}</button></div></div>`;
+      }).join('') + (rel ? '' : '<div class="muted"><small>No checkpoint is released yet: inference runs will ask which one to use.</small></div>');
+    $('cpClose').onclick = () => { cpOpen = false; renderCp(); };
+    $('cpSave').onclick = () => { saveCheckpoint($('cpName').value.trim(), false); };
+    pop.querySelectorAll('.cp').forEach((el) => {
+      const id = +el.dataset.id;
+      el.querySelector('[data-a=cmp]').onclick = () => { compareId = id; setColor('delta'); renderCp(); };
+      el.querySelector('[data-a=rst]').onclick = () => restore(id);
+      el.querySelector('[data-a=rel]').onclick = () => { const c = cpById(id), was = c.released; cps.forEach((x) => (x.released = false)); c.released = !was; renderCp(); };
+    });
+  }
+  $('cpBtn').onclick = () => { cpOpen = !cpOpen; renderCp(); };
+
+  /* ------------------------------------------------------------------ map */
+  const cv = $('map'), ctx = cv.getContext('2d'); let W = 0, H = 0; const PAD = 36;
+  function resize() { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); draw(); }
+  new ResizeObserver(resize).observe(cv);
+  const sx = (c) => (PAD + c.x * (W - 2 * PAD)) * view.k + view.tx, sy = (c) => (PAD + (1 - c.y) * (H - 2 * PAD)) * view.k + view.ty;
+  const CL_COLOR = Object.fromEntries(AL.CLUSTERS.map((c) => [c.key, c.color]));
+  function baseColor(c) {
+    if (colorMode === 'site') return AL.SITE_COLORS[AL.SITES.indexOf(c.site)];
+    if (colorMode === 'truth') return CL_COLOR[c.cl];
+    if (colorMode === 'delta') { const cp = cpById(compareId); const d = cp ? scores[c.id] - cp.scores[c.id] : 0, a = Math.min(1, Math.abs(d) * 2.2); return d < 0 ? `rgba(37,99,235,${0.15 + 0.85 * a})` : `rgba(234,88,12,${0.15 + 0.85 * a})`; }
+    return AL.scoreColor(scores[c.id]);
+  }
+  function setColor(m) {
+    colorMode = m; document.querySelectorAll('#colSeg button').forEach((b) => b.classList.toggle('on', b.dataset.c === m));
+    const cp = cpById(compareId);
+    $('legend').innerHTML = (m === 'delta' ? `<span>lower</span><span class="ramp delta"></span><span>higher than in <b>${cp ? cp.name : '–'}</b></span>` : '<span>low</span><span class="ramp score"></span><span>high score</span>') +
+      '<span style="margin-left:8px"><b style="color:#15803d">●</b> yes <b style="color:#b91c1c">✕</b> no <b style="color:#b45309">◆</b> unsure <b style="color:#ea580c">◎</b> check</span>';
+    draw();
+  }
+  function draw() {
+    if (!W || !scores) return;
+    ctx.clearRect(0, 0, W, H); ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i++) { const gx = (PAD + (i / 10) * (W - 2 * PAD)) * view.k + view.tx, gy = (PAD + (i / 10) * (H - 2 * PAD)) * view.k + view.ty; ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+    const r = 3.6 + Math.min(5, (view.k - 1) * 1.6), order = pool.map((_, i) => i).sort((a, b) => scores[a] - scores[b]);
+    for (const i of order) { if (labels.has(i)) continue; const c = pool[i]; if (!inWork(i)) { ctx.beginPath(); ctx.arc(sx(c), sy(c), r * 0.55, 0, 7); ctx.fillStyle = '#c9d1da'; ctx.globalAlpha = 0.4; ctx.fill(); ctx.globalAlpha = 1; continue; } ctx.beginPath(); ctx.arc(sx(c), sy(c), r, 0, 7); ctx.fillStyle = baseColor(c); ctx.globalAlpha = colorMode === 'score' ? 0.55 + 0.45 * scores[i] : 0.9; ctx.fill(); }
+    ctx.globalAlpha = 1;
+    if (focusId != null) { const f = pool[focusId]; ctx.beginPath(); ctx.arc(sx(f), sy(f), ringR * (W - 2 * PAD) * view.k, 0, 7); ctx.fillStyle = 'rgba(15,118,110,.07)'; ctx.fill(); ctx.setLineDash([5, 4]); ctx.strokeStyle = '#0f766e'; ctx.stroke(); ctx.setLineDash([]); }
+    if (src === 'hist') { ctx.strokeStyle = 'rgba(24,34,46,.55)'; ctx.lineWidth = 1.2; histIds().forEach((i) => { const c = pool[i]; ctx.beginPath(); ctx.arc(sx(c), sy(c), r + 2, 0, 7); ctx.stroke(); }); }
+    selection.forEach((i) => { const c = pool[i]; ctx.beginPath(); ctx.arc(sx(c), sy(c), r + 3, 0, 7); ctx.strokeStyle = '#18222e'; ctx.lineWidth = 1.5; ctx.stroke(); });
+    if (src === 'check') flagged().forEach((c) => { ctx.beginPath(); ctx.arc(sx(c), sy(c), r + 7, 0, 7); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2.5; ctx.stroke(); });
+    labels.forEach((l, i) => {
+      const c = pool[i], x = sx(c), y = sy(c); ctx.lineWidth = 2;
+      if (l.v === 1) { ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.fillStyle = AL.COLORS.pos; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); }
+      else if (l.v === 0) { ctx.strokeStyle = AL.COLORS.neg; ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.moveTo(x, y - r - 2); ctx.lineTo(x + r + 2, y); ctx.lineTo(x, y + r + 2); ctx.lineTo(x - r - 2, y); ctx.closePath(); ctx.fillStyle = AL.COLORS.unc; ctx.fill(); }
+    });
+    [[focusId, '#18222e', 3], [hoverId, '#0f766e', 5]].forEach(([id, col, p]) => { if (id == null) return; const c = pool[id]; ctx.beginPath(); ctx.arc(sx(c), sy(c), r + p + 1, 0, 7); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); });
+    if (lassoPts && lassoPts.length > 1) { ctx.beginPath(); lassoPts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fillStyle = 'rgba(24,34,46,.08)'; ctx.fill(); ctx.strokeStyle = '#18222e'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
+  }
+  function hit(mx, my) { let best = null, bd = 100; pool.forEach((c) => { const d = (sx(c) - mx) ** 2 + (sy(c) - my) ** 2; if (d < bd) { bd = d; best = c; } }); return best; }
+  function inPoly(pts, x, y) { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; } return inside; }
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('mousedown', (e) => { const [x, y] = pt(e); drag = { x, y, moved: false, tx: view.tx, ty: view.ty }; if (tool === 'lasso') lassoPts = [[x, y]]; });
+  window.addEventListener('mousemove', (e) => {
+    const [x, y] = pt(e);
+    if (drag) { if (Math.hypot(x - drag.x, y - drag.y) > 3) drag.moved = true; if (tool === 'pan') { view.tx = drag.tx + x - drag.x; view.ty = drag.ty + y - drag.y; } else lassoPts.push([x, y]); hideTip(); draw(); return; }
+    const h = e.target === cv ? hit(x, y) : null; setHover(h ? h.id : null, e);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    if (tool === 'lasso' && drag.moved && lassoPts.length > 3) { selection.clear(); pool.forEach((c) => { if (inPoly(lassoPts, sx(c), sy(c))) selection.add(c.id); }); setSrc('sel'); }
+    else if (!drag.moved) { const h = hit(drag.x, drag.y); if (h) { focusId = h.id; renderFocus(); } }
+    lassoPts = null; drag = null; draw();
+  });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = pt(e), k2 = Math.min(8, Math.max(1, view.k * Math.exp(-e.deltaY * 0.0015))); view.tx = x - (x - view.tx) * (k2 / view.k); view.ty = y - (y - view.ty) * (k2 / view.k); view.k = k2; draw(); }, { passive: false });
+  $('reset').onclick = () => { view = { k: 1, tx: 0, ty: 0 }; draw(); };
+  $('toolSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tool = b.dataset.t; cv.classList.toggle('lasso', tool === 'lasso'); [...e.currentTarget.children].forEach((x) => x.classList.toggle('on', x === b)); };
+  $('colSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c === 'delta' && !compareId) compareId = baseCp; setColor(b.dataset.c); };
+  const tip = $('tip'); const hideTip = () => (tip.style.display = 'none');
+  function setHover(id, e) {
+    if (id !== hoverId) { hoverId = id; draw(); document.querySelectorAll('.qc').forEach((q) => q.classList.toggle('hov', +q.dataset.id === hoverId)); }
+    if (id == null || !e || e.target !== cv) return hideTip();
+    const c = pool[id], r = cv.getBoundingClientRect(), l = labels.get(id);
+    tip.innerHTML = ''; tip.appendChild(AL.specCanvas(c, 190, 76));
+    const row = document.createElement('div'); row.className = 'row'; row.innerHTML = `<span class="mono">#${c.id} · ${c.site} · ${AL.fmtTime(c.t)}</span><b>${(scores[id] * 100).toFixed(0)}%</b>`; tip.appendChild(row);
+    if (l) { const o = loo.get(id); tip.insertAdjacentHTML('beforeend', `<div class="muted">label ${l.v === 1 ? 'yes' : l.v === 0 ? 'no' : 'unsure'}${o ? ` · probe without it: ${(o.score * 100).toFixed(0)}%` : ''}</div>`); }
+    let x = e.clientX - r.left + 16, y = e.clientY - r.top + 12; if (x + 210 > r.width) x -= 240; if (y + 140 > r.height) y -= 140;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.style.display = 'block';
+  }
+
+  /* ------------------------------------------------------------------ side panel */
+  function renderFocus() {
+    const el = $('focus'); el.innerHTML = ''; if (focusId == null) { el.innerHTML = '<div class="muted" style="text-align:center;padding:10px">Click a point on the map to inspect it.</div>'; return; }
+    const c = pool[focusId], l = labels.get(focusId), o = loo.get(focusId);
+    const inRing = () => pool.filter((p) => AL.dist(p, c) <= ringR && !labels.has(p.id)).length;
+    const d = document.createElement('div'); d.className = 'fc'; d.appendChild(AL.specCanvas(c, 190, 74));
+    const i = document.createElement('div'); i.className = 'fi';
+    i.innerHTML = `<div class="mono">#${c.id} · ${c.site} · d${c.day} ${AL.fmtTime(c.t)}</div><div>Probe <b>${(scores[c.id] * 100).toFixed(0)}%</b>${o ? ` <span class="muted">· without its own label ${(o.score * 100).toFixed(0)}%</span>` : ''}</div>
+      <div class="lbl"><button class="y ${l && l.v === 1 ? 'on' : ''}" data-v="1">✓ Yes</button><button class="n ${l && l.v === 0 ? 'on' : ''}" data-v="0">✗ No</button><button class="u ${l && l.v === 0.5 ? 'on' : ''}" data-v="0.5">?</button></div>`;
+    i.querySelectorAll('button').forEach((b) => (b.onclick = () => act(focusId, +b.dataset.v)));
+    d.appendChild(i); el.appendChild(d);
+    const rr = document.createElement('div'); rr.className = 'ringrow';
+    rr.innerHTML = `<b>Ring</b><input type="range" min="0.02" max="0.25" step="0.005" value="${ringR}"><button>Select ${inRing()} inside</button>`;
+    rr.querySelector('input').oninput = (e) => { ringR = +e.target.value; rr.querySelector('button').textContent = `Select ${inRing()} inside`; draw(); };
+    rr.querySelector('button').onclick = () => { selection.clear(); pool.forEach((p) => { if (AL.dist(p, c) <= ringR && !labels.has(p.id)) selection.add(p.id); }); setSrc('sel'); };
+    el.appendChild(rr);
+  }
+  function renderTabs() {
+    const nf = flaggedAll().length;
+    $('tabs').innerHTML = Object.entries(SRC).map(([k, v], i) => `<button data-s="${k}" class="${k === src ? 'on' : ''}" title="Key ${i + 1}">${v}${k === 'check' ? ` <span class="n ${nf ? 'warn' : ''}">${nf}</span>` : k === 'sel' ? ` <span class="n">${selection.size}</span>` : ''}</button>`).join('');
+  }
+  $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { if (run.on) { run.on = false; rmsg = 'Paused: you picked a source yourself. Press Run to resume from step 1.'; } setSrc(b.dataset.s); } };
+  function setSrc(s) { src = s; page = 0; if (s === 'hist') resampleHist(); renderAll(); }
+
+  const HC = { yes: '#15803d', unc: '#b45309', no: '#b91c1c', unl: '#b9c3ce' }, HL = { yes: 'Yes', unc: 'Unsure', no: 'No', unl: 'Unlabeled' };
+  function histSvgInner() {
+    const Wd = 410, Hd = 108, L = 24, B = 16, T = 4, cw = Wd - L - 4, ch = Hd - T - B, NB = 40, bw = cw / NB;
+    const bins = Array.from({ length: NB }, () => ({ yes: 0, unc: 0, no: 0, unl: 0 }));
+    pool.forEach((c) => { if (inScope(c.id)) bins[Math.min(NB - 1, Math.floor(scores[c.id] * NB))][catOf(c.id)]++; });
+    const tot = bins.map((b) => Object.keys(HC).reduce((s, k) => s + (hist.vis[k] ? b[k] : 0), 0)), sc = (n) => (hist.log ? Math.log1p(n) : n), tall = Math.max(1, ...tot.map(sc));
+    const rg = hist.drag ? [Math.min(hist.drag.from, hist.drag.to) / NB, (Math.max(hist.drag.from, hist.drag.to) + 1) / NB] : [hist.lo, hist.hi];
+    let s = '';
+    [0, 0.25, 0.5, 0.75, 1].forEach((v) => { s += `<text x="${L + v * cw}" y="${Hd - 3}" text-anchor="${v === 0 ? 'start' : v === 1 ? 'end' : 'middle'}">${v}</text>`; });
+    bins.forEach((b, i) => {
+      const on = (i + 1) / NB > rg[0] + 1e-9 && i / NB < rg[1] - 1e-9; let y = T + ch;
+      s += `<g opacity="${on ? 1 : 0.3}"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${ch}" fill="transparent"><title>${(i / NB).toFixed(3)}–${((i + 1) / NB).toFixed(3)}: ${tot[i]} clips</title></rect>`;
+      ['yes', 'unc', 'no', 'unl'].forEach((k) => { const n = hist.vis[k] ? b[k] : 0; if (!n) return; const h = (sc(tot[i]) / tall) * ch * (n / tot[i]); y -= h; s += `<rect x="${L + i * bw + 0.4}" y="${y}" width="${bw - 0.8}" height="${h}" fill="${HC[k]}" pointer-events="none"/>`; });
+      s += '</g>';
+    });
+    return s;
+  }
+  function histSummary() {
+    const ids = histIds(), cnt = { yes: 0, unc: 0, no: 0, unl: 0 }; pool.forEach((c) => { if (inScope(c.id) && scores[c.id] >= hist.lo && (scores[c.id] < hist.hi || hist.hi >= 1)) cnt[catOf(c.id)]++; });
+    $('hsum').innerHTML = `<span><b>${ids.length}</b> clips with score ${hist.lo.toFixed(2)}–${hist.hi.toFixed(2)}</span><span class="muted">${Object.keys(HC).map((k) => `${cnt[k]} ${HL[k].toLowerCase()}`).join(' · ')}</span>`;
+  }
+  function renderSrcCtl() {
+    const el = $('srcCtl');
+    if (src === 'sim') el.innerHTML = '<div class="note"><b>Vector similarity.</b> Unlabeled clips closest in embedding space to any of your <i>yes</i> examples. Ignores your no-labels, so it is the right tool when you have only a few examples.</div>';
+    else if (src === 'probe') el.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><b>Linear probe</b><div class="segctl" id="pm">${[['top', 'Highest score'], ['unc', 'Uncertain'], ['rand', 'Random']].map(([k, l]) => `<button data-m="${k}" class="${probeMode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div><div class="note" style="margin-top:4px">Ranked by the probe trained on your yes and no labels. Top-scored clips confirm precision; uncertain clips are the most informative to label.</div>`;
+    else if (src === 'check') {
+      let ver = 0; labels.forEach((l) => { if (l.verified) ver++; });
+      const all = flaggedAll(), ny = all.filter((e) => e[2] === 1).length, nn = all.length - ny;
+      el.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b>Check labels</b><div class="segctl" id="cd">${[['all', `All (${all.length})`], ['yes', `Yes, probe low (${ny})`], ['no', `No, probe high (${nn})`]].map(([k, l]) => `<button data-d="${k}" class="${checkDir === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div style="display:flex;gap:8px;align-items:center"><span class="muted">disagreement ≥</span><input id="cm" type="range" min="0.3" max="0.9" step="0.05" value="${checkMin}" style="flex:1;accent-color:#ea580c"><b class="mono" id="cmv">${Math.round(checkMin * 100)}%</b></div>
+        <div class="note" style="margin-top:4px">Labeled clips, yes <i>and</i> no, where a probe trained <i>without</i> that label disagrees. Press the label you already have to confirm it (it then stops being flagged), the other to flip it. ${ver} confirmed so far.</div>`;
+    } else if (src === 'hist') {
+      el.innerHTML = `<div class="hist-legend">${Object.keys(HC).map((k) => `<label><input type="checkbox" data-k="${k}" ${hist.vis[k] ? 'checked' : ''}><i style="background:${HC[k]}"></i>${HL[k]}</label>`).join('')}<label style="margin-left:auto"><input type="checkbox" id="hlog" ${hist.log ? 'checked' : ''}>Log counts</label></div>
+        <svg id="hsvg" viewBox="0 0 410 108"></svg><div class="hsum" id="hsum"></div>
+        <div class="muted" style="margin-top:4px"><small>Drag across the bars to pick a score range, tick which labels to include, then review a random sample. Clips in the range are ringed on the map.</small></div>`;
+      $('hsvg').innerHTML = histSvgInner(); histSummary();
+      el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = () => { hist.vis[c.dataset.k] = c.checked; resampleHist(); renderAll(); }));
+      $('hlog').onchange = (e) => { hist.log = e.target.checked; $('hsvg').innerHTML = histSvgInner(); };
+      $('hsvg').onmousedown = (e) => { e.preventDefault(); const b = histBin(e); hist.drag = { from: b, to: b }; $('hsvg').innerHTML = histSvgInner(); };
+    } else el.innerHTML = '<div class="note"><b>Map selection.</b> Lasso a region or use the similarity ring around a clip; the selected clips are listed here by probe score.</div>';
+    const pm = $('pm'); if (pm) pm.onclick = (e) => { const b = e.target.closest('button'); if (b) { probeMode = b.dataset.m; page = 0; renderAll(); } };
+    const cd = $('cd'); if (cd) cd.onclick = (e) => { const b = e.target.closest('button'); if (b) { checkDir = b.dataset.d; page = 0; renderAll(); } };
+    const cm = $('cm'); if (cm) cm.oninput = (e) => { checkMin = +e.target.value; $('cmv').textContent = Math.round(checkMin * 100) + '%'; renderTabs(); renderQueue(); draw(); renderGuided(); };
+    $('bulk').style.display = src === 'check' ? 'none' : 'flex';
+    $('pageYes').style.display = $('pageNo').style.display = src === 'hist' ? 'none' : '';
+    $('more').textContent = src === 'hist' ? '↻ New sample' : 'Next page ›';
+  }
+  function histBin(e) { const r = $('hsvg').getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 410 - 24; return Math.min(39, Math.max(0, Math.floor(x / ((410 - 28) / 40)))); }
+  window.addEventListener('mousemove', (e) => { if (!hist.drag) return; hist.drag.to = histBin(e); $('hsvg').innerHTML = histSvgInner(); });
+  window.addEventListener('mouseup', () => {
+    if (!hist.drag) return;
+    const a = Math.min(hist.drag.from, hist.drag.to), b = Math.max(hist.drag.from, hist.drag.to); hist.lo = a / 40; hist.hi = (b + 1) / 40; hist.drag = null;
+    if (run.on) { run.on = false; rmsg = 'Paused: you changed the range yourself.'; }
+    resampleHist(); renderAll();
+  });
+
+  let shown = [];
+  function renderQueue() {
+    const q = $('queue'); q.innerHTML = '';
+    const all = candidates(), start = src === 'hist' ? 0 : (page * PAGE) % Math.max(1, all.length);
+    shown = all.slice(start, start + PAGE);
+    if (!shown.length) q.innerHTML = `<div class="muted" style="grid-column:1/3;padding:24px;text-align:center">${src === 'check' ? 'No labels disagree with the probe at this threshold. 🎉' : src === 'sim' ? 'Add a yes example first.' : 'Nothing here.'}</div>`;
+    shown.forEach((c) => {
+      const l = labels.get(c.id), o = loo.get(c.id), d = document.createElement('div');
+      d.className = 'qc' + (l ? ' state-' + (l.v === 0.5 ? 'h' : l.v) : ''); d.dataset.id = c.id;
+      d.appendChild(AL.specCanvas(c, 196, 66));
+      const m = document.createElement('div'); m.className = 'meta';
+      const on = (v) => (l && l.v === v ? ' on' : '');
+      m.innerHTML = `<span class="mono">${(scores[c.id] * 100).toFixed(0)}%</span><span class="lbl"><button class="y${on(1)}" title="${src === 'check' && l && l.v === 1 ? 'Keep: confirm yes' : 'Yes'}">✓</button><button class="n${on(0)}" title="${src === 'check' && l && l.v === 0 ? 'Keep: confirm no' : 'No'}">✗</button><button class="u${on(0.5)}">?</button></span>`;
+      d.appendChild(m);
+      if (src === 'check' && l && o) d.insertAdjacentHTML('beforeend', `<div class="why">labeled <b>${l.v === 1 ? 'yes' : 'no'}</b>, probe without it says ${(o.score * 100).toFixed(0)}%</div>`);
+      const v = { y: 1, n: 0, u: 0.5 }; m.querySelectorAll('button').forEach((b) => (b.onclick = () => act(c.id, v[b.className[0]])));
+      d.onmouseenter = () => { hoverId = c.id; draw(); }; d.onmouseleave = () => { hoverId = null; draw(); }; d.ondblclick = () => { focusId = c.id; renderFocus(); draw(); };
+      q.appendChild(d);
+    });
+  }
+  $('pageYes').onclick = () => { const ids = shown.filter((c) => !labels.has(c.id)).map((c) => c.id); if (ids.length) { setLabel(ids, 1); ids.forEach(() => recipeTick(1)); } };
+  $('pageNo').onclick = () => { const ids = shown.filter((c) => !labels.has(c.id)).map((c) => c.id); if (ids.length) { setLabel(ids, 0); ids.forEach(() => recipeTick(0)); } };
+  $('more').onclick = () => { if (src === 'hist') resampleHist(); else page++; renderAll(); };
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const k = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return undo(); }
+    if ((e.metaKey || e.ctrlKey) && k === 's') { e.preventDefault(); saveCheckpoint('', false); cpOpen = true; return renderCp(); }
+    if (e.metaKey || e.ctrlKey) return;
+    if (k === 'tab') { e.preventDefault(); return setView(pane === 'map' ? 'guided' : 'map'); }
+    if (pane === 'guided') {
+      if (k === ' ') { e.preventDefault(); return play(); }
+      if (k === 's' && guidedCur) { skipped.add(guidedCur.id); return renderGuided(); }
+    }
+    const id = pane === 'guided' ? (guidedCur && guidedCur.id) : (hoverId != null ? hoverId : focusId);
+    if (id != null && ['y', 'n', 'u'].includes(k)) act(id, k === 'y' ? 1 : k === 'n' ? 0 : 0.5);
+    else if ('12345'.includes(k) && k) { if (run.on) { run.on = false; rmsg = 'Paused: you picked a source yourself.'; } setSrc(Object.keys(SRC)[+k - 1]); }
+  });
+
+  /* ------------------------------------------------------------------ guided review */
+  const stopPlay = () => { clearInterval(playTimer); const ph = $('playhead'); if (ph) ph.style.display = 'none'; };
+  function play() {
+    const ph = $('playhead'), big = $('gbig'); if (!ph) return; if (ph.style.display === 'block') return stopPlay();
+    const t0 = performance.now(); ph.style.display = 'block';
+    playTimer = setInterval(() => { const u = (performance.now() - t0) / 3000; if (u > 1) return stopPlay(); ph.style.left = u * big.clientWidth + 'px'; }, 30);
+  }
+  function reasonFor(c) {
+    const l = labels.get(c.id), o = loo.get(c.id), pct = (scores[c.id] * 100).toFixed(0);
+    let t;
+    if (src === 'check') t = `You labeled this <b>${l.v === 1 ? 'yes' : 'no'}</b>, but a probe trained without that label says <b>${(o.score * 100).toFixed(0)}%</b>.`;
+    else if (src === 'sim') { const ys = [...labels].filter(([, x]) => x.v === 1).map(([i]) => pool[i]).sort((a, b) => AL.dist(a, c) - AL.dist(b, c)); t = `<b>${(AL.sim(c, ys[0]) * 100).toFixed(0)}%</b> similar to your yes example #${ys[0].id}.`; }
+    else if (src === 'probe') t = { top: `Among the highest probe scores in the working pool (<b>${pct}%</b>).`, unc: `The probe is unsure about this clip (<b>${pct}%</b>); a label here teaches it the most.`, rand: `Random clip from the working pool (probe says <b>${pct}%</b>).` }[probeMode];
+    else if (src === 'hist') t = `Random unlabeled clip with probe score in <b>${hist.lo.toFixed(2)}–${hist.hi.toFixed(2)}</b>.`;
+    else t = 'In your map selection.';
+    return { html: t + (src !== 'check' ? ` <span class="muted">· from ${work.mode === 'full' ? 'the full unlabeled pool' : 'a random working pool of ' + work.n}</span>` : ''), warn: src === 'check' };
+  }
+  function renderGuided() {
+    const g = $('guided'); if (pane !== 'guided') return; stopPlay();
+    const list = candidates().filter((c) => !skipped.has(c.id) && !(src === 'hist' && labels.has(c.id)));
+    guidedCur = list[0] || null;
+    const msg = { check: 'No labels disagree with the probe at this threshold. 🎉', sim: 'Add a yes example first.', hist: 'Everything in this sample is labeled.' }[src] || 'Nothing left in this source.';
+    if (!guidedCur) { g.innerHTML = `<div class="gempty"><b>${msg}</b><br>Pick another source or ${work.mode === 'subset' ? 'draw a new working pool' : 'a different recipe step'}.<br><br>${work.mode === 'subset' ? '<button id="gNew" class="primary">↻ New random ' + work.n + '</button> ' : ''}${src === 'hist' ? '<button id="gSample">New sample</button>' : ''}</div>`; const a = $('gNew'); if (a) a.onclick = () => { newWork(); renderAll(); }; const b = $('gSample'); if (b) b.onclick = () => { resampleHist(); renderAll(); }; return; }
+    const c = guidedCur, l = labels.get(c.id), why = reasonFor(c), cur = l ? (l.v === 1 ? 'yes' : 'no') : null, isCheck = src === 'check';
+    const yesTxt = isCheck ? (cur === 'yes' ? '✓ Keep yes' : '✓ Change to yes') : '✓ Yes', noTxt = isCheck ? (cur === 'no' ? '✗ Keep no' : '✗ Change to no') : '✗ No';
+    g.innerHTML = `<div class="gtop"><span class="chip"><b>${SRC[src]}</b>${src === 'probe' ? ' · ' + { top: 'highest', unc: 'uncertain', rand: 'random' }[probeMode] : ''}</span><span class="muted">${list.length} left in this source</span>${run.on ? `<span class="chip" style="background:#cfe9e5">Recipe: ${stepLabel(steps()[run.idx]).replace(/ ×(\d+)$/, ` ${run.done}/$1`)}</span>` : ''}</div>
+      <div class="gstage"><canvas class="big" id="gbig"></canvas><div id="playhead"></div><div class="tl"><span class="chip mono">#${c.id} · ${c.site} · d${c.day} ${AL.fmtTime(c.t)}</span><span class="chip">Probe <b>${(scores[c.id] * 100).toFixed(0)}%</b></span>${l ? `<span class="chip">Labeled <b>${cur}</b></span>` : ''}</div><div class="tr"><button id="gPlay">▶ Play <span class="kbd">Space</span></button></div></div>
+      <div class="because ${why.warn ? 'warn' : ''}"><span style="font-size:18px">${why.warn ? '⚠️' : '💡'}</span><span><b>Why this clip?</b> ${why.html}</span></div>
+      <div class="gactions"><button class="yes" id="gY">${yesTxt}<small>Y</small></button><button class="no" id="gN">${noTxt}<small>N</small></button><button class="unc" id="gU">? Unsure<small>U</small></button><button class="skip" id="gS">Skip<small>S</small></button></div>
+      <div class="grow2"><div class="card" style="padding:10px 12px"><h3>Up next</h3><div class="gfilm" id="gfilm"></div></div><div class="card" style="padding:10px 12px"><h3>Where it sits</h3><canvas id="gmini" style="width:100%;height:120px;display:block"></canvas></div></div>
+      <div><h3 style="margin:0">Decisions this session</h3><div class="tape">${tape.slice(-80).map((v) => `<i class="${v === 1 ? '' : v === 0 ? 'n' : 'u'}"></i>`).join('') || '<span class="muted">none yet</span>'}</div></div>`;
+    const big = $('gbig'), w = big.clientWidth; big.width = w * 2; big.height = 580; const bg = big.getContext('2d'); bg.imageSmoothingEnabled = true; bg.drawImage(AL.specBitmap(c), 0, 0, big.width, big.height);
+    const film = $('gfilm'); list.slice(1, 8).forEach((n) => { const d = document.createElement('div'); d.className = 'nx'; d.appendChild(AL.specCanvas(n, 110, 44)); d.insertAdjacentHTML('beforeend', `<div class="m mono"><span>${(scores[n.id] * 100).toFixed(0)}%</span><span class="muted">#${n.id}</span></div>`); film.appendChild(d); });
+    if (list.length < 2) film.innerHTML = '<span class="muted">Last one in this source.</span>';
+    const mm = $('gmini'), mw = mm.clientWidth, mh = 120; mm.width = mw * 2; mm.height = mh * 2; const mg = mm.getContext('2d'); mg.scale(2, 2);
+    const mx = (p) => 6 + p.x * (mw - 12), my = (p) => 6 + (1 - p.y) * (mh - 12);
+    pool.forEach((p) => { mg.beginPath(); mg.arc(mx(p), my(p), 1.8, 0, 7); mg.fillStyle = inWork(p.id) ? AL.scoreColor(scores[p.id]) : '#d5dce4'; mg.fill(); });
+    labels.forEach((x, i) => { mg.beginPath(); mg.arc(mx(pool[i]), my(pool[i]), 2.6, 0, 7); mg.fillStyle = x.v === 1 ? AL.COLORS.pos : x.v === 0 ? AL.COLORS.neg : AL.COLORS.unc; mg.fill(); });
+    mg.beginPath(); mg.arc(mx(c), my(c), 7, 0, 7); mg.strokeStyle = '#18222e'; mg.lineWidth = 2; mg.stroke();
+    $('gY').onclick = () => act(c.id, 1); $('gN').onclick = () => act(c.id, 0); $('gU').onclick = () => act(c.id, 0.5);
+    $('gS').onclick = () => { skipped.add(c.id); renderGuided(); }; $('gPlay').onclick = play;
+  }
+  function setView(v) {
+    pane = v; document.body.classList.toggle('v-guided', v === 'guided');
+    $('guided').style.display = v === 'guided' ? 'flex' : 'none'; document.querySelector('.mapwrap').style.display = v === 'map' ? 'block' : 'none';
+    document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    $('viewNote').textContent = v === 'map' ? 'Explore the embedding and select regions' : 'One clip at a time from the active recipe step or source';
+    renderAll(); if (v === 'map') resize();
+  }
+  $('viewSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+  function renderAll() { renderWork(); renderTabs(); renderSrcCtl(); if (pane === 'map') { renderQueue(); renderFocus(); } else renderGuided(); renderRecipe(); renderEditor(); renderCp(); draw(); }
+
+  /* ------------------------------------------------------------------ demo states */
+  function buildDemo(kind) {
+    labels = new Map(); skipped.clear(); tape.length = 0; cps.length = 0; cpCounter = 0; baseCp = null; compareId = null; undoStack = []; selection.clear(); prevAp = null; run.on = false; rmsg = '';
+    const seed = AL.pickSeed(pool); focusId = seed.id; labels.set(seed.id, { v: 1, w: 1 });
+    newWork(); refit(); saveCheckpoint('Seed only', false);
+    if (kind === 'fresh') { src = 'sim'; setColor('score'); return renderAll(); }
+    const c0 = AL.CLUSTERS[0], songs = pool.filter((p) => p.cl === 'song').sort((a, b) => (a.x - c0.cx) ** 2 + (a.y - c0.cy) ** 2 - ((b.x - c0.cx) ** 2 + (b.y - c0.cy) ** 2));
+    songs.slice(0, 15).forEach((p) => labels.set(p.id, { v: 1, w: 1 }));
+    ['rain', 'insect', 'wind', 'other'].forEach((k) => pool.filter((p) => p.cl === k).slice(0, 3).forEach((p) => labels.set(p.id, { v: 0, w: 1 })));
+    refit(); saveCheckpoint('First expansion', false);
+    pool.filter((p) => p.cl === 'call').slice(0, 4).forEach((p) => labels.set(p.id, { v: 1, w: 1 }));
+    const conf = pool.filter((p) => p.cl === 'confuser'), bad = [conf[0], conf[1]];
+    bad.forEach((p) => labels.set(p.id, { v: 1, w: 1 })); // mistakes: confuser marked yes
+    bad.forEach((m) => AL.nearest(pool, m, 5, (p) => p.cl === 'confuser' && !labels.has(p.id)).forEach((p) => labels.set(p.id, { v: 0, w: 1 })));
+    songs.slice(15, 17).forEach((p) => labels.set(p.id, { v: 0, w: 1 })); // mistakes: song marked no
+    newWork(); refit(); src = 'check'; setColor('score'); renderAll();
+  }
+  $('demo').onchange = (e) => buildDemo(e.target.value);
+  buildDemo('mid'); resampleHist(); setView('map'); resize();
+})();
+</script>
+</body>
+</html>

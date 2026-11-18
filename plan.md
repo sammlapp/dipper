@@ -1,32 +1,98 @@
+Syntax:
+
+> requested to agent
+
 ## Projects
 
-We're going to introduce a new conceptual layer to the user experience: projects.
-A project is mechanically just a folder on the user's disk containing a .dipper config file with project settings. The project will wrap several aspects of the workflow:
-- when creating a project, the user selects a classifier and defines a class list (same UI currently in Model Config)
-- opening a project has app-wide effects defined below; we can add a Project Tab where the user opens/creates/configures project settings
-- when no project is open, the app behavior matches current behavior
-- when a project is open:
-1. the project folder becomes the default location to save inference and extraction job outputs: project/classifier_predictions/ and project/review_tasks. User can over-ride, but the field is no longer required and defaults to the project-specific output directory. 
-2. The classifier and model config default to project config. The classifier _cannot_ be modified, while the other settings _can_ be modified. 
-3. A list of the classifier predictions (`project/classifier_predictions/*`) and of the review tasks (`project/review_tasks/*`) is visible in the Project tab. User can click on one of the project's review tasks to open it in the Review Tab. Review tasks are visually marked as 'unstarted', 'in progress', or 'complete' (for now, the user can manually specify the status; eventually we may have an automatic status check). 
+- one model per project is awkward. Multiple per project could be an adaptation to the hoplite fork? Not sure about this yet
+- Similarly, static species list per project is awkward. I'm considering allowing addition. Removal is simple. 
+- requiring project for inference or extraction is awkward
+- extraction should work across multiple projects? or multiple models?
+- deployment metadata ingestion: ingests a csv with a 'deployment_name' column, coordinates
 
-The task pane is unaffected: it shows tasks regardless of whether they belong to the currently open project. 
+## Label I/O
 
-Future directions to keep in mind:
-- we will eventually use a project-wide db of ML predictions and user annotations that aggregates/unifies ml predictions and 
+Add feature to export an annotation set, or all annotations from a project, to these formats:
 
-Notes on initial implementation:
-- remove checkbox for "Filter output to species list" in project set up. User always defines the species list (current behavior of checked box). (also remove "species_filter": "enabled": true, in config, just directly specify species list).
-- make pop-up New Project panel wider taking up nearly the whole screen, its too narrow for the species selection elements now
-- styling issue in New Project panel: dark mode has black text on dark background for the 1-2-3 step labels (Name & Folder, Classifier, Species Filter)
+- csv of annotations
+- Raven .txt table format
+- Audacity tab-separated format
 
-## for songspace release
+## Nov 13 2026 notes:
 
-- persistent background task for the open SongSpace allows rapid query/interaction; need proper IPC
+settings panel: add displays of system GPU pressure, CPU pressure, and GPU usage specifically by dipper tasks
+
+> create annotation task lost the ability to create and export the task + audio clips. This is important for sending review tasks to other users. User gets a folder containing audio clips, the review configuration json, and a portable labels format (likely csv to enable manual inspection) that can be ingested back into the sender's project database. User decides how much audio context to send, [request sent to agent 11/13; implemented but I haven't tried it]
+
+Inference was slowing down dramatically over a hawkears run on PNRE; memory pressure; try again, lower batch size
+
+**Next**: integrate the project panel mock-up; add focus view back into the annotation pane;
+
+Annotation task creation: informative automatic naming
+
+Project panel: allow re-naming annotation tasks and removing annotation tasks (labels are not deleted)
+
+Danger zone: remove all annotations from project; remove all classifier scores from project; remove all ML detections from project;
+
+Review tab: cmd/ctrl+enter activates a comment for the active clip; cmd+enter again returns focus away from comment box; in focus view, it simply activates comment box; in grid view, if comments visible activates comment box for active clip, otherwise opens a pop-up dialog for adding a comment to the active clip;
+
+the change in color on cursor-hover over spec is too strong, it makes it harder to see the contents
+
+in annotation task export, select whether to include labels or not
+
+need labels-only export of annotation tasks (no audio). Export to: labels csv; unmarked-style occupancy summary (site x visit 0 for not-detected 1 for detected; NA if there was no audio but 0 if there was audio and no ML detections; also exports two additional tables: survey effort in audio-minutes per deployment x occasion, calcualted by the hoplite db interface; site covariates from project deployment metadata);
+
+older pages need UI makeover to match review and soundscape tabs; especially the forms and the
+
+**Metadata import failed** with "Parser Error: syntax error at or near "group" LINE 3: ADD COLUMN group VARCHAR ^"
+
+integrate maps and metadata-based grouping for annotation task creation and project summary
+
+ingestion of shapefiles for 'areas' that can serve as grouping parameters for deployments?
+
+Don't restrict project to one classifier?
+
+Allow classification (select a model and output location) and annotation task creation (select scores database) outside of a project
+
+Support ingesting scores: older hoplite version scores/opso inference (csv); HawkEars GUI; BirdNET GUI;
+
+## Agile Modeling
+
+Prototype working well
+
+Need ability to import an audio file from disk -> select one or more regions as positive labels -> embed & add to labels
+
+consider what should be in opso.SongSpace vs in dipper. Small cached pool of embeddings in memory is great for fast interactions. Some clip fetching strategies may require adding functionality to songspace. Or, we focus on the simpler strategy: random subset of data -> AL on this subset until a new subset is selected. The issue is that if something is super rare, it will be missing from a small random subset and you need to probe the full dataset even if large.
+
+one of the mockups showed similar clips below the focused clip in guided review. I like this, rather than the 'queue' given now, but the labels should be opt-in, similarly to the map view. If user just annotates the primary clip, no labels are added. If user also selects all [one click] or some of the similar clips, the strong label is applied to them. No addition of 'weak labels'.
+
+tweaks to the review strategies: (1) make it visually intuitive that the "recipe" is an alternative to the manually-specified selection strategy by placing "recipe" alongside the other choices. (2) modify the score-binned selection (currently called validate): call it score bin stratified, use 4 score bins; (3) add deployment-stratified: use database's deployment metadata to stratify and select top-confidence N per deployment where user selects N clips per deployment and UI shows # deployments. (4) check labels: all rather than fixed budget; (5) review by label (all uncertain or all yes)
+
+add a probe score threshold filter for the map, default off
+
+right click clip-> add to "collection" (not yet implemented) or add comment or add label for other class in project
+
+deployment stratified is buggy: I annotate a clip, it has a queue, but after annotation it re-ranks and changes the queue, and somehow resetting->keeps only presenting a clip from the first deployment
+
+run simulated AL experiments with BirdSET and WABAD to determine "recipes" and report effort vs accuracy on in-sample sites vs held-out sites (this goes in manuscript, needs reproducible methods+results in separate repo)
+
+consider refactor of songspace implementation based on agent's notes /Users/sala6791/dipper/docs/SONGSPACE_SERVICE_DESIGN.md but I'm not convinced; its complex, and when hoplite is updated, it will be designed for using a *single* database storing both the scores and embeddings rather than separate dbs. This keeps metadata consistent across the two.
+
+Applying saved probes to data: perhaps best implemented as [embed any unembedded samples]->[probe on the db]. There's some potential user-confusion with applying a deep classifier like HawkEars to audio folder vs applying a shallow custom classifier to embedded samples in project embedding db. Could simplify this by making the interface equivalent (select audio) in either case. But allowing 'probe over whatever is in project db' also makes sense. Should be able to apply probe and select clips for a review task *in one step* without needing to save scores for every window in the entire dataset.
 
 # Bugs
 
-Task queue tab: after restarting a task, current task duration is correct in the top section "Currently Running" but in "All Tasks", the Duration is negative. Must be comparing an outdated end vs start time from the original task run.
+still flashing display when file changes in soundscape annotation tab
+
+In focus mode, undo works 0-1 times then says nothing to undo; perhaps related to which bin you are in or which file, but undo works across bins in grid view. I can even do actions  in grid view -> focus view undo doesnt work -> back to grid view and undo works!
+
+[possibly outdated] Task queue tab: after restarting a task, current task duration is correct in the top section "Currently Running" but in "All Tasks", the Duration is negative. Must be comparing an outdated end vs start time from the original task run.
+
+### Ehhanced debugging
+
+Debug log should include gpu/cpu device selected & specs, machine's operating system and version, machines RAM, CPU, disk space, and GPU specs
+
+Inference config.json
 
 # New Features
 
@@ -48,22 +114,19 @@ these are in the most recent bioacoustics model zoo v0.13.5
 
 Need to overhaul the management of background tasks. Keep a lightweight database for queued/active/completed tasks, including their working dir and pid for running tasks. The running background tasks should be able to send messages with their status to the db (or some other way that is not as hacky as the current approach of writing the message to a .status file in the output dir). The task manager can cancel and poll tasks using the db info.
 
-Once this is done, we should add a good progress bar for actively running inference tasks, including fraction of completed items. May require slightly modifying the inference script to provide useful progress statistics.
-
 ## Inference
 
-> when multiple GPUs are available, the Advanced Settings panel in the inference tab should allow the user to select which device to use. This should be reflected in the inference script's device selection. Settings -> Task Execution should have a checkbox for 'count concurrent tasks per device'
+[Jeff Larkin] Filtering by date (enable/disable-> date range), deployment (enable/disable -> multi-select with all/none), time range (enable/disable -> time of day range, filters by recording START TIME only, 10pm-2am allowed -> later:earlier wraps midnight)
 
-keep a persistent background python task so that ML processes can launch quickly?
+[!] Inference with BMZ models: in db-oriented refactor: the word "batch" for inference settings is confusing (overloaded with actual batch size). I think the db insert should happen after every literal inference batch with PyTorch. This requires a refactor: don't call a separate inference process many times, and don't use opensoundscape models' predict function; instead, directly iterate the model.predict_dataloader() and get the results of batch_forward() as the outputs. This works well because a file could be 3s or 3 hrs, you don't want to wait 20 3 hr files for saved progress but you also don't want to run an inference function on 3 3s clips and lose the speed of large batches on GPU. The batch size in samples is a constant unit of work handled by the dataloader. Check the .predict() implementation for each model for any quirks beyond just looping model.predict_dataloader() and batch_forward() and make note of those so I can review. (Note that this paradigm doesn't work for ribbit and cwt, those might need to just treat a file as the unit of progress).
+
+when multiple GPUs are available, the Advanced Settings panel in the inference tab should allow the user to select which device to use. This should be reflected in the inference script's device selection. Settings -> Task Execution should have a checkbox for 'count concurrent tasks per device'
 
 ## Clip extraction
 
-allow 'file' for stratification in annotation task creation form  
-allow 'week' for stratification in annotation task creation form
-
-Once added to hoplite, migrate to storing and retrieving scores from the parquet-scores backend
-
-allow csv metadata: categories based on mapping of file or folder name to any column value
+> allow 'file' for stratification in annotation task creation form
+>
+> allow csv metadata: categories based on mapping of file or folder name to any column value
 
 ## Annotation
 
@@ -81,6 +144,12 @@ Switch annotation saving format to always "long" - no multi-class rows, no colum
 - store as sqlite on disk, pd.DF in python backend
 - add "load config" button on task panels in task queue (opens new task creation panel in the relevant tab with config settings from the job)
 - allow easy export to csv
+
+Allow modifying review settings for a review task
+
+Exporting of annotations for sharing to Dipper, Raven, other platforms
+
+Importing detections and/or labels from hawkears, BirdNET GUI, Raven Workbench??
 
 ## Other
 

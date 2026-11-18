@@ -35,6 +35,12 @@ dependencies = [
     # commit as a GitHub archive (not a git source) so installing does not need git.
     "sound-event-detection @ https://github.com/earthspecies/sound-event-detection/archive/617c6408fdd1b56c3873ef2d17006ffbaee61783.tar.gz",
     "birdnames",            # BirdCODE class name conversion
+
+    # SongSpace / active learning: hoplite's sqlite + usearch vector database (see
+    # [tool.uv] override-dependencies for the base requirements that are not needed).
+    # Pinned to the same commit as the backend, as a GitHub archive so installing needs no git.
+    "perch-hoplite @ https://github.com/sammlapp/perch-hoplite/archive/acb79d2ee0e9ee87187b7670a596dd3ed4e78afd.tar.gz",
+    "usearch>=2.17",
 ]
 
 # ---------------------------------------------------------------------------
@@ -61,6 +67,21 @@ package = false
 # torchaudio must match torch's release (their metadata does not pin torch).
 constraint-dependencies = ["torch==2.11.0", "torchvision==0.26.0", "torchaudio==2.11.0"]
 conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+# perch-hoplite declares notebook and S2 geometry dependencies in its base requirements. The
+# SongSpace code only imports db/sqlite_usearch_impl.py (needs etils, ml_collections, absl-py,
+# numpy, usearch), so those are neutralised with an always-false marker, and pandas is
+# re-requested without its [gcp] extra. (Do not neutralise geopandas or imageio: BirdCODE and
+# scikit-image need them.)
+override-dependencies = [
+    "pandas>=2.1.1",
+    # hoplite's upper bounds on these would downgrade versions the models already use
+    "kagglehub>=0.3",
+    "librosa>=0.11",
+    "absl-py>=1.4.0",
+    "ipywidgets; python_version < '0'",
+    "notebook; python_version < '0'",
+    "s2geometry; python_version < '0'",
+]
 
 [tool.uv.sources]
 torch = [

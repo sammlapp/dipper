@@ -337,7 +337,7 @@ def _bundle_dir():
 
 
 def get_headshot_dir():
-    """Directory of bundled species headshots (<slug>.jpg, slug from the English common name)."""
+    """Directory of bundled species headshots (<slug>.svg, slug from the English common name)."""
     return os.path.join(_bundle_dir(), "data", "headshots")
 
 
@@ -1659,11 +1659,14 @@ def process_single_clip(clip_data, settings):
             ),
         )
 
-        # Create audio buffer (in-memory WAV)
-        audio_buffer = BytesIO()
-        sf.write(audio_buffer, samples, sr, format="WAV")
-        audio_buffer.seek(0)
-        audio_base64 = base64.b64encode(audio_buffer.read()).decode("utf-8")
+        # Create audio buffer (in-memory WAV); settings["include_audio"]=False skips it
+        # (a thumbnail grid only needs the spectrogram: the WAV is ~430 KB per 5 s clip)
+        audio_base64 = None
+        if settings.get("include_audio", True):
+            audio_buffer = BytesIO()
+            sf.write(audio_buffer, samples, sr, format="WAV")
+            audio_buffer.seek(0)
+            audio_base64 = base64.b64encode(audio_buffer.read()).decode("utf-8")
 
         # Create spectrogram image buffer (in-memory PNG)
         img_buffer = BytesIO()
@@ -1723,6 +1726,22 @@ def _get_scripts_path():
     return os.path.join(base_path, "scripts")
 
 
+# /songspace/al/<url name> -> function in scripts/active_learning.py (see docs/ACTIVE_LEARNING_API.md)
+SONGSPACE_AL_ENDPOINTS = {
+    "pool/summary": "pool_summary",
+    "pool/clips": "pool_clips",
+    "map": "map",
+    "labels/set": "labels_set",
+    "labels/get": "labels_get",
+    "similar": "similar",
+    "suggest": "suggest",
+    "probe/fit": "probe_fit",
+    "scores": "scores",
+    "probe/cv-scores": "probe_cv_scores",
+    "probe/evaluate": "probe_evaluate",
+}
+
+
 class DipperServer:
     def __init__(self, port=8000, host="localhost"):
         self.port = port
@@ -1737,6 +1756,12 @@ class DipperServer:
         # The open project (see project_db.py); owns the project database connection
         self.project_api = ProjectApi()
         self.app.on_shutdown.append(lambda app: self.project_api.close_current())
+        # SongSpace worker processes, one per SongSpace folder (see _call_worker)
+        self._ss_workers = {}
+        self._ss_worker_logs = {}
+        self._ss_locks = {}
+        self._ss_registry_lock = threading.Lock()
+        self.app.on_shutdown.append(lambda app: self._stop_ss_workers())
         self.setup_routes()
         self.setup_cors()
 
@@ -1819,6 +1844,7 @@ class DipperServer:
 
         self.app.router.add_post("/review/load-task", self.load_review_task)
         self.app.router.add_post("/species/headshots", self.species_headshots)
+        self.app.router.add_get("/species/headshot-credits", self.species_headshot_credits)
         self.app.router.add_get(
             "/species/headshot/{filename}", self.species_headshot_image
         )
@@ -1851,6 +1877,10 @@ class DipperServer:
         self.app.router.add_post(
             "/songspace/dataset-samples", self.songspace_dataset_samples
         )
+        for url_name, function_name in SONGSPACE_AL_ENDPOINTS.items():
+            self.app.router.add_post(
+                f"/songspace/al/{url_name}", self.songspace_al_handler(function_name)
+            )
 
         self.app.router.add_get("/xeno-canto/search", self.xeno_canto_search)
         self.app.router.add_get("/xeno-canto/clip", self.xeno_canto_clip)
@@ -2200,7 +2230,7 @@ class DipperServer:
     async def species_headshots(self, request):
         """Map class names (any name type birdnames understands) to bundled headshots.
 
-        Request: {"names": [...]}. Response: {"headshots": {name: "<slug>.jpg" | null}};
+        Request: {"names": [...]}. Response: {"headshots": {name: "<slug>.svg" | null}};
         the image itself is served by /species/headshot/{filename}.
         """
         try:
@@ -2215,12 +2245,16 @@ class DipperServer:
             common_names = birdnames.common(names, unmatched_names_behavior="ignore")
             headshots = {}
             for name, common_name in zip(names, common_names):
-                filename = f"{headshot_slug(common_name)}.jpg" if common_name else None
+                filename = f"{headshot_slug(common_name)}.svg" if common_name else None
                 headshots[name] = filename if filename in available else None
             return web.json_response({"headshots": headshots})
         except Exception as e:
             logger.error(f"Error resolving headshots: {e}")
             return web.json_response({"error": str(e)}, status=500)
+
+    async def species_headshot_credits(self, request):
+        """Photo credits of the bundled headshots: {file stem: {name, photographer, license, source}}."""
+        return web.FileResponse(os.path.join(get_headshot_dir(), "attribution.json"))
 
     async def species_headshot_image(self, request):
         """Serve one bundled headshot image."""
@@ -2289,6 +2323,7 @@ class DipperServer:
                 "image_height": int(params.get("image_height", 224)),
                 "normalize_audio": params.get("normalize_audio", "false").lower()
                 == "true",
+                "include_audio": params.get("include_audio", "true").lower() == "true",
             }
 
             # Create clip data
@@ -3601,37 +3636,64 @@ print(json.dumps(result))
                 "error": f"JSON decode error: {e}. Output: {stdout[-500:]}",
             }
 
-    # SongSpace instances are heavy — keep them alive in a per-process registry
-    # managed by a long-running worker process.  For the prototype we use a simpler
-    # approach: a persistent background worker process per open SongSpace that keeps
-    # the SS instance in memory and handles requests via stdin/stdout JSON-RPC.
-    # We store worker processes in self._ss_workers keyed by resolved db_path.
+    # SongSpace instances are heavy: a persistent worker process per SongSpace folder keeps the
+    # SongSpace (model, database, pool embeddings, labels, probes) in memory and answers JSON-RPC
+    # requests over stdin/stdout, one at a time. That protocol has no request ids, so everything
+    # that touches a worker (start, write, read) happens under that folder's lock, and a worker
+    # that fails or times out is killed rather than reused (a late reply would be read as the
+    # answer to the next request). A SongSpace service with an HTTP interface would be the better
+    # design: see docs/SONGSPACE_SERVICE_DESIGN.md.
 
-    def _ensure_ss_worker(self, ssdb_path: str):
-        """Ensure a SongSpace worker process is running for db_path. Return its handle."""
+    songspace_worker_script = Path(__file__).parent / "scripts" / "songspace_worker.py"
+    songspace_call_timeout = 600  # seconds
+
+    def _ss_lock(self, key: str):
+        """The lock that serializes everything on the worker for SongSpace folder `key`."""
+        with self._ss_registry_lock:
+            if key not in self._ss_locks:
+                self._ss_locks[key] = threading.Lock()
+            return self._ss_locks[key]
+
+    def _discard_ss_worker(self, key: str):
+        """Kill and reap the worker for `key` (if any) and forget it. Caller holds the lock."""
+        worker = self._ss_workers.pop(key, None)
+        if worker is None:
+            return
+        if worker.poll() is None:
+            worker.kill()
+        worker.wait()
+        for pipe in (worker.stdin, worker.stdout):
+            try:
+                pipe.close()
+            except Exception:
+                pass
+
+    def _stop_ss_workers(self):
+        """Kill all SongSpace workers (backend shutdown)."""
+        for key in list(self._ss_workers):
+            with self._ss_lock(key):
+                self._discard_ss_worker(key)
+
+    def _ensure_ss_worker(self, key: str):
+        """The running worker for SongSpace folder `key`, started if needed. Caller holds the lock."""
         import subprocess, tempfile, os
 
-        if not hasattr(self, "_ss_workers"):
-            self._ss_workers = {}
-            self._ss_worker_logs = {}
-        key = str(Path(ssdb_path).resolve())
         worker = self._ss_workers.get(key)
-        if worker is None or worker.poll() is not None:
-            python = self._get_songspace_python()
-            worker_script = str(
-                Path(__file__).parent / "scripts" / "songspace_worker.py"
-            )
-            # Write stderr to a temp log file — avoids pipe buffer deadlock from TF warnings
-            log_path = os.path.join(
-                tempfile.gettempdir(),
-                f"dipper_songspace_{key.replace('/', '_')[-40:]}.log",
-            )
-            log_fh = open(log_path, "w")
-            env = env_python_subprocess_env()
-            env["PYTHONUNBUFFERED"] = "1"  # disable Python stdout buffering
-            env["TF_CPP_MIN_LOG_LEVEL"] = "3"  # suppress TF C++ logs to stdout
+        if worker is not None and worker.poll() is None:
+            return worker
+        self._discard_ss_worker(key)  # reap a dead one
+        python = self._get_songspace_python()
+        # Write stderr to a temp log file — avoids pipe buffer deadlock from TF warnings
+        log_path = os.path.join(
+            tempfile.gettempdir(),
+            f"dipper_songspace_{key.replace('/', '_')[-40:]}.log",
+        )
+        env = env_python_subprocess_env()
+        env["PYTHONUNBUFFERED"] = "1"  # disable Python stdout buffering
+        env["TF_CPP_MIN_LOG_LEVEL"] = "3"  # suppress TF C++ logs to stdout
+        with open(log_path, "w") as log_fh:
             proc = subprocess.Popen(
-                [python, worker_script],
+                [python, str(self.songspace_worker_script)],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log_fh,
@@ -3639,75 +3701,79 @@ print(json.dumps(result))
                 bufsize=1,  # line-buffered
                 env=env,
             )
-            self._ss_workers[key] = proc
-            self._ss_worker_logs[key] = log_path
-            logger.info(f"Started SongSpace worker PID {proc.pid}, log: {log_path}")
-        return self._ss_workers[key]
+        self._ss_workers[key] = proc
+        self._ss_worker_logs[key] = log_path
+        logger.info(f"Started SongSpace worker PID {proc.pid}, log: {log_path}")
+        return proc
 
     def _call_worker(self, ssdb_path: str, method: str, **params) -> dict:
-        """Send a JSON-RPC call to the SongSpace worker for ssdb_path."""
-        import json, threading
+        """Send a JSON-RPC call to the SongSpace worker for ssdb_path and return its reply.
+
+        Calls for the same SongSpace folder run one at a time (others wait for the lock).
+        """
+        import json
 
         key = str(Path(ssdb_path).resolve())
-        worker = self._ensure_ss_worker(ssdb_path)
-        log_path = getattr(self, "_ss_worker_logs", {}).get(key, "")
-        msg = json.dumps({"method": method, "params": params}) + "\n"
-        try:
-            worker.stdin.write(msg)
-            worker.stdin.flush()
-            result_holder = [None]
-            err_holder = [None]
-
-            def read():
-                try:
-                    # Skip blank lines — some libraries (TF) print to stdout
-                    line = ""
-                    while not line.strip():
-                        line = worker.stdout.readline()
-                        if line == "":  # EOF / process died
-                            break
-                    result_holder[0] = line
-                except Exception as e:
-                    err_holder[0] = str(e)
-
-            t = threading.Thread(target=read, daemon=True)
-            t.start()
-            t.join(timeout=600)
-            if t.is_alive():
-                return {
-                    "status": "error",
-                    "error": "Worker timed out after 600s",
-                    "log_path": log_path,
-                }
-            if err_holder[0]:
-                return {"status": "error", "error": err_holder[0], "log_path": log_path}
-            line = result_holder[0]
-            if not line:
-                # Worker died — read last lines from log file for context
-                tail = ""
-                try:
-                    with open(log_path) as f:
-                        tail = "".join(f.readlines()[-30:])
-                except Exception:
-                    pass
-                del self._ss_workers[key]
-                return {
-                    "status": "error",
-                    "error": "Worker process exited unexpectedly",
-                    "log": tail,
-                    "log_path": log_path,
-                }
-            result = json.loads(line.strip())
-            result["log_path"] = log_path
-            return result
-        except Exception as e:
+        with self._ss_lock(key):
             try:
-                worker.kill()
-            except Exception:
-                pass
-            if key in self._ss_workers:
-                del self._ss_workers[key]
-            return {"status": "error", "error": str(e), "log_path": log_path}
+                worker = self._ensure_ss_worker(key)
+                log_path = self._ss_worker_logs[key]
+                worker.stdin.write(json.dumps({"method": method, "params": params}) + "\n")
+                worker.stdin.flush()
+                result_holder = [None]
+                err_holder = [None]
+
+                def read():
+                    try:
+                        # Skip blank lines — some libraries (TF) print to stdout
+                        line = ""
+                        while not line.strip():
+                            line = worker.stdout.readline()
+                            if line == "":  # EOF / process died
+                                break
+                        result_holder[0] = line
+                    except Exception as e:
+                        err_holder[0] = str(e)
+
+                t = threading.Thread(target=read, daemon=True)
+                t.start()
+                t.join(timeout=self.songspace_call_timeout)
+                if t.is_alive():
+                    self._discard_ss_worker(key)
+                    return {
+                        "status": "error",
+                        "error": f"Worker timed out after {self.songspace_call_timeout}s; it was stopped",
+                        "log_path": log_path,
+                    }
+                if err_holder[0]:
+                    self._discard_ss_worker(key)
+                    return {"status": "error", "error": err_holder[0], "log_path": log_path}
+                line = result_holder[0]
+                if not line:
+                    # Worker died — read last lines from log file for context
+                    tail = ""
+                    try:
+                        with open(log_path) as f:
+                            tail = "".join(f.readlines()[-30:])
+                    except Exception:
+                        pass
+                    self._discard_ss_worker(key)
+                    return {
+                        "status": "error",
+                        "error": "Worker process exited unexpectedly",
+                        "log": tail,
+                        "log_path": log_path,
+                    }
+                result = json.loads(line.strip())
+                result["log_path"] = log_path
+                return result
+            except Exception as e:
+                self._discard_ss_worker(key)
+                return {
+                    "status": "error",
+                    "error": str(e),
+                    "log_path": self._ss_worker_logs.get(key, ""),
+                }
 
     async def songspace_open(self, request):
         """POST /songspace/open — open or create a SongSpace."""
@@ -3877,6 +3943,33 @@ print(json.dumps(result))
             return self.json_response_with_nan_handling(result)
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    def songspace_al_handler(self, function_name):
+        """Handler that runs scripts/active_learning.py `function_name` in the SongSpace worker.
+
+        The request body is the function's keyword arguments (see docs/ACTIVE_LEARNING_API.md);
+        defaults live in the function signatures, not here.
+        """
+
+        async def handler(request):
+            try:
+                data = await request.json()
+                db_path = data.get("db_path")
+                if not db_path:
+                    return web.json_response(
+                        {"status": "error", "error": "db_path required"}, status=400
+                    )
+                result = await asyncio.get_event_loop().run_in_executor(
+                    None,
+                    lambda: self._call_worker(db_path, f"al_{function_name}", **data),
+                )
+                return self.json_response_with_nan_handling(result)
+            except Exception as e:
+                return web.json_response(
+                    {"status": "error", "error": str(e)}, status=500
+                )
+
+        return handler
 
 
 def main():

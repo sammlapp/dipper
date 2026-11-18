@@ -39,7 +39,7 @@ headshots_dir = os.path.join(spec_root, 'data', 'headshots')
 headshots_datas = []
 if os.path.exists(headshots_dir):
     for f in os.listdir(headshots_dir):
-        if f.endswith('.jpg'):
+        if f.endswith(('.svg', '.json')):
             headshots_datas.append((os.path.join(headshots_dir, f), 'data/headshots'))
 
 # Include _secrets.py if present (generated from .env at build time, never committed)
