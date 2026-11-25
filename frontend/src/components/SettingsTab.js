@@ -80,11 +80,14 @@ function SettingsTab({ onEnvReady }) {
     if (!backendUrl) return;
     setGpuStatus(null);
     fetch(`${backendUrl}/env/gpu`)
-      .then(r => r.json())
+      .then(r => {
+        if (r.status === 404) throw new Error('The Dipper backend is older than the app and has no GPU check (HTTP 404). Reinstall Dipper so the app and backend versions match.');
+        return r.json();
+      })
       .then(result => setGpuStatus(result.error
         ? { level: 'warning', summary: 'Could not check GPU', detail: result.error }
         : result))
-      .catch(e => setGpuStatus({ level: 'warning', summary: 'Could not check GPU', detail: String(e) }));
+      .catch(e => setGpuStatus({ level: 'warning', summary: 'Could not check GPU', detail: e.message }));
   };
 
   const checkEnv = () => {

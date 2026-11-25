@@ -111,16 +111,27 @@ def is_process_alive(pid):
 
     try:
         if system == "Windows":
-            # On Windows, use tasklist command to check if process exists
             import ctypes
+            from ctypes import wintypes
 
-            kernel32 = ctypes.windll.kernel32
-            PROCESS_QUERY_INFORMATION = 0x0400
-            handle = kernel32.OpenProcess(PROCESS_QUERY_INFORMATION, 0, pid)
-            if handle:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            ERROR_ACCESS_DENIED = 5
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                # a process we may not query still exists; no such PID means it is gone
+                return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+            try:
+                # OpenProcess also succeeds for an exited process while any handle to
+                # it is open, so ask for its exit code instead
+                exit_code = wintypes.DWORD()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                return exit_code.value == STILL_ACTIVE
+            finally:
                 kernel32.CloseHandle(handle)
-                return True
-            return False
         else:
             # On Unix-like systems (Linux, macOS), use os.kill with signal 0
             # Signal 0 doesn't actually send a signal, just checks if process exists
@@ -4374,6 +4385,78 @@ print(json.dumps(result))
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
 
+def _cpu_model():
+    """Marketing name of the CPU (platform.processor() is only a family string on Windows)."""
+    system = platform.system()
+    if system == "Windows":
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+        ) as key:
+            return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+    if system == "Darwin":
+        return subprocess.run(
+            ["sysctl", "-n", "machdep.cpu.brand_string"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
+    with open("/proc/cpuinfo", encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    return platform.processor()
+
+
+def log_system_info(app_version):
+    """Log the Dipper version and the hardware/OS details needed to debug user reports."""
+    import psutil
+
+    logger.info(
+        f"Dipper version: {app_version or 'unknown (backend not started by the desktop app)'}"
+    )
+    logger.info(
+        f"Backend: Python {platform.python_version()}, "
+        f"{'PyInstaller build' if getattr(sys, 'frozen', False) else 'running from source'}"
+    )
+    logger.info(f"OS: {platform.platform()} ({platform.machine()})")
+    try:
+        logger.info(
+            f"CPU: {_cpu_model()}, {psutil.cpu_count(logical=False)} physical / "
+            f"{psutil.cpu_count(logical=True)} logical cores"
+        )
+    except Exception:
+        logger.exception("Could not determine the CPU model")
+    logger.info(f"RAM: {psutil.virtual_memory().total / 1024**3:.1f} GB")
+    cache_dir = get_default_env_cache_dir()
+    os.makedirs(cache_dir, exist_ok=True)
+    logger.info(
+        f"Disk free at {cache_dir}: {psutil.disk_usage(cache_dir).free / 1024**3:.1f} GB"
+    )
+    if platform.system() != "Darwin":
+        try:
+            gpus, driver, problem = query_nvidia_gpus()
+            logger.info(
+                f"NVIDIA GPU(s): {', '.join(gpus)}; driver {driver}"
+                if gpus
+                else f"NVIDIA GPU: none ({problem})"
+            )
+        except Exception:
+            logger.exception("nvidia-smi query failed")
+
+
+def log_ml_env_info():
+    """Log the installed ML environment and what its torch can use (imports torch, so slow)."""
+    try:
+        env_check = check_environment(get_default_env_path())
+        logger.info(f"ML environment: {env_check}")
+        gpu = get_gpu_status()
+        logger.info(f"GPU status: {gpu['level']}: {gpu['summary']}. {gpu['detail']}")
+    except Exception:
+        logger.exception("Could not check the ML environment's GPU support")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Lightweight bioacoustics server")
     parser.add_argument(
@@ -4400,9 +4483,19 @@ def main():
         default=None,
         help="Parent process PID for heartbeat monitoring",
     )
+    parser.add_argument(
+        "--app-version",
+        type=str,
+        default=None,
+        help="Version of the Dipper app that started this backend (for the debug log)",
+    )
     parser.add_argument("--test", action="store_true", help="Run quick test and exit")
 
     args = parser.parse_args()
+
+    log_system_info(args.app_version)
+    # torch import can take a while; don't delay server startup
+    threading.Thread(target=log_ml_env_info, daemon=True).start()
 
     # Read config file if provided
     config = {}
@@ -4442,12 +4535,6 @@ def main():
         server = DipperServer(port=port, host=host)
         runner = await server.start_server()
 
-        # Get parent process ID for heartbeat monitoring
-        # Use provided parent PID if available, otherwise use getppid()
-        parent_pid = args.parent_pid if args.parent_pid else os.getppid()
-        logger.info(
-            f"Server started with parent process PID: {parent_pid} (provided={args.parent_pid is not None})"
-        )
         logger.info(f"Server process PID: {os.getpid()}")
 
         # Create shutdown event for graceful termination
@@ -4464,10 +4551,19 @@ def main():
             except Exception as e:
                 logger.error(f"Error during runner cleanup: {e}")
 
-        # Start parent process monitoring task
-        monitor_task = asyncio.create_task(
-            monitor_parent_process(parent_pid, graceful_shutdown, check_interval=2.0)
-        )
+        # The desktop app passes its PID so the backend exits with it. In server mode
+        # the backend runs independently of whichever shell started it, so it is not
+        # monitored. Jobs are separate processes and keep running either way.
+        monitor_task = None
+        if args.parent_pid:
+            logger.info(f"Exiting when the desktop app (PID {args.parent_pid}) exits")
+            monitor_task = asyncio.create_task(
+                monitor_parent_process(
+                    args.parent_pid, graceful_shutdown, check_interval=2.0
+                )
+            )
+        else:
+            logger.info("No parent PID provided (server mode): running until stopped")
 
         async def cleanup_completed_jobs():
             """Periodically remove completed/failed jobs older than 5 minutes."""
@@ -4500,7 +4596,7 @@ def main():
             await runner.cleanup()
         finally:
             # Cancel monitoring task if still running
-            if not monitor_task.done():
+            if monitor_task is not None and not monitor_task.done():
                 monitor_task.cancel()
                 try:
                     await monitor_task
