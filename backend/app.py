@@ -499,6 +499,23 @@ def resolve_torch_variant(requested, env_check=None):
 
 TORCH_PROBE_SCRIPT = """
 import json, torch
+
+
+def arch_supported(major, minor, arch_list):
+    # arch_list holds the builds' kernels, e.g. ['sm_80', 'sm_86', 'sm_90', 'compute_90'].
+    # A GPU runs a binary (sm_XY) built for the same major architecture and a minor
+    # version no higher than its own (an sm_86 binary runs on an sm_89 Ada GPU), or PTX
+    # (compute_XY) for any capability up to its own, which the driver compiles at load.
+    for entry in arch_list:
+        kind, _, version = entry.partition("_")
+        entry_major, entry_minor = int(version[:-1]), int(version[-1])
+        if kind == "sm" and entry_major == major and entry_minor <= minor:
+            return True
+        if kind == "compute" and (entry_major, entry_minor) <= (major, minor):
+            return True
+    return False
+
+
 available = torch.cuda.is_available()
 arch_list = torch.cuda.get_arch_list() if available else []
 devices = []
@@ -508,8 +525,7 @@ for i in range(torch.cuda.device_count() if available else 0):
     devices.append({
         "name": torch.cuda.get_device_name(i),
         "arch": arch,
-        # the build must contain kernels for this GPU's architecture
-        "arch_supported": arch in arch_list,
+        "arch_supported": arch_supported(major, minor, arch_list),
     })
 print(json.dumps({
     "torch_version": torch.__version__,
