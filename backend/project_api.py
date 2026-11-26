@@ -55,6 +55,9 @@ class ProjectApi:
         router.add_get("/project/current", self.current_project)
         router.add_get("/project/dashboard", self.dashboard)
         router.add_get("/project/deployments", self.deployments)
+        router.add_post("/project/description", self.set_description)
+        router.add_get("/project/species", self.species_summary)
+        router.add_get("/project/species/detail", self.species_detail)
         router.add_get("/project/tasks", self.list_tasks)
         router.add_get("/project/site-metadata", self.site_metadata_columns)
         router.add_post("/project/site-metadata/read", self.read_site_metadata)
@@ -176,6 +179,25 @@ class ProjectApi:
         )
 
     # ------------------------------------------------------------------ deployments
+    @handle_errors
+    async def set_description(self, request):
+        project = self._require_project()
+        data = await request.json()
+        await project.run(project.set_description, data["description"])
+        return web.json_response({"status": "ok"})
+
+    @handle_errors
+    async def species_summary(self, request):
+        project = self._require_project()
+        return web.json_response(await project.run(project.species_summary, float(request.query["threshold"])))
+
+    @handle_errors
+    async def species_detail(self, request):
+        project = self._require_project()
+        return web.json_response(
+            await project.run(project.species_detail, request.query["class_name"], float(request.query["threshold"]))
+        )
+
     @handle_errors
     async def deployments(self, request):
         project = self._require_project()

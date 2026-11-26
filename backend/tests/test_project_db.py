@@ -259,6 +259,72 @@ class ProjectTest(unittest.TestCase):
         self.project = Project.open(self.tmp / "proj")  # the new columns survive a reopen
         self.assertEqual(len(self.project.site_columns()), 2)
 
+    def test_description_persists(self):
+        self.assertEqual(self.project.dashboard("u")["project"]["description"], "")
+        self.project.set_description("Owl survey, 12 sites")
+        self.project.close()
+        self.project = Project.open(self.tmp / "proj")
+        self.assertEqual(self.project.dashboard("u")["project"]["description"], "Owl survey, 12 sites")
+
+    def test_species_summary_and_detail(self):
+        dep_a, _ = self.ingest("siteA", ["/aud/siteA/A_20240101_060000.wav", "/aud/siteA/B_20240110_060000.wav"])
+        dep_b, _ = self.ingest("siteB", ["/aud/siteB/C_20240101_060000.wav"], seed=5)
+        before = self.project.species_summary(0.0)
+        a = next(s for s in before["species"] if s["name"] == "a")
+        self.assertEqual(a["clips_above"], 6)  # threshold 0 counts every clip
+        self.assertEqual(a["sites_detected"], 2)
+        self.assertEqual((a["sites_confirmed"], a["state"], a["annotated"]), (0, "candidate", 0))
+        self.assertTrue(all(s["status"] == "unreviewed" for s in a["sites"]))
+
+        detail = self.project.species_detail("a", 0.0)
+        self.assertEqual(sum(b["unannotated"] for b in detail["histogram"]), 6)
+        self.assertEqual(len(detail["histogram"]), 10)
+        self.assertEqual(sum(w["clips"] for w in detail["weekly"]), 6)
+        self.assertEqual(len(detail["best_clips"]), 2)  # one per deployment
+
+        clip = detail["best_clips"][0]
+        item = {"recording_id": clip["recording_id"], "start_time": clip["start_time"],
+                "end_time": clip["end_time"], "class_name": "a", "annotation": "yes"}
+        self.project.set_annotations("alice", "t", [item])
+        after = self.project.species_summary(0.0)
+        a = next(s for s in after["species"] if s["name"] == "a")
+        self.assertEqual((a["sites_confirmed"], a["state"], a["annotated"]), (1, "confirmed", 1))
+        self.assertEqual(sorted(s["status"] for s in a["sites"]), ["confirmed", "unreviewed"])
+        detail = self.project.species_detail("a", 0.0)
+        self.assertEqual(sum(b["yes"] for b in detail["histogram"]), 1)
+        self.assertEqual(sum(b["unannotated"] for b in detail["histogram"]), 5)
+        self.assertEqual(detail["best_clips"][0]["label"], "yes")  # confirmed clips first
+        self.assertEqual(detail["best_clips"][0]["recording_id"], clip["recording_id"])
+
+        # a high threshold leaves only the confirmed site
+        high = self.project.species_summary(1.1)
+        a = next(s for s in high["species"] if s["name"] == "a")
+        self.assertEqual((a["clips_above"], a["sites_detected"], a["sites_confirmed"]), (0, 1, 1))
+        with self.assertRaises(ProjectError):
+            self.project.species_detail("nope", 0.5)
+
+    def test_task_progress_counts_clips_by_species(self):
+        task = {"clips": [
+            {"recording_id": 1, "class_name": "a", "start_time": 0, "end_time": 3, "score": .9},
+            {"recording_id": 1, "class_name": "a", "start_time": 3, "end_time": 6, "score": .8},
+            {"recording_id": 1, "class_name": "b", "start_time": 0, "end_time": 3, "score": .7}],
+            "stratification": {}}
+        progress = _task_progress(task, {(1, "a", 0, 3000): "yes", (1, "b", 0, 3000): "no"})
+        self.assertEqual(progress["species"], [
+            {"name": "a", "total": 2, "yes": 1, "no": 0, "uncertain": 0},
+            {"name": "b", "total": 1, "yes": 0, "no": 1, "uncertain": 0}])
+
+    def test_site_metadata_reserved_word_columns(self):
+        self.ingest("site1", ["/aud/site1/A.wav"])
+        self.ingest("site2", ["/aud/site2/B.wav"], seed=5)
+        csv = self.tmp / "sites.csv"
+        csv.write_text("name,Group,Order,Habitat\nsite1,north,1,forest\nsite2,south,2,marsh\n")
+        result = self.project.import_site_metadata(csv, "name", None, None, ["Group", "Order", "Habitat"])
+        self.assertEqual([c["name"] for c in result["columns"]], ["group_", "order_", "habitat"])
+        created = self.project.create_annotation_task(self.make_spec(by_deployment=False, site_field="group_"))
+        loaded = self.project.load_task(created["task_path"], "u")
+        self.assertEqual({c["group_"] for c in loaded["clips"]}, {"north", "south"})
+
     def test_reopens_after_crash(self):
         """A killed process (no clean close) must not leave an unopenable project."""
         crash_script = (

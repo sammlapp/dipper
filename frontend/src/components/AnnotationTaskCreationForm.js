@@ -25,11 +25,12 @@ function parsePercentileBins(text) {
 
 const optionalNumber = (text) => (text.trim() === '' ? null : Number(text));
 
-function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive }) {
+function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive, classRequest }) {
   const { project } = useProjectContext();
   const [taskName, setTaskName] = useState('');
   const [selectedClasses, setSelectedClasses] = useState([]);
   const [classFilter, setClassFilter] = useState('');
+
   const [selection, setSelection] = useState('top');
   const [nPerStratum, setNPerStratum] = useState(50);
   const [percentileBins, setPercentileBins] = useState(DEFAULT_PERCENTILE_BINS);
@@ -54,6 +55,11 @@ function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive }) {
   const [positives, setPositives] = useState('1');
   const [negatives, setNegatives] = useState('3');
   const [error, setError] = useState('');
+
+  // A class chosen on the Project page replaces the selection
+  useEffect(() => {
+    if (classRequest) setSelectedClasses(classRequest.classes);
+  }, [classRequest]);
 
   // The project's deployments (for the filter), refreshed whenever the tab is shown
   useEffect(() => {

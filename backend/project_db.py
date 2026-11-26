@@ -99,6 +99,11 @@ OUTSIDE_RANGES_LABEL = ""  # label of the filler bins that catch recordings outs
 
 TASK_AXES = ("species", "site", "date")
 
+# Species summary: classes are aggregated in groups so one SQL statement stays a reasonable size
+SUMMARY_CLASS_GROUP = 200
+SCORE_HISTOGRAM_BINS = 10
+BEST_CLIPS = 5  # best clips offered per species (at most one per deployment)
+
 # Site metadata column types (as site_metadata infers them) <-> database types and Python types
 SQL_TO_METADATA_TYPE = {"INTEGER": "integer", "BIGINT": "integer", "DOUBLE": "number", "VARCHAR": "text"}
 METADATA_TYPE_OF_PYTHON = {int: "integer", float: "number", str: "text"}
@@ -143,7 +148,8 @@ def _task_progress(task, labels):
     """Progress of one user on a task, counted like the Review tab (`utils/reviewTask.js`).
 
     `labels` maps (recording_id, class_name, start index, end index) to 'yes' | 'no' | 'uncertain'.
-    Returns {"clips": {...}, "bins": None | {...}}. `bins` is None when the task has no
+    Returns {"clips": {...}, "species": [...], "bins": None | {...}}; `species` counts the clips
+    of each class by label. `bins` is None when the task has no
     stratification (no bins); otherwise it counts bins by state (present / absent / unresolved
     when finished, open while in review) overall and per species. A bin is finished when every
     clip in it is labeled or the task's stopping rule is met. A task that samples a limited
@@ -161,7 +167,17 @@ def _task_progress(task, labels):
     clip_counts = {k: clip_labels.count(k) for k in ("yes", "no", "uncertain")}
     clip_counts["total"] = len(clip_labels)
     clip_counts["annotated"] = sum(clip_counts[k] for k in ("yes", "no", "uncertain"))
-    progress = {"clips": clip_counts, "bins": None}
+    by_class = {}
+    for clip, label in zip(task["clips"], clip_labels):
+        counts = by_class.setdefault(clip["class_name"], {"total": 0, "yes": 0, "no": 0, "uncertain": 0})
+        counts["total"] += 1
+        if label is not None:
+            counts[label] += 1
+    progress = {
+        "clips": clip_counts,
+        "species": [{"name": name, **counts} for name, counts in sorted(by_class.items())],
+        "bins": None,
+    }
 
     columns = {axis: spec["column"] for axis, spec in task["stratification"].items() if spec}
     if not columns:
@@ -256,6 +272,8 @@ class Project:
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="project-db")
         # deployment id -> {"files": [...], "starts": [...], "ends": [...], "scores": [...], "ids": {...}}
         self._pending_scores = {}
+        # (chunk path, threshold) -> ((mtime, size), per-class max score, per-class clip count); see species_summary
+        self._chunk_stats = {}
 
     # ------------------------------------------------------------------ lifecycle
     @staticmethod
@@ -294,6 +312,7 @@ class Project:
             "created": _utcnow().isoformat(),
             "model_config": model_config,
             "class_labels": list(class_labels),
+            "description": "",
         }
         _write_json(cls.config_path(folder), config)
         return cls(folder, config, db)
@@ -311,6 +330,7 @@ class Project:
             raise ProjectError(
                 f"Unsupported project version {config['version']} (expected {PROJECT_FORMAT_VERSION})"
             )
+        config.setdefault("description", "")  # projects created before the description existed
         for sub in (TASKS_DIRNAME, JOBS_DIRNAME):
             (folder / sub).mkdir(exist_ok=True)
         try:
@@ -428,16 +448,18 @@ class Project:
         rows = self.db.db.execute(
             """
             SELECT d.id, d.name, COUNT(r.id), COUNT(r.score_chunk_path),
-                   MIN(r.datetime), MAX(r.datetime)
+                   MIN(r.datetime), MAX(r.datetime), d.latitude, d.longitude
             FROM deployments d LEFT JOIN recordings r ON r.deployment_id = d.id
-            GROUP BY d.id, d.name ORDER BY d.name
+            GROUP BY d.id, d.name, d.latitude, d.longitude ORDER BY d.name
             """
         ).fetchall()
-        for dep_id, name, n_rec, n_scored, first, last in rows:
+        for dep_id, name, n_rec, n_scored, first, last, latitude, longitude in rows:
             deployments.append(
                 {
                     "id": dep_id,
                     "name": name,
+                    "latitude": latitude,
+                    "longitude": longitude,
                     "recordings": n_rec,
                     "scored_recordings": n_scored,
                     "windows": self.db.count_windows(dep_id),
@@ -462,6 +484,7 @@ class Project:
                 "name": self.config["name"],
                 "folder": str(self.folder),
                 "created": self.config["created"],
+                "description": self.config["description"],
                 "model_config": self.config["model_config"],
                 "n_classes": len(self.config["class_labels"]),
             },
@@ -479,6 +502,194 @@ class Project:
                 "top_classes": [{"class_name": c, "count": n} for c, n in annotated_classes],
             },
             "tasks": self.list_tasks(user_id),
+        }
+
+    # ------------------------------------------------------------------ project page: species
+    def set_description(self, text):
+        """Store the project's free-text description (shown and edited on the Project page)."""
+        self.config["description"] = text
+        _write_json(self.config_path(self.folder), self.config)
+
+    def _chunk_class_stats(self, path, threshold):
+        """(max score, number of clips scoring >= `threshold`) per project class in one score chunk.
+
+        Chunks are written once and never changed, so the result is cached until the file changes:
+        scoring more audio only reads the new chunks.
+        """
+        info = os.stat(path)
+        stamp = (info.st_mtime_ns, info.st_size)
+        cached = self._chunk_stats.get((str(path), threshold))
+        if cached is not None and cached[0] == stamp:
+            return cached[1], cached[2]
+        classes = self.config["class_labels"]
+        maxima = np.full(len(classes), -np.inf)
+        counts = np.zeros(len(classes), dtype=np.int64)
+        for first in range(0, len(classes), SUMMARY_CLASS_GROUP):
+            columns = [quote_sql_identifier(c) for c in classes[first : first + SUMMARY_CLASS_GROUP]]
+            expressions = ", ".join(
+                f"max({c}), count(*) FILTER (WHERE {c} >= {float(threshold)!r})" for c in columns
+            )
+            row = self.db.db.execute(f"SELECT {expressions} FROM read_parquet(?)", [str(path)]).fetchone()
+            for k in range(len(columns)):
+                top, n = row[2 * k], row[2 * k + 1]
+                maxima[first + k] = -np.inf if top is None else top
+                counts[first + k] = n
+        self._chunk_stats[(str(path), threshold)] = (stamp, maxima, counts)
+        return maxima, counts
+
+    def species_summary(self, threshold):
+        """Which classes were detected where, for the Project page's species list and map.
+
+        A class is *detected* at a deployment when a clip scores >= `threshold` and *confirmed*
+        there when any reviewer labeled a clip of it "yes" in that deployment. Per class:
+        `clips_above`, `top_score`, `annotated` (labels of any kind), `sites_detected`,
+        `sites_confirmed`, `state` ('confirmed' when confirmed anywhere, else 'candidate'), and
+        `sites`: for each deployment where it was detected or confirmed, its clip count, top
+        score and status ('confirmed', 'absent' = detected and reviewed without a yes, or
+        'unreviewed'). Classes that were never detected or labeled are left out.
+        """
+        classes = self.config["class_labels"]
+        index_of = {c: i for i, c in enumerate(classes)}
+        deployments = self.deployments()
+        column_of = {d["id"]: j for j, d in enumerate(deployments)}
+        clips = np.zeros((len(classes), len(deployments)), dtype=np.int64)
+        tops = np.full((len(classes), len(deployments)), -np.inf)
+        for d in deployments:
+            for path in self.db.deployment_chunk_paths(d["id"]):
+                maxima, counts = self._chunk_class_stats(path, threshold)
+                j = column_of[d["id"]]
+                clips[:, j] += counts
+                tops[:, j] = np.maximum(tops[:, j], maxima)
+
+        labeled = np.zeros((len(classes), len(deployments), 3), dtype=np.int64)  # yes / no / uncertain
+        label_slot = {name: k for k, name in enumerate(("yes", "no", "uncertain"))}
+        rows = self.db.db.execute(
+            """
+            SELECT a.label, r.deployment_id, a.label_type, COUNT(*)
+            FROM annotations a JOIN recordings r ON r.id = a.recording_id
+            GROUP BY a.label, r.deployment_id, a.label_type
+            """
+        ).fetchall()
+        for label, deployment_id, label_type, n in rows:
+            if label in index_of and deployment_id in column_of:
+                labeled[index_of[label], column_of[deployment_id], label_slot[TYPE_TO_LABEL[label_type]]] += n
+
+        species = []
+        for i, name in enumerate(classes):
+            sites = []
+            for j, d in enumerate(deployments):
+                yes, no, uncertain = labeled[i, j]
+                if clips[i, j] == 0 and yes == 0:
+                    continue
+                status = "confirmed" if yes else "absent" if yes + no + uncertain else "unreviewed"
+                sites.append({
+                    "deployment_id": d["id"], "clips": int(clips[i, j]),
+                    "top_score": float(tops[i, j]) if clips[i, j] else None, "status": status,
+                })
+            if not sites:
+                continue
+            confirmed = sum(s["status"] == "confirmed" for s in sites)
+            species.append({
+                "name": name,
+                "clips_above": int(clips[i].sum()),
+                "top_score": float(tops[i].max()) if clips[i].sum() else None,
+                "annotated": int(labeled[i].sum()),
+                "sites_detected": len(sites),
+                "sites_confirmed": confirmed,
+                "state": "confirmed" if confirmed else "candidate",
+                "sites": sites,
+            })
+        return {"threshold": threshold, "species": species}
+
+    def _score_chunk_paths(self):
+        rows = self.db.db.execute(
+            "SELECT DISTINCT score_chunk_path FROM recordings WHERE score_chunk_path IS NOT NULL ORDER BY 1"
+        ).fetchall()
+        return [row[0] for row in rows]
+
+    def species_detail(self, class_name, threshold):
+        """What the Project page shows for one class: `histogram` (score bins with the label counts
+        of the clips in each), `weekly` (clips >= `threshold` per week) and `best_clips` (the
+        best-scoring clip of up to BEST_CLIPS deployments, labeled-yes clips first).
+
+        A clip's label is the latest annotation of this class with the clip's exact bounds,
+        whoever made it.
+        """
+        if class_name not in self.config["class_labels"]:
+            raise ProjectError(f"'{class_name}' is not a class of this project")
+        paths = self._score_chunk_paths()
+        if not paths:
+            return {"class_name": class_name, "histogram": [], "weekly": [], "best_clips": []}
+        eps = TIME_EPSILON
+        clips = f"""
+            WITH scores AS (
+                SELECT recording_id, start_time, end_time, {quote_sql_identifier(class_name)} AS score
+                FROM read_parquet(?)
+            ), labels AS (
+                SELECT recording_id, start_time, end_time, label_type FROM annotations WHERE label = ?
+                QUALIFY row_number() OVER (
+                    PARTITION BY recording_id, round(start_time / {eps}), round(end_time / {eps})
+                    ORDER BY timestamp DESC NULLS LAST, id DESC
+                ) = 1
+            ), clips AS (
+                SELECT s.recording_id, s.start_time, s.end_time, s.score, l.label_type
+                FROM scores s LEFT JOIN labels l ON l.recording_id = s.recording_id
+                 AND round(l.start_time / {eps}) = round(s.start_time / {eps})
+                 AND round(l.end_time / {eps}) = round(s.end_time / {eps})
+            )
+            """
+        params = [paths, class_name]
+
+        bins = [{"lo": b / SCORE_HISTOGRAM_BINS, "yes": 0, "no": 0, "uncertain": 0, "unannotated": 0}
+                for b in range(SCORE_HISTOGRAM_BINS)]
+        last_bin = SCORE_HISTOGRAM_BINS - 1
+        for b, label_type, n in self.db.db.execute(
+            clips + f"""
+            SELECT least(greatest(floor(score * {SCORE_HISTOGRAM_BINS})::INTEGER, 0), {last_bin}), label_type, COUNT(*)
+            FROM clips GROUP BY ALL
+            """, params,
+        ).fetchall():
+            bins[b]["unannotated" if label_type is None else TYPE_TO_LABEL[label_type]] += n
+
+        weeks = {
+            week: n for week, n in self.db.db.execute(
+                clips + f"""
+                SELECT date_trunc('week', r.datetime)::DATE, COUNT(*)
+                FROM clips c JOIN recordings r ON r.id = c.recording_id
+                WHERE c.score >= {float(threshold)!r} AND r.datetime IS NOT NULL GROUP BY 1
+                """, params,
+            ).fetchall()
+        }
+        weekly = []
+        if weeks:
+            week = min(weeks)
+            while week <= max(weeks):
+                weekly.append({"week": week.isoformat(), "clips": weeks.get(week, 0)})
+                week += dt.timedelta(days=7)
+
+        best = self.db.db.execute(
+            clips + f"""
+            SELECT r.deployment_id, d.name, r.id, r.filename, r.datetime, c.start_time, c.end_time, c.score, c.label_type
+            FROM clips c JOIN recordings r ON r.id = c.recording_id JOIN deployments d ON d.id = r.deployment_id
+            WHERE c.score >= {float(threshold)!r} OR c.label_type = {LABEL_TO_TYPE["yes"].value}
+            QUALIFY row_number() OVER (
+                PARTITION BY r.deployment_id ORDER BY (c.label_type = {LABEL_TO_TYPE["yes"].value}) DESC NULLS LAST, c.score DESC
+            ) = 1
+            ORDER BY (c.label_type = {LABEL_TO_TYPE["yes"].value}) DESC NULLS LAST, c.score DESC LIMIT {BEST_CLIPS}
+            """, params,
+        ).fetchall()
+        return {
+            "class_name": class_name,
+            "histogram": bins,
+            "weekly": weekly,
+            "best_clips": [
+                {
+                    "deployment_id": dep_id, "deployment": dep, "recording_id": rid, "filename": filename,
+                    "datetime": when.isoformat() if when else None, "start_time": start, "end_time": end,
+                    "score": float(score), "label": "" if label_type is None else TYPE_TO_LABEL[label_type],
+                }
+                for dep_id, dep, rid, filename, when, start, end, score, label_type in best
+            ],
         }
 
     # ------------------------------------------------------------------ site metadata

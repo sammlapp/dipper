@@ -34,7 +34,7 @@ function NameList({ title, names }) {
  * says which columns are coordinates and which others to keep, and confirms. Kept columns can
  * then be used to group sites in annotation tasks (see backend/site_metadata.py).
  */
-function SiteMetadataImport({ isActive }) {
+function SiteMetadataImport({ isActive, onImported }) {
   const [imported, setImported] = useState([]); // columns already stored in the project
   const [csvPath, setCsvPath] = useState('');
   const [file, setFile] = useState(null); // {n_rows, columns}
@@ -104,6 +104,7 @@ function SiteMetadataImport({ isActive }) {
       });
       setResult(data);
       setImported(data.columns);
+      if (onImported) onImported();
       setFile(null);
     } catch (err) {
       setError(err.message);

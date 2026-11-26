@@ -26,7 +26,7 @@ settings panel: add displays of system GPU pressure, CPU pressure, and GPU usage
 
 Inference was slowing down dramatically over a hawkears run on PNRE; memory pressure; try again, lower batch size
 
-**Next**: integrate the project panel mock-up; add focus view back into the annotation pane;
+**Next**: (project panel mock-up v4 integrated; still open: "Open in Soundscape" from the best-clip panel, mock's occupancy-task extras) add focus view back into the annotation pane;
 
 Annotation task creation: informative automatic naming
 

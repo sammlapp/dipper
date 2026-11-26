@@ -111,6 +111,7 @@ function App() {
   const projectState = useProject();
   const [activeTab, setActiveTab] = useState('project');
   const [reviewTaskRequest, setReviewTaskRequest] = useState(null); // {path, ts}
+  const [taskClassRequest, setTaskClassRequest] = useState(null); // {classes, ts}
   const [currentTask, setCurrentTask] = useState(null);
   const [runningTasks, setRunningTasks] = useState([]);
   const [taskHistory, setTaskHistory] = useState([]);
@@ -215,6 +216,12 @@ function App() {
   const handleOpenTask = (taskPath) => {
     setReviewTaskRequest({ path: taskPath, ts: Date.now() });
     setActiveTab('review');
+  };
+
+  // Start an annotation task for a class chosen on the Project page
+  const handleCreateTaskFor = (className) => {
+    setTaskClassRequest({ classes: [className], ts: Date.now() });
+    setActiveTab('annotation');
   };
 
   return (
@@ -328,7 +335,7 @@ function App() {
       }}>
         {/* Keep all tabs mounted to preserve state - only hide/show with CSS */}
         <div className="tab-content" style={{ display: activeTab === 'project' ? 'block' : 'none' }}>
-          <ProjectTab isActive={activeTab === 'project'} onOpenTask={handleOpenTask} />
+          <ProjectTab isActive={activeTab === 'project'} onOpenTask={handleOpenTask} onCreateTask={handleCreateTaskFor} />
         </div>
 
         <div className="tab-content" style={{ display: activeTab === 'inference' ? 'block' : 'none' }}>
@@ -353,6 +360,7 @@ function App() {
           <AnnotationTaskCreationForm
             onTaskCreateAndRun={handleTaskCreateAndRun}
             isActive={activeTab === 'annotation'}
+            classRequest={taskClassRequest}
           />
         </div>
 

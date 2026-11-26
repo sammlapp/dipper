@@ -1,0 +1,49 @@
+/** Backend calls of the Project page (see backend/project_api.py). */
+import { getBackendUrl } from './backendConfig';
+import { readSpectrogramSettings } from './reviewSettings';
+
+/** Clips scoring at least this count as detections on the Project page. */
+export const DETECTION_THRESHOLD = 0.5;
+
+const CLIP_IMAGE_WIDTH = 600;
+const CLIP_IMAGE_HEIGHT = 240;
+
+async function request(path, body) {
+  const backendUrl = await getBackendUrl();
+  const response = await fetch(`${backendUrl}${path}`, body === undefined ? undefined : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok || data.error) throw new Error(data.error || `HTTP error ${response.status}`);
+  return data;
+}
+
+export const fetchDashboard = (userId) => request(`/project/dashboard?user_id=${encodeURIComponent(userId)}`);
+
+/** {threshold, species: [...]}: per detected class, where it was detected and confirmed. */
+export const fetchSpeciesSummary = (threshold) => request(`/project/species?threshold=${threshold}`);
+
+/** Score histogram by label, weekly counts and best clips of one class. */
+export const fetchSpeciesDetail = (className, threshold) =>
+  request(`/project/species/detail?${new URLSearchParams({ class_name: className, threshold })}`);
+
+export const saveDescription = (description) => request('/project/description', { description });
+
+/** Spectrogram image and WAV (both base64) of a clip, drawn with the Review tab's spectrogram settings. */
+export async function fetchClip(filePath, startTime, endTime) {
+  const settings = readSpectrogramSettings();
+  const params = new URLSearchParams({
+    file_path: filePath,
+    start_time: startTime,
+    end_time: endTime,
+    spec_window_size: settings.spec_window_size,
+    spectrogram_colormap: settings.spectrogram_colormap,
+    dB_range: JSON.stringify(settings.dB_range),
+    resize_images: true,
+    image_width: CLIP_IMAGE_WIDTH,
+    image_height: CLIP_IMAGE_HEIGHT,
+  });
+  return request(`/clip?${params}`);
+}

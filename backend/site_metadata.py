@@ -6,9 +6,11 @@ or text). `match_deployments` compares the CSV's deployment names with the proje
 `deployments` table (see project_db.Project.import_site_metadata).
 """
 
+import functools
 import re
 from collections import Counter
 
+import duckdb
 import pandas as pd
 
 
@@ -69,13 +71,27 @@ def typed_values(table, column):
     return python_type, [None if v is None else parse(v) for v in values]
 
 
+@functools.lru_cache(maxsize=1)
+def _reserved_words():
+    """SQL words DuckDB reserves. perch-hoplite uses column names unquoted, so a column called
+    `group` or `order` would be a syntax error there."""
+    return frozenset(
+        row[0] for row in duckdb.sql("SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'").fetchall()
+    )
+
+
 def database_column_name(name):
-    """A CSV column name as a database column name: lowercase letters, digits and underscores."""
+    """A CSV column name as a database column name: lowercase letters, digits and underscores.
+
+    A name that is a reserved SQL word gets a trailing underscore (`group` -> `group_`); cleaned
+    names never end in an underscore, so this cannot collide with another column."""
     cleaned = re.sub(r"[^0-9a-z]+", "_", name.lower()).strip("_")
     if not cleaned:
         raise SiteMetadataError(f"Column '{name}' has no letters or digits to name a database column from")
     if cleaned[0].isdigit():
         cleaned = "_" + cleaned
+    if cleaned in _reserved_words():
+        cleaned += "_"
     if cleaned in BUILTIN_COLUMNS:
         raise SiteMetadataError(
             f"Column '{name}' would be stored as '{cleaned}', which the project already uses: "
