@@ -78,6 +78,10 @@ export default function SoundscapeTab({ isActive }) {
   const [total, setTotal] = useState(0);
   const [listState, setListState] = useState('idle'); // idle | loading | ready | error
   const [listError, setListError] = useState('');
+  // The recording on screen stays until the next one is loaded and drawn (in a hidden stage), as in
+  // the Review tab's focus view (`TaskFocus`), so stepping never shows a blank workspace
+  const [shownId, setShownId] = useState(null);
+  const frozenStage = useRef(null);
   const [deployments, setDeployments] = useState([]);
   const [deploymentId, setDeploymentId] = useState(null);
   const [index, setIndex] = useState(0);
@@ -195,13 +199,18 @@ export default function SoundscapeTab({ isActive }) {
   }
 
   const current = items[index];
-  return (
-    <div className="sc-root" style={{ '--bottomH': `${prefs.bottomH}px` }}>
+  const pending = shownId !== null && current.id !== shownId && frozenStage.current !== null;
+  const currentStage = { id: current.id, entry, navigation: { ...navigation, total } };
+  if (!pending) frozenStage.current = currentStage;
+
+  const stage = ({ id, entry: stageEntry, navigation: stageNavigation }, visible) => (
+    <div key={id} className={`sc-stage${visible ? '' : ' sc-stage-hidden'}`}>
       <RecordingReview
-        key={current.id}
-        recordingId={current.id}
+        recordingId={id}
         userId={userId}
         flushRef={flushRef}
+        visible={visible}
+        onReady={() => setShownId(id)}
         projectClasses={project.class_labels}
         headshots={headshots}
         loadHeadshots={addHeadshots}
@@ -212,13 +221,21 @@ export default function SoundscapeTab({ isActive }) {
         spec={spec}
         setSpec={setSpec}
         navigation={{
-          ...navigation,
-          total,
-          reportReviewed: (id, count) => setItems(prev => prev.map(r => (r.id === id && r.annotations !== count ? { ...r, annotations: count } : r))),
+          ...stageNavigation,
+          reportReviewed: (recordingId, count) => setItems(prev => prev.map(r => (r.id === recordingId && r.annotations !== count ? { ...r, annotations: count } : r))),
         }}
-        entry={entry}
-        isActive={isActive}
+        entry={stageEntry}
+        isActive={isActive && visible && !pending}
       />
+    </div>
+  );
+
+  // One keyed list, so the stage that was loading keeps its state when it becomes the visible one
+  const stages = [stage(pending ? frozenStage.current : currentStage, true)];
+  if (pending) stages.push(stage(currentStage, false));
+  return (
+    <div className="sc-root" style={{ '--bottomH': `${prefs.bottomH}px` }}>
+      {stages}
     </div>
   );
 }

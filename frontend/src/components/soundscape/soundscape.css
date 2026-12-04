@@ -71,7 +71,7 @@ header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; backg
 .sc-fh.sc-top { top: 0; }
 .sc-fh.sc-bot { bottom: 0; }
 .sc-fh.sc-cropped { box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgba(15,23,42,.12); }
-.sc-fprev { position: absolute; left: 0; right: 0; display: none; background: rgba(238,241,244,.72); pointer-events: none; z-index: 7; }
+.sc-fprev { position: absolute; left: 0; right: 0; display: none; background: color-mix(in srgb, var(--rv-bg) 72%, transparent); pointer-events: none; z-index: 7; }
 .sc-fprev.sc-top { top: 0; border-bottom: 1.5px dashed var(--accent); }
 .sc-fprev.sc-bot { bottom: 0; border-top: 1.5px dashed var(--accent); }
 .sc-fprev b { position: absolute; right: 6px; background: var(--accent); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 3px; }
@@ -256,7 +256,7 @@ header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; backg
 .sc-help dl { display: grid; grid-template-columns: 160px 1fr; gap: 7px 14px; margin: 0; font-size: 12.5px; }
 .sc-help dt { text-align: right; }
 .sc-help dd { margin: 0; color: #334155; }
-.sc-busy { position: absolute; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(238,241,244,.72); }
+.sc-busy { position: absolute; inset: 0; z-index: 50; display: none; place-items: center; background: color-mix(in srgb, var(--rv-bg) 72%, transparent); }
 .sc-busy.sc-on { display: grid; }
 .sc-busy div { background: var(--sc-panel); border-radius: 10px; padding: 14px 20px; box-shadow: 0 10px 30px rgba(15,23,42,.15); max-width: 560px; }
 .sc-err { color: #b91c1c; font-weight: 600; white-space: pre-wrap; }
@@ -264,6 +264,6 @@ header { display: flex; align-items: center; gap: 22px; padding: 8px 18px; backg
 .sc-root kbd { font-family: inherit; font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--sc-hover); }
 
 
-.sc-root { --sc-pending: #e9edf1; }
+.sc-root { --sc-pending: color-mix(in srgb, var(--rv-ink) 9%, var(--rv-bg)); }
 .sc-past-end { position: absolute; top: 0; bottom: 0; right: 0; background: var(--sc-pending); pointer-events: none; }
 .sc-ov { background: var(--sc-panel); box-shadow: 0 0 0 1px var(--rv-line); }
