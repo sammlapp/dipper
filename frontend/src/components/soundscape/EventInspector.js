@@ -24,6 +24,7 @@ function matchRank(name, query) {
 /** Type to filter the project's classes; Enter or a click picks one. */
 function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus, onAutoFocused }) {
   const inputRef = useRef(null);
+  const justFocused = useRef(false); // the mouseup of the focusing click would otherwise drop the selection
   useEffect(() => {
     if (!autoFocus) return;
     inputRef.current.focus();
@@ -45,7 +46,8 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
       <i className="sc-cdot" style={{ background: colors[value] }} />
       <input ref={inputRef} type="text" autoComplete="off" spellCheck="false" title="Type to change class"
         value={query ?? value}
-        onFocus={(e) => { setOpen(true); setIndex(Math.max(0, classes.indexOf(value))); e.target.select(); }}
+        onFocus={(e) => { justFocused.current = true; setOpen(true); setIndex(Math.max(0, classes.indexOf(value))); e.target.select(); }}
+        onMouseUp={(e) => { if (justFocused.current) e.preventDefault(); justFocused.current = false; }}
         onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
         onBlur={close}
         onKeyDown={(e) => {

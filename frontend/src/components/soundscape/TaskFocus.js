@@ -12,7 +12,7 @@ import RecordingReview from './RecordingReview';
 import './soundscape.css';
 
 const DEFAULT_PREFS = {
-  mode: 'time', viewLen: 10, bottomH: 240, showTags: true, autoAdvance: true, onlyUnreviewed: false,
+  mode: 'time', viewLen: 10, bottomH: 240, showTags: true, autoAdvance: true, onlyUnreviewed: false, focusCls: null,
 };
 
 /**

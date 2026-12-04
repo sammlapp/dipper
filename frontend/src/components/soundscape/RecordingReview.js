@@ -142,7 +142,9 @@ function Workspace({
   // ---------------------------------------------------------------- selection and navigation
   const [selectedKey, setSelectedKey] = useState(null);
   const [hoverKey, setHoverKey] = useState(null);
-  const [focusCls, setFocusCls] = useState(null);
+  // kept in prefs: the workspace is remounted for each recording and stepping must stay on the class
+  const focusCls = prefs.focusCls;
+  const setFocusCls = useCallback((cls) => setPrefs(p => ({ ...p, focusCls: cls })), [setPrefs]);
   const [cursorT, setCursorT] = useState(0);
   const [classFocusKey, setClassFocusKey] = useState(null);
   const active = events.find(e => e.key === selectedKey) || null;
@@ -341,6 +343,7 @@ function Workspace({
     else if (k === 'ArrowLeft' || k === 'j') step(-1);
     else if (k === ' ') { e.preventDefault(); togglePlay(); }
     else if (k === 'p') togglePlayEvent();
+    else if (k === 'Enter' && active) { e.preventDefault(); setClassFocusKey(active.key); }
     else if (k === ',' || k === '.') jumpCursor(k === '.' ? CURSOR_JUMP_SECONDS : -CURSOR_JUMP_SECONDS);
     else if (k === 'Backspace' || k === 'Delete') deleteActive();
     else if (k === 'Escape') {

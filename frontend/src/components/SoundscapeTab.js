@@ -90,7 +90,7 @@ export default function SoundscapeTab({ isActive }) {
   const [thresholds, setThresholds] = useState({});
   const [headshots, setHeadshots] = useState({});
   const [prefs, setPrefs] = useState({
-    mode: 'time', viewLen: 10, bottomH: 240, showTags: true, autoAdvance: true, onlyUnreviewed: false,
+    mode: 'time', viewLen: 10, bottomH: 240, showTags: true, autoAdvance: true, onlyUnreviewed: false, focusCls: null,
   });
   const flushRef = useRef(null);
 
