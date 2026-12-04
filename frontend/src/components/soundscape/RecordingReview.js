@@ -229,8 +229,7 @@ function Workspace({
   useEffect(() => { if (!isActive && playerRef.current) playerRef.current.stop(); }, [isActive]);
 
   const play = useCallback((from, to, { follow, only }) => {
-    setEventOnly(only);
-    setPlaying(true);
+    // The player stops what it plays first, which reports the old run's end; set the state after that
     playerRef.current.play(from, to, {
       onTick: (t) => {
         setCursorT(t);
@@ -240,6 +239,8 @@ function Workspace({
       onEnd: () => { setPlaying(false); setEventOnly(false); },
       onError: (err) => showToast(`Audio: ${err.message}`, 'center', 4000),
     });
+    setEventOnly(only);
+    setPlaying(true);
   }, [setView, showToast]);
   const playFrom = useCallback((t) => {
     const { view: v } = live.current;
