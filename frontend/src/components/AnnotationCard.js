@@ -4,6 +4,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import QuestionMarkIcon from '@mui/icons-material/QuestionMark';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import FocusViewIcon from '@mui/icons-material/CenterFocusStrong';
 import FrequencyLine, { NEAR_BLACK, NEAR_WHITE } from './FrequencyLine';
 import SpectrogramContextMenu from './SpectrogramContextMenu';
 
@@ -33,6 +34,7 @@ const AnnotationCard = memo(function AnnotationCard({
   onCommentChange,
   onCommentCommit,
   onCardClick,
+  onOpenFocus, // when set, shows a button that opens this clip in the focus view
   onPlayPause, // receives {togglePlayPause, pause, play} while this card is the active one
   audioRootPath = '',
   isDesktop = false,
@@ -176,6 +178,16 @@ const AnnotationCard = memo(function AnnotationCard({
             </div>
           )}
 
+          {onOpenFocus && (
+            <button
+              type="button"
+              className="rv-focus-btn"
+              title="Open this clip in the focus view"
+              onClick={(e) => { e.stopPropagation(); onOpenFocus(); }}
+            >
+              <FocusViewIcon style={{ fontSize: 14 }} />
+            </button>
+          )}
           <span className="rv-badge">{BADGE[annotation] || 'Unreviewed'}</span>
           {duration > 0 && (
             <div className="progress-bar">

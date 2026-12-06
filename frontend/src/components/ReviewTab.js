@@ -873,6 +873,23 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     setFocusView(true);
   }, [dbStore.flush]);
   const exitFocus = useCallback(() => setFocusView(false), []);
+
+  // Opening a clip from the score histogram: go to its bin, then enter the focus view once that bin
+  // is loaded and the clip is the active one.
+  const [focusTargetId, setFocusTargetId] = useState(null);
+  const openClipInFocus = useCallback((id) => {
+    setPanel('histogram', false);
+    focusClip(id);
+    setFocusTargetId(id);
+  }, [focusClip]);
+  useEffect(() => {
+    if (focusTargetId === null) return;
+    if (!focusAvailable) { setFocusTargetId(null); return; }
+    if (shown.ids[activeIndex] === focusTargetId) {
+      setFocusTargetId(null);
+      enterFocus();
+    }
+  }, [focusTargetId, focusAvailable, shown, activeIndex, enterFocus]);
   useEffect(() => { if (!usesDb) setFocusView(false); }, [usesDb]);
 
   // Run `move` once the focus view's edits of the current recording are written, when the move leaves it
@@ -1199,6 +1216,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         clips={store.clips} dataKey={store.loadVersion} annotationColumn={annotationColumn}
         scoreColumn={task?.score_column || 'score'}
         renderClips={renderClipsForPopup} onLabel={store.setLabel}
+        onOpenFocus={focusAvailable ? openClipInFocus : undefined}
         cardProps={{
           referenceFrequency: settings.show_reference_frequency ? settings.reference_frequency : null,
           referenceLineLight: settings.reference_line_light,

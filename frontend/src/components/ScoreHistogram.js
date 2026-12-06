@@ -46,7 +46,7 @@ function niceTicks(max, count = 4) {
  * clips: the loaded clips (live, so colors follow labeling). renderClips(ids) resolves to a Map of
  * clip id -> rendered {spectrogram_base64, audio_base64, frequency_range, time_range}.
  */
-function ScoreHistogram({ open, onClose, clips, dataKey, annotationColumn, scoreColumn, renderClips, onLabel, cardProps }) {
+function ScoreHistogram({ open, onClose, clips, dataKey, annotationColumn, scoreColumn, renderClips, onLabel, onOpenFocus, cardProps }) {
   const [range, setRange] = useState(null); // [low, high] or null for all scores
   const [drag, setDrag] = useState(null); // {from, to} bin indexes while dragging
   const [visible, setVisible] = useState({ yes: true, uncertain: true, no: true, unlabeled: true });
@@ -249,6 +249,7 @@ function ScoreHistogram({ open, onClose, clips, dataKey, annotationColumn, score
                 showFileName
                 showBinaryControls
                 onAnnotationChange={(label) => onLabel([id], label || '')}
+                onOpenFocus={onOpenFocus ? () => onOpenFocus(id) : undefined}
                 {...cardProps}
               />
             );
