@@ -71,6 +71,7 @@ class ProjectApi:
         router.add_post("/project/tasks/create", self.create_task)
         router.add_post("/project/tasks/load", self.load_task)
         router.add_post("/project/tasks/export", self.export_task)
+        router.add_post("/project/annotations/export", self.export_annotations)
         router.add_post("/project/annotations/import", self.import_annotations)
         router.add_post("/project/annotations/import-table/columns", self.annotation_table_columns)
         router.add_post("/project/annotations/import-table/preview", self.preview_annotation_import)
@@ -298,6 +299,13 @@ class ProjectApi:
             project.export_annotation_task, data["task_path"], data["output_dir"], data["padding"]
         )
         return web.json_response(result)
+
+    @handle_errors
+    async def export_annotations(self, request):
+        """Body: output_path (the CSV to write), task_path (the annotation task to export, or null for the whole project)."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.export_annotations, data["output_path"], data["task_path"]))
 
     @handle_errors
     async def import_annotations(self, request):

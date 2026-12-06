@@ -42,6 +42,7 @@ from ml_collections import config_dict
 from perch_hoplite.db import datatypes
 from perch_hoplite.db.parquet_scores_impl import ParquetScoresDB, quote_sql_identifier
 
+import label_export
 import label_import
 import recording_view
 import score_import
@@ -1082,6 +1083,47 @@ class Project:
             return task_export.export_package(task, filenames, output_dir, padding)
         except task_export.PackageError as e:
             raise ProjectError(str(e)) from e
+
+    def export_annotations(self, output_path, task_path):
+        """Write annotations and comments as a CSV (see label_export.py) that the Import view reads back.
+
+        `task_path` None: everything in the project, from every reviewer. A task path: the
+        annotations and comments saved for that task (those carry its task id; annotations
+        imported from a table or another project do not belong to any task). Returns the
+        counts and the path.
+        """
+        scope, params = "", []
+        if task_path is not None:
+            scope, params = "WHERE x.task_id = ?", [self._read_task(task_path)["task_id"]]
+        annotations = self.db.db.execute(
+            f"""
+            SELECT x.recording_id, r.filename AS file, x.start_time, x.end_time, x.label AS class,
+                   x.label_type, x.provenance AS user_id, x.low_freq, x.high_freq, x.timestamp, x.task_id
+            FROM annotations x JOIN recordings r ON r.id = x.recording_id {scope}
+            """,
+            params,
+        ).fetchdf()
+        unknown = set(annotations["label_type"]) - set(TYPE_TO_LABEL)
+        if unknown:
+            raise ProjectError(f"The database has annotations of unknown label type {sorted(unknown)}")
+        annotations["annotation"] = annotations.pop("label_type").map(TYPE_TO_LABEL)
+        comments = self.db.db.execute(
+            f"""
+            SELECT x.recording_id, r.filename AS file, x.start_time, x.end_time, x.label AS class,
+                   x.provenance AS user_id, x.comment, x.timestamp, x.task_id
+            FROM clip_comments x JOIN recordings r ON r.id = x.recording_id {scope}
+            """,
+            params,
+        ).fetchdf()
+        table = label_export.build_table(annotations, comments, TIME_EPSILON)
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        table.to_csv(output_path, index=False)
+        return {
+            "path": str(output_path), "rows": len(table),
+            "annotations": int((table["annotation"] != "").sum()), "comments": int((table["comment"] != "").sum()),
+            "users": sorted(table["user_id"].unique()),
+        }
 
     def import_annotations(self, labels_path, user_id):
         """Add the labels of a reviewed package's annotations.csv as `user_id`'s annotations.

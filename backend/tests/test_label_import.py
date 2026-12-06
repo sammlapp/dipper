@@ -4,6 +4,7 @@ Run from the backend/ directory:
     uv run python -m unittest tests.test_label_import -v
 """
 
+import json
 import shutil
 import tempfile
 import unittest
@@ -11,7 +12,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from project_db import Project, ProjectError
+import label_export
+from project_db import TASK_FORMAT_VERSION, Project, ProjectError
 from tests.test_project_db import CLASSES, make_scores
 
 NAME = "20240101_060000.wav"  # recorders often name files by timestamp only
@@ -195,6 +197,63 @@ class AnnotationImportTest(TwoSiteProjectCase):
         del spec["user_id"]
         with self.assertRaises(ProjectError):
             self.project.preview_annotation_import(spec)
+
+
+class AnnotationExportTest(TwoSiteProjectCase):
+    """Exported tables import back (inherits the two-site project of the import tests)."""
+
+    IMPORT_COLUMNS = dict(
+        label_column="annotation", class_column="class", class_name=None, user_id=None, user_column="user_id",
+        comment_column="comment", low_freq_column="low_freq", high_freq_column="high_freq", audio_root=None,
+    )
+
+    def setUp(self):
+        super().setUp()
+        site1, site2 = (str(self.audio / s / NAME) for s in ("site1", "site2"))
+        rid = lambda path: self.project.db.db.execute("SELECT id FROM recordings WHERE filename = ?", [path]).fetchone()[0]
+        item = lambda path, start, end, label, cls="a": dict(
+            recording_id=rid(path), start_time=start, end_time=end, class_name=cls, annotation=label
+        )
+        self.project.set_annotations("ann", "task1", [item(site1, 0, 3, "yes"), item(site1, 3, 6, "no")])
+        self.project.set_annotations("bob", None, [item(site2, 0, 3, "uncertain", "b")])
+        self.project.set_comments("ann", "task1", [
+            dict(recording_id=rid(site1), start_time=0, end_time=3, class_name="a", comment="nice"),
+            dict(recording_id=rid(site2), start_time=3, end_time=6, class_name="a", comment="only a comment"),
+        ])
+        (self.project.tasks_dir).mkdir(parents=True, exist_ok=True)
+        self.task_path = self.project.tasks_dir / "task1.json"
+        self.task_path.write_text(json.dumps({"version": TASK_FORMAT_VERSION, "task_id": "task1", "clips": []}))
+
+    def test_whole_project(self):
+        out = self.tmp / "all.csv"
+        result = self.project.export_annotations(out, None)
+        self.assertEqual((result["annotations"], result["comments"], result["users"]), (3, 2, ["ann", "bob"]))
+        table = pd.read_csv(out, keep_default_na=False)
+        self.assertEqual(list(table.columns), list(label_export.COLUMNS))
+        self.assertEqual(len(table), 4)  # 3 annotations + 1 comment on an unlabeled clip
+        self.assertEqual(table.loc[table["annotation"] == "yes", "comment"].item(), "nice")
+
+    def test_one_task(self):
+        result = self.project.export_annotations(self.tmp / "t.csv", self.task_path)
+        self.assertEqual((result["annotations"], result["comments"], result["users"]), (2, 2, ["ann"]))
+
+    def test_round_trip(self):
+        out = self.tmp / "all.csv"
+        self.project.export_annotations(out, None)
+        other = Project.create(self.tmp / "other", "Other", {"model": "x"}, CLASSES)
+        self.addCleanup(other.close)
+        for site in ("site1", "site2"):
+            info = other.begin_ingest(site)
+            other.ingest_batch(info["deployment_id"], [str(self.audio / site / NAME)] * 2, [0.0, 3.0], [3.0, 6.0], make_scores(2, 1))
+            other.commit_ingest(info["deployment_id"])
+        spec = self.spec([], labels_path=str(out), create_missing=False, deployment=None, grouping=None, class_map={}, **self.IMPORT_COLUMNS)
+        preview = other.preview_annotation_import(spec)
+        self.assertTrue(preview["ok"], preview["errors"])
+        other.import_annotation_table(spec)
+        query = ("SELECT r.filename, a.start_time, a.label, a.label_type, a.provenance FROM annotations a "
+                 "JOIN recordings r ON r.id = a.recording_id ORDER BY 1, 2, 3")
+        self.assertEqual(other.db.db.execute(query).fetchall(), self.project.db.db.execute(query).fetchall())
+        self.assertEqual(other.db.db.execute("SELECT COUNT(*) FROM clip_comments").fetchone()[0], 2)
 
 
 if __name__ == "__main__":

@@ -6,12 +6,17 @@
  *    around each clip; nearby clips of one recording share an excerpt (backend/task_export.py).
  *  - ImportAnnotationsDialog reads the reviewer's annotations.csv back into the project
  *    database as that reviewer.
+ *  - ExportDialog is the one Export entry point: it asks what to export (a review package with audio, or
+ *    just the labels as a CSV), then opens one of the two dialogs below.
+ *  - ExportLabelsDialog writes the labels of one task, or of the whole project, to a CSV that the
+ *    Project page's Import view reads back (backend/label_export.py).
  * The reviewer opens task.json with "Open exported task package…" in the Review tab.
  */
 import React, { useState } from 'react';
 import { join } from 'pathe';
-import { Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
-import { selectFolder, selectCSVFiles } from '../utils/fileOperations';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Radio, RadioGroup, FormControlLabel } from '@mui/material';
+import { selectFolder, selectCSVFiles, saveFile } from '../utils/fileOperations';
+import { exportAnnotations } from '../utils/projectApi';
 import { getBackendUrl } from '../utils/backendConfig';
 
 const DEFAULT_PADDING_SECONDS = 5;
@@ -139,6 +144,77 @@ export function ImportAnnotationsDialog({ onClose, onImported }) {
       <DialogActions>
         <button className="button-secondary" onClick={onClose} disabled={busy}>{result ? 'Close' : 'Cancel'}</button>
         {!result && <button className="primary-button" onClick={importAnnotations} disabled={!labelsPath || !reviewer.trim() || busy}>{busy ? 'Importing…' : 'Import'}</button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** Export labels (annotations and comments) to a CSV: of `task`, or of the whole project when task is null. */
+export function ExportLabelsDialog({ task, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+
+  const exportLabels = async () => {
+    setError('');
+    try {
+      const outputPath = await saveFile(task ? `${task.task_id}_labels.csv` : 'annotations.csv');
+      if (!outputPath) return;
+      setBusy(true);
+      setResult(await exportAnnotations(outputPath, task ? task.path : null));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>{task ? `Export labels of “${task.name}”` : 'Export all labels of the project'}</DialogTitle>
+      <DialogContent>
+        <p style={{ marginTop: 0 }}>
+          Writes a CSV with one row per annotation: audio file (full path), start and end time, class, label (yes / no / uncertain),
+          reviewer, comment and frequency bounds. {task
+            ? 'It holds the labels and comments saved for this task, from every reviewer.'
+            : 'It holds every annotation and comment in the project, from every reviewer.'} The Import view reads the file back.
+        </p>
+        {error && <div className="error-message">{error}</div>}
+        {result && (
+          <div style={{ color: '#2e7d32' }}>
+            Exported {result.annotations} annotation(s) and {result.comments} comment(s) from {result.users.length} reviewer(s) to {result.path}
+          </div>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <button className="button-secondary" onClick={onClose} disabled={busy}>{result ? 'Close' : 'Cancel'}</button>
+        {!result && <button className="primary-button" onClick={exportLabels} disabled={busy}>{busy ? 'Exporting…' : 'Choose file and export…'}</button>}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** Export of `task`, or of the whole project when task is null: first choose what to export. */
+export function ExportDialog({ task, onClose }) {
+  const [kind, setKind] = useState(task ? 'package' : 'csv');
+  const [chosen, setChosen] = useState(false);
+
+  if (chosen) return kind === 'package' ? <ExportTaskDialog task={task} onClose={onClose} /> : <ExportLabelsDialog task={task} onClose={onClose} />;
+  return (
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>{task ? `Export “${task.name}”` : 'Export the project’s annotations'}</DialogTitle>
+      <DialogContent>
+        <RadioGroup value={kind} onChange={(e) => setKind(e.target.value)}>
+          <FormControlLabel
+            value="package" disabled={!task} control={<Radio />}
+            label={<span><b>Audio and annotations</b> — a review package to send to a reviewer{!task && ' (per task: use a task’s Export button)'}</span>}
+          />
+          <FormControlLabel value="csv" control={<Radio />} label={<span><b>Annotations only</b> — a CSV of labels and comments</span>} />
+        </RadioGroup>
+      </DialogContent>
+      <DialogActions>
+        <button className="button-secondary" onClick={onClose}>Cancel</button>
+        <button className="primary-button" onClick={() => setChosen(true)}>Continue</button>
       </DialogActions>
     </Dialog>
   );

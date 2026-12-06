@@ -8,6 +8,8 @@
   --light-bg: #ffffff;
   --dark: #395756;
   --dark-accent: #4f5d75;
+  --primary-button-bg: #395756;
+  --primary-button-bg-hover: #2c4443;
   --medium-accent: #c6ac8f;
   --alert: #d36135;
   --white: #ffffff;
@@ -68,6 +70,8 @@ body.dark-mode {
   --light-bg: #1a1d27;
   --dark: #cdd6e8;
   --dark-accent: #8ba4cc;
+  --primary-button-bg: #3f6b68;
+  --primary-button-bg-hover: #4a7b78;
   --medium-accent: #8b7355;
   --white: #1a1d27;
   --light-gray: #222636;
@@ -1076,22 +1080,34 @@ button:disabled {
 }
 
 .primary-button {
-  /* background: linear-gradient(135deg, var(--dark-accent) 0%, var(--dark) 100%); */
+  background-color: var(--primary-button-bg);
   color: var(--white);
-  border-color: var(--dark-accent);
+  border-color: var(--primary-button-bg);
   font-weight: 200;
 }
 
 .primary-button:hover:not(:disabled) {
-  /* background: linear-gradient(135deg, var(--dark) 0%, var(--dark-accent) 100%); */
-  border-color: var(--dark);
+  background-color: var(--primary-button-bg-hover);
+  border-color: var(--primary-button-bg-hover);
   color: var(--white);
 }
 
 .primary-button:disabled {
-  background: var(--medium-gray);
+  background-color: var(--medium-gray);
   border-color: var(--medium-gray);
   color: var(--white);
+}
+
+/* The dark-mode rule that colors every button needs !important to be overridden */
+body.dark-mode .primary-button:not(:disabled) {
+  background-color: var(--primary-button-bg) !important;
+  border-color: var(--primary-button-bg) !important;
+  color: #fff !important;
+}
+
+body.dark-mode .primary-button:hover:not(:disabled) {
+  background-color: var(--primary-button-bg-hover) !important;
+  border-color: var(--primary-button-bg-hover) !important;
 }
 
 .button-group {

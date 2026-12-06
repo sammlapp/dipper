@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ExportTaskDialog, ImportAnnotationsDialog } from '../TaskPackageDialogs';
+import { ExportDialog, ImportAnnotationsDialog } from '../TaskPackageDialogs';
 import { LabelBar, SpeciesShot, StatusChip, Tile } from './common';
 import { formatCount, formatDate } from '../../utils/format';
 import { useHeadshots } from '../../hooks/useHeadshots';
@@ -63,6 +63,7 @@ function TaskRow({ task, open, onToggle, onOpenTask, onExport, headshots }) {
         </div>
         <StatusChip status={task.status} />
         <button onClick={(e) => { e.stopPropagation(); onOpenTask(task.path); }}>Review</button>
+        <button title="Export this task: a review package with audio, or its annotations as a CSV" onClick={(e) => { e.stopPropagation(); onExport(task); }}>Export…</button>
       </div>
       {open && (
         <div className="pj-acc-b">
@@ -75,7 +76,6 @@ function TaskRow({ task, open, onToggle, onOpenTask, onExport, headshots }) {
           <SpeciesRings task={task} headshots={headshots} />
           <div style={{ marginTop: 12 }} className="pj-row">
             <button onClick={() => onOpenTask(task.path)}>Continue in Review</button>
-            <button title="Create a folder with this task and audio excerpts to send to a reviewer" onClick={() => onExport(task)}>Export…</button>
           </div>
         </div>
       )}
@@ -85,7 +85,7 @@ function TaskRow({ task, open, onToggle, onOpenTask, onExport, headshots }) {
 
 export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
   const [openTasks, setOpenTasks] = useState(() => new Set());
-  const [exporting, setExporting] = useState(null);
+  const [exporting, setExporting] = useState(undefined); // a task, null (whole project) or undefined (closed)
   const [importing, setImporting] = useState(false);
   const { annotations, tasks } = dashboard;
   const speciesNames = useMemo(() => [...new Set(tasks.flatMap(t => t.species.map(s => s.name)))], [tasks]);
@@ -106,11 +106,12 @@ export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
       </div>
       <div className="pj-card">
         <div className="pj-row pj-pad" style={{ paddingBottom: 10 }}><h3 style={{ margin: 0, fontSize: 16 }}>Annotation tasks</h3><div className="pj-grow" />
+          <button title="Export all annotations and comments of the project as a CSV" onClick={() => setExporting(null)}>Export…</button>
           <button title="Add the labels of a reviewer's annotations.csv from an exported task" onClick={() => setImporting(true)}>Import reviewed annotations…</button></div>
         {tasks.length === 0 && <p className="pj-muted pj-pad" style={{ margin: 0 }}>No annotation tasks yet. Create one in the Annotation Tasks tab.</p>}
         {tasks.map(t => <TaskRow key={t.task_id} task={t} open={openTasks.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpenTask={onOpenTask} onExport={setExporting} headshots={headshots} />)}
       </div>
-      {exporting && <ExportTaskDialog task={exporting} onClose={() => setExporting(null)} />}
+      {exporting !== undefined && <ExportDialog task={exporting} onClose={() => setExporting(undefined)} />}
       {importing && <ImportAnnotationsDialog onClose={() => setImporting(false)} onImported={onRefresh} />}
     </div>
   );
