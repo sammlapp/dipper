@@ -94,7 +94,7 @@ function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive, classRequest
     return (
       <div className="task-creation-form">
         <h3>Create Annotation Task</h3>
-        <div className="error-message">Open or create a project in the Project tab first.</div>
+        <div className="error-message">Open the project that has the predictions in the Project tab first. Predictions from elsewhere can be imported into a project from the Project tab.</div>
       </div>
     );
   }
@@ -177,6 +177,7 @@ function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive, classRequest
       <h3>Create Annotation Task</h3>
       <p style={{ marginTop: 0, color: 'var(--medium-gray)' }}>
         Selects clips from the scores in project <strong>{project.name}</strong> and saves a task you can open in the Review tab.
+        To create a task from a different set of predictions, open that project in the Project tab (predictions can be imported there).
       </p>
       <div className="form-grid">
         <div className="form-group full-width">

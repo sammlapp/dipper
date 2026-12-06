@@ -5,14 +5,7 @@ import HelpIcon from './HelpIcon';
 import { selectFiles, selectFolder, selectTextFiles, saveFile, selectJSONFiles } from '../utils/fileOperations';
 import { getBackendUrl } from '../utils/backendConfig';
 import { useProjectContext } from '../hooks/useProject';
-
-// Ways to derive a deployment name from an audio file's path (see backend/scripts/filepath_grouping.py)
-const DEPLOYMENT_GROUPINGS = [
-  { value: 'parent_folder', label: 'Parent folder' },
-  { value: 'second_parent', label: 'Grandparent folder' },
-  { value: 'two_parents', label: 'Grandparent_parent folders' },
-  { value: 'filename_prefix', label: 'File name prefix (before the first "_")' },
-];
+import { DEPLOYMENT_GROUPINGS } from '../utils/deploymentGroupings';
 
 // Default values for inference form
 const DEFAULT_VALUES = {
@@ -512,6 +505,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady }) {
       {project ? (
         <p style={{ marginTop: 0, color: 'var(--medium-gray)' }}>
           Scores are added to project <strong>{project.name}</strong> ({project.class_labels.length} classes).
+          To use a different model or class set, or to send outputs to a different folder or database, create a new project in the Project tab.
         </p>
       ) : (
         <div className="error-message">Open or create a project in the Project tab before running inference.</div>

@@ -2697,6 +2697,20 @@ class DipperServer:
                 )
             logger.info(f"Environment is ready: {env_result}")
 
+            # The script posts its scores to whichever project is open in this backend, so it
+            # must be the job's project
+            with open(config_path) as f:
+                job_project_folder = json.load(f)["project_folder"]
+            open_project = self.project_api.project
+            if open_project is None or os.path.realpath(open_project.folder) != os.path.realpath(job_project_folder):
+                return web.json_response(
+                    {
+                        "status": "error",
+                        "error": f"The project {job_project_folder} is not the open project; open it before running inference",
+                    },
+                    status=409,
+                )
+
             # Start inference process (non-blocking)
             logger.info(f"Starting inference process for job {job_id}...")
             # The script writes its scores to the project database through this backend

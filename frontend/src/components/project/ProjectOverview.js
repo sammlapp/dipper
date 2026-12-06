@@ -5,6 +5,7 @@ import { useProjectSummary } from '../../hooks/useProjectSummary';
 import HelpIcon from '../HelpIcon';
 import InsightsView from './InsightsView';
 import ProgressView from './ProgressView';
+import ImportView from './ImportView';
 import './project.css';
 
 /** The open project: description, species and site insights, and annotation progress. */
@@ -19,7 +20,8 @@ export default function ProjectOverview({ isActive, onOpenTask, onCreateTask }) 
   const inProgress = dashboard ? dashboard.tasks.filter(t => t.status === 'in_progress').length : 0;
 
   let body;
-  if (!userId) body = <p className="pj-muted">Enter your user ID above to see the project summary: annotation progress is shown for each user.</p>;
+  if (view === 'import') body = <ImportView classes={project.class_labels} userId={userId} onImported={refresh} />;
+  else if (!userId) body = <p className="pj-muted">Enter your user ID above to see the project summary: annotation progress is shown for each user.</p>;
   else if (error && !dashboard) body = <div className="error-message">Could not load the project summary: {error}</div>;
   else if (!dashboard) body = <div className="loading-message">Loading project summary…</div>;
   else if (view === 'insights') {
@@ -39,7 +41,7 @@ export default function ProjectOverview({ isActive, onOpenTask, onCreateTask }) 
         <button onClick={closeProject}>Close project</button>
       </div>
       <div className="pj-seg pj-viewseg" style={{ marginBottom: 14 }}>
-        {[['insights', 'Insights', 'species, sites, detections'], ['progress', 'Progress', `${inProgress} tasks in progress`]].map(([key, label, sub]) => (
+        {[['insights', 'Insights', 'species, sites, detections'], ['progress', 'Progress', `${inProgress} tasks in progress`], ['import', 'Import', 'annotations, scores, detections']].map(([key, label, sub]) => (
           <button key={key} className={view === key ? 'on' : ''} onClick={() => setView(key)}>{label}<small>{sub}</small></button>
         ))}
       </div>

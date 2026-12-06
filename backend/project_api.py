@@ -14,6 +14,7 @@ import numpy as np
 from aiohttp import web
 
 from project_db import Project, ProjectError
+import label_import
 import recording_view
 import site_metadata
 import task_export
@@ -33,7 +34,7 @@ def handle_errors(handler):
     async def wrapped(self, request):
         try:
             return await handler(self, request)
-        except (ProjectError, task_export.PackageError, recording_view.RecordingError, site_metadata.SiteMetadataError) as e:
+        except (ProjectError, label_import.ImportRequestError, task_export.PackageError, recording_view.RecordingError, site_metadata.SiteMetadataError) as e:
             return _error(str(e), 400)
         except KeyError as e:
             return _error(f"Missing required field: {e}", 400)
@@ -71,6 +72,12 @@ class ProjectApi:
         router.add_post("/project/tasks/load", self.load_task)
         router.add_post("/project/tasks/export", self.export_task)
         router.add_post("/project/annotations/import", self.import_annotations)
+        router.add_post("/project/annotations/import-table/columns", self.annotation_table_columns)
+        router.add_post("/project/annotations/import-table/preview", self.preview_annotation_import)
+        router.add_post("/project/annotations/import-table", self.import_annotation_table)
+        router.add_post("/project/scores/import/describe", self.describe_score_source)
+        router.add_post("/project/scores/import/preview", self.preview_score_import)
+        router.add_post("/project/scores/import", self.import_scores)
         router.add_post("/package/load", self.load_package)
         router.add_post("/project/annotations/set", self.set_annotations)
         router.add_post("/project/comments/set", self.set_comments)
@@ -300,6 +307,43 @@ class ProjectApi:
         return web.json_response(
             await project.run(project.import_annotations, data["labels_path"], data["user_id"])
         )
+
+    @handle_errors
+    async def annotation_table_columns(self, request):
+        """Body: labels_path. An annotation table's columns, size and first file, for mapping them in the form."""
+        data = await request.json()
+        loop = asyncio.get_running_loop()
+        return web.json_response(await loop.run_in_executor(None, label_import.describe_table, data["labels_path"]))
+
+    @handle_errors
+    async def preview_annotation_import(self, request):
+        """Body: an annotation import spec (label_import.AnnotationImportSpec). Writes nothing."""
+        project = self._require_project()
+        return web.json_response(await project.run(project.preview_annotation_import, await request.json()))
+
+    @handle_errors
+    async def import_annotation_table(self, request):
+        """Body: an annotation import spec (label_import.AnnotationImportSpec)."""
+        project = self._require_project()
+        return web.json_response(await project.run(project.import_annotation_table, await request.json()))
+
+    @handle_errors
+    async def describe_score_source(self, request):
+        """Body: source_kind, source_path, layout, class_column. What a score / detection / annotation source holds."""
+        project = self._require_project()
+        return web.json_response(await project.run(project.describe_score_source, await request.json()))
+
+    @handle_errors
+    async def preview_score_import(self, request):
+        """Body: a score import spec (score_import.ScoreImportSpec). Writes nothing."""
+        project = self._require_project()
+        return web.json_response(await project.run(project.preview_score_import, await request.json()))
+
+    @handle_errors
+    async def import_scores(self, request):
+        """Body: a score import spec (score_import.ScoreImportSpec): scores or detections from a project or table."""
+        project = self._require_project()
+        return web.json_response(await project.run(project.import_scores, await request.json()))
 
     @handle_errors
     async def load_package(self, request):

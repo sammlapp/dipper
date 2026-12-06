@@ -42,7 +42,9 @@ from ml_collections import config_dict
 from perch_hoplite.db import datatypes
 from perch_hoplite.db.parquet_scores_impl import ParquetScoresDB, quote_sql_identifier
 
+import label_import
 import recording_view
+import score_import
 import site_metadata
 import task_export
 from scripts.filepath_grouping import parse_recording_datetime
@@ -1116,6 +1118,220 @@ class Project:
             "recording_id", "start_time", "end_time", "class_name", "comment")} for r in commented])
         return {"task_id": task_id, "annotations": len(labeled), "comments": len(commented)}
 
+    # ------------------------------------------------------------------ importing annotation tables
+    def preview_annotation_import(self, spec):
+        """What importing an annotation table would do (see `label_import.plan_annotation_import`)."""
+        return self._plan_annotation_import(spec).summary()
+
+    def import_annotation_table(self, spec):
+        """Import an annotation CSV: each row becomes an annotation of its own reviewer.
+
+        Files are matched to the project's recordings by full path (never by base name); files
+        that are not in the project become new recordings when `create_missing` is set, in the
+        deployment the spec names. A reviewer's existing annotation of the same clip, class and
+        frequency bounds is replaced; nothing else is removed.
+        """
+        plan = self._plan_annotation_import(spec)
+        if plan.errors:
+            raise ProjectError("The annotation table cannot be imported: " + "; ".join(plan.errors))
+        recording_ids = dict(plan.existing)
+        deployment_ids = {}
+        for path, deployment in plan.new_recordings:
+            if deployment not in deployment_ids:
+                deployment_ids[deployment] = self._deployment_id(deployment)
+            recording_ids[path] = self.db.insert_recording(
+                filename=path, datetime=parse_recording_datetime(path), deployment_id=deployment_ids[deployment]
+            )
+        now = _utcnow()
+        table = plan.annotations
+        n_annotations = n_comments = 0
+        for row in table.itertuples(index=False):
+            recording_id = recording_ids[row.path]
+            window = dict(recording_id=recording_id, start_time=row.start_time, end_time=row.end_time, class_name=row.class_name)
+            if row.label != "":
+                low = None if pd.isna(row.low_freq) else float(row.low_freq)
+                high = None if pd.isna(row.high_freq) else float(row.high_freq)
+                self._remove_user_annotation(row.user, window, low, high)
+                self.db.insert_annotation(
+                    recording_id=recording_id,
+                    offsets=[row.start_time, row.end_time],
+                    label=row.class_name,
+                    label_type=LABEL_TO_TYPE[row.label],
+                    provenance=row.user,
+                    handle_duplicates="allow",
+                    timestamp=now,
+                    task_id=None,
+                    low_freq=low,
+                    high_freq=high,
+                )
+                n_annotations += 1
+        self.db.commit()
+        for user, comments in table[table["comment"] != ""].groupby("user"):
+            self.set_comments(user, None, [
+                dict(recording_id=recording_ids[r.path], start_time=r.start_time, end_time=r.end_time,
+                     class_name=r.class_name, comment=r.comment)
+                for r in comments.itertuples(index=False)
+            ])
+            n_comments += len(comments)
+        return {
+            "annotations": n_annotations, "comments": n_comments,
+            "recordings_created": len(plan.new_recordings), "deployments": sorted(deployment_ids),
+        }
+
+    def _plan_annotation_import(self, spec):
+        try:
+            spec = label_import.AnnotationImportSpec.from_dict(spec)
+            recordings = dict(self.db.db.execute("SELECT filename, id FROM recordings").fetchall())
+            deployments = [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
+            return label_import.plan_annotation_import(spec, recordings, deployments, self.config["class_labels"])
+        except label_import.ImportRequestError as e:
+            raise ProjectError(str(e)) from e
+
+    def _deployment_id(self, name, latitude=None, longitude=None):
+        """Id of the deployment `name`, added (with these coordinates) if it is new. An existing
+        deployment is left as it is: hoplite's insert_deployment would overwrite its coordinates."""
+        row = self.db.db.execute("SELECT id FROM deployments WHERE name = ?", [name]).fetchone()
+        if row is not None:
+            return row[0]
+        return self.db.insert_deployment(name=name, project=DB_PROJECT_NAME, latitude=latitude, longitude=longitude)
+
+    # ------------------------------------------------------------------ importing scores and detections
+    def describe_score_source(self, request):
+        """What a score import source holds (see `score_import.describe_source`), before it is set up."""
+        try:
+            return score_import.describe_source(request, self.folder)
+        except label_import.ImportRequestError as e:
+            raise ProjectError(str(e)) from e
+
+    def preview_score_import(self, spec):
+        """What importing scores or detections would do (see `score_import.plan_score_import`)."""
+        try:
+            spec = score_import.ScoreImportSpec.from_dict(spec)
+            with score_import.open_source(spec, self.folder) as source:
+                return self._plan_score_import(spec, source).summary()
+        except label_import.ImportRequestError as e:
+            raise ProjectError(str(e)) from e
+
+    def import_scores(self, spec):
+        """Import scores or detections from another project or a table (see `score_import`).
+
+        Recordings are matched to this project's by full path; those it lacks are created (when
+        the spec allows) with the deployment the source gives. Recordings that already have
+        scores keep them. Detections already in the project are updated with the imported score.
+        """
+        try:
+            spec = score_import.ScoreImportSpec.from_dict(spec)
+            with score_import.open_source(spec, self.folder) as source:
+                plan = self._plan_score_import(spec, source)
+                if plan.errors:
+                    raise ProjectError("The import cannot be done: " + "; ".join(plan.errors))
+                return self._write_score_import(spec, source, plan)
+        except label_import.ImportRequestError as e:
+            raise ProjectError(str(e)) from e
+
+    def _write_imported_annotations(self, source, plan, ids):
+        """Copy a source project's annotations and comments. Each keeps its reviewer and time stamp
+        (not its task, which does not exist here) and replaces that reviewer's annotation of the
+        same clip, class and frequency bounds. Returns the number of annotations written."""
+        written = 0
+        for batch in source.iter_annotations():
+            batch = batch[batch["path"].isin(ids) & batch["class_name"].isin(plan.class_mapping)]
+            for row in batch.itertuples(index=False):
+                if row.label_type not in TYPE_TO_LABEL:
+                    raise ProjectError(f"The source has an annotation of unknown label type {row.label_type}")
+                recording_id = ids[row.path][0]
+                label = plan.class_mapping[row.class_name]
+                low = None if pd.isna(row.low_freq) else float(row.low_freq)
+                high = None if pd.isna(row.high_freq) else float(row.high_freq)
+                self._remove_user_annotation(
+                    row.user, dict(recording_id=recording_id, start_time=row.start_time, end_time=row.end_time, class_name=label), low, high
+                )
+                self.db.insert_annotation(
+                    recording_id=recording_id,
+                    offsets=[row.start_time, row.end_time],
+                    label=label,
+                    label_type=datatypes.LabelType(row.label_type),
+                    provenance=row.user,
+                    handle_duplicates="allow",
+                    timestamp=None if pd.isna(row.timestamp) else row.timestamp.to_pydatetime(),
+                    task_id=None,
+                    low_freq=low,
+                    high_freq=high,
+                )
+                written += 1
+        self.db.commit()
+        for batch in source.iter_comments():
+            batch = batch[batch["path"].isin(ids) & batch["class_name"].isin(plan.class_mapping)]
+            for user, comments in batch.groupby("user"):
+                self.set_comments(user, None, [
+                    dict(recording_id=ids[r.path][0], start_time=r.start_time, end_time=r.end_time,
+                         class_name=plan.class_mapping[r.class_name], comment=r.comment)
+                    for r in comments.itertuples(index=False)
+                ])
+        return written
+
+    def _plan_score_import(self, spec, source):
+        recordings = self.db.db.execute(
+            "SELECT filename, id, deployment_id, score_chunk_path IS NOT NULL FROM recordings"
+        ).fetchall()
+        return score_import.plan_score_import(spec, source, recordings, self.config["class_labels"])
+
+    def _write_score_import(self, spec, source, plan):
+        ids = dict(plan.existing)  # path -> (recording id, deployment id)
+        deployments = {}
+        for rec in plan.new_recordings:
+            if rec["deployment"] not in deployments:
+                deployments[rec["deployment"]] = self._deployment_id(rec["deployment"], rec["latitude"], rec["longitude"])
+            deployment_id = deployments[rec["deployment"]]
+            recording_id = self.db.insert_recording(
+                filename=rec["path"], datetime=rec["datetime"], deployment_id=deployment_id
+            )
+            ids[rec["path"]] = (recording_id, deployment_id)
+        written = 0
+        if spec.data == "scores":
+            source_class = {target: name for name, target in plan.class_mapping.items()}
+            order = [source_class[c] for c in self.config["class_labels"]]
+            for batch in source.iter_scores():
+                batch = batch[batch["path"].isin(ids)]
+                batch = batch.assign(recording_id=[ids[p][0] for p in batch["path"]],
+                                     deployment_id=[ids[p][1] for p in batch["path"]])
+                for deployment_id, part in batch.groupby("deployment_id"):
+                    self.db.insert_deployment_scores(
+                        int(deployment_id), part["recording_id"].tolist(), part["start_time"].tolist(),
+                        part["end_time"].tolist(), part[order].to_numpy(dtype=np.float32),
+                        handle_existing_recordings="skip",
+                    )
+                    written += len(part)
+        elif spec.data == "annotations":
+            written = self._write_imported_annotations(source, plan, ids)
+        else:
+            key = ["recording_id", "start_time", "end_time", "class_name"]
+            for batch in source.iter_detections():
+                batch = batch[batch["path"].isin(ids) & batch["class_name"].isin(plan.class_mapping)]
+                table = pd.DataFrame({
+                    "recording_id": [ids[p][0] for p in batch["path"]],
+                    "start_time": batch["start_time"].to_numpy(dtype=float),
+                    "end_time": batch["end_time"].to_numpy(dtype=float),
+                    "class_name": batch["class_name"].map(plan.class_mapping).to_numpy(),
+                    "score": batch["score"].to_numpy(dtype=float),
+                }).drop_duplicates(subset=key, keep="last")
+                self.db.db.register("import_detections", table)
+                try:
+                    self.db.db.execute(
+                        f"""
+                        INSERT INTO detections ({", ".join(key)}, score) SELECT {", ".join(key)}, score FROM import_detections
+                        ON CONFLICT ({", ".join(key)}) DO UPDATE SET score = excluded.score
+                        """
+                    )
+                finally:
+                    self.db.db.unregister("import_detections")
+                written += len(table)
+        self.db.commit()
+        return {
+            "written": written, "recordings_created": len(plan.new_recordings),
+            "deployments": sorted(deployments), "recordings_already_scored": len(plan.already_scored),
+        }
+
     # ------------------------------------------------------------------ recordings (Soundscape view)
     def create_detections(self, threshold):
         """Add a detection for every score at or above `threshold` (any class) to the detections
@@ -1367,15 +1583,20 @@ class Project:
                 )
         self.db.commit()
 
-    def _remove_user_annotation(self, user_id, item):
+    def _remove_user_annotation(self, user_id, item, *bounds):
+        """Remove `user_id`'s annotation of the item's clip window and class. With `bounds`
+        (low_freq, high_freq), only the annotation with those frequency bounds (None = none)."""
+        frequency = ""
+        if bounds:
+            frequency = "AND low_freq IS NOT DISTINCT FROM ? AND high_freq IS NOT DISTINCT FROM ?"
         matches = self.db.db.execute(
-            """
+            f"""
             SELECT id FROM annotations
             WHERE recording_id = ? AND label = ? AND provenance = ?
-              AND abs(start_time - ?) < ? AND abs(end_time - ?) < ?
+              AND abs(start_time - ?) < ? AND abs(end_time - ?) < ? {frequency}
             """,
             [item["recording_id"], item["class_name"], user_id,
-             item["start_time"], TIME_EPSILON, item["end_time"], TIME_EPSILON],
+             item["start_time"], TIME_EPSILON, item["end_time"], TIME_EPSILON, *bounds],
         ).fetchall()
         for (annotation_id,) in matches:
             self.db.remove_annotation(annotation_id)

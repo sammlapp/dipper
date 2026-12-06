@@ -41,13 +41,28 @@ async function invokeTauri(command, args = {}) {
 }
 
 /**
+ * Invoke a Tauri file/folder picker. The native commands report a cancelled dialog as the error
+ * "No files selected" / "No folder selected"; like the server-mode pickers, resolve to `empty`
+ * ([] or '') instead, so cancelling is not an error for the caller.
+ */
+const PICKER_CANCELLED = new Set(['No files selected', 'No folder selected']);
+async function invokePicker(command, empty) {
+  try {
+    return await invokeTauri(command);
+  } catch (error) {
+    if (PICKER_CANCELLED.has(error)) return empty;
+    throw error;
+  }
+}
+
+/**
  * Select multiple audio files
  * @returns {Promise<string[]>} Array of selected file paths
  */
 export const selectFiles = async () => {
   if (isLocalMode()) {
     if (isTauriAvailable()) {
-      return await invokeTauri('select_files');
+      return await invokePicker('select_files', []);
     }
     throw new Error('Local mode file selection not available');
   } else {
@@ -64,7 +79,7 @@ export const selectFiles = async () => {
 export const selectFolder = async () => {
   if (isLocalMode()) {
     if (isTauriAvailable()) {
-      return await invokeTauri('select_folder');
+      return await invokePicker('select_folder', '');
     }
     throw new Error('Local mode folder selection not available');
   } else {
@@ -81,7 +96,7 @@ export const selectFolder = async () => {
 export const selectCSVFiles = async () => {
   if (isLocalMode()) {
     if (isTauriAvailable()) {
-      return await invokeTauri('select_csv_files');
+      return await invokePicker('select_csv_files', []);
     }
     throw new Error('Local mode CSV file selection not available');
   } else {
@@ -98,7 +113,7 @@ export const selectCSVFiles = async () => {
 export const selectTextFiles = async () => {
   if (isLocalMode()) {
     if (isTauriAvailable()) {
-      return await invokeTauri('select_text_files');
+      return await invokePicker('select_text_files', []);
     }
     throw new Error('Local mode text file selection not available');
   } else {
@@ -115,7 +130,7 @@ export const selectTextFiles = async () => {
 export const selectJSONFiles = async () => {
   if (isLocalMode()) {
     if (isTauriAvailable()) {
-      return await invokeTauri('select_json_files');
+      return await invokePicker('select_json_files', []);
     }
     throw new Error('Local mode JSON file selection not available');
   } else {
@@ -132,7 +147,7 @@ export const selectJSONFiles = async () => {
 export const selectModelFiles = async () => {
   if (isLocalMode()) {
     if (isTauriAvailable()) {
-      return await invokeTauri('select_model_files');
+      return await invokePicker('select_model_files', []);
     }
     throw new Error('Local mode model file selection not available');
   } else {

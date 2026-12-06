@@ -47,3 +47,15 @@ export async function fetchClip(filePath, startTime, endTime) {
   });
   return request(`/clip?${params}`);
 }
+
+/** {columns, n_rows, n_files, first_file} of an annotation CSV, for mapping its columns. */
+export const describeAnnotationTable = (path) => request('/project/annotations/import-table/columns', { labels_path: path });
+
+/** What a score / detection / annotation source holds: {source_kind, source_path, layout, class_column} -> counts (backend/score_import.py describe_source). */
+export const describeScoreSource = (source) => request('/project/scores/import/describe', source);
+
+/** Specs are described in backend/label_import.py (annotations) and backend/score_import.py (scores, detections). */
+export const previewAnnotationImport = (spec) => request('/project/annotations/import-table/preview', spec);
+export const importAnnotationTable = (spec) => request('/project/annotations/import-table', spec);
+export const previewScoreImport = (spec) => request('/project/scores/import/preview', spec);
+export const importScoreTable = (spec) => request('/project/scores/import', spec);
