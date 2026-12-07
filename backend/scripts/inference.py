@@ -475,22 +475,21 @@ def get_default_batch_size(config_data):
     device = _get_available_device()
     model_name = _model_zoo_name(config_data)
     if device == "cuda":
-        # defaults for CUDA GPU without model-specific tuning
-        batch_size = 128
-        if model_name in ("HawkEars", "HawkEars2"):
-            batch_size = 512
-        elif model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX"):
-            # larger model, stick to smaller batch size
-            batch_size = 64
-    elif device == "mps":
-        # defaults for MPS (Apple Silicon GPU) without model-specific tuning
-        # empirically, workers=0 often fastest for inference on MPS
+        # defaults for 24 GB CUDA GPU without model-specific tuning
         batch_size = 128
         if model_name in ("HawkEars", "HawkEars2"):
             batch_size = 256
         elif model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX"):
             # larger model, stick to smaller batch size
-            batch_size = 64
+            batch_size = 32
+    elif device == "mps":
+        # defaults for MPS (Apple Silicon GPU) without model-specific tuning
+        batch_size = 64
+        if model_name in ("HawkEars", "HawkEars2"):
+            batch_size = 32
+        elif model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX", "BirdCODE", "BirdNET_V3"):
+            # larger model, stick to smaller batch size
+            batch_size = 16
 
     return batch_size
 
