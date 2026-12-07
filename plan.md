@@ -2,23 +2,58 @@ Syntax:
 
 > requested to agent
 
+[!] high priority
+[user] requested/bug reported by this person
+
+
+## SED labels plan
+SED outputs in thresholded long format are just scores in a different format. They're stored in a table in the database rather than in parquet. Classifier wide-format stores are stored as parquet. In either case, annotation only happens after selecting a review criterion. For example, user could select all detections of every species above a threshold as an annotation task, then open that annotation task in focus model. 
+
+When running SED model, need to record file-completion and "effort" (minutes of audio per file) so that we can (1) skip completed files in the future and (2) report recording effort for bins of stratified annotation tasks. 
+
+## Review tab
+the menu for "Review set and audio folder" is very out of date. The open menu covers most of it, just needs 'close' option. The audio root is now ignored? we should make sure we can still support a user who has a csv with relative paths: I think this is supported via import annotations -> choose audio root. Then this whole menu can be removed. 
+
+Layout->Cards needs toggle for showing the score confidence bar. 
+
+Create annotation task > create putative detections  ?
+
+Focus mode: how to cycle through all, ignoring species? not working currently. and if I focus a different species than the one that was being reviewed, next jumps to the wrong position. 
+
 ## Projects
 
-- one model per project is awkward. Multiple per project could be an adaptation to the hoplite fork? Not sure about this yet
-- Similarly, static species list per project is awkward. I'm considering allowing addition. Removal is simple. The trick with addition is that classes previously not included don't have ML detections. 
-- requiring project for inference or extraction is awkward. Need to re-enable inference and extraction tasks without being in an active project. For inference, this means choosing an output folder (may be an existing project+database or may create a new database). For extraction, it means selecting a folder that contains a hoplite database OR (backwards compatability) scores csv/parquet files of the style produced by Dipper v0.3.2
-- extraction should work across multiple projects? or multiple models? (multiple models requires class and taxonomy cross-walk which is too complicated to maintain)
+- Will require a project for inference or extraction, since this defines the annotation and scores spaces. Give user intuition: project = folder with annotations, classifier scores, review tasks, and project settings; one ML model only, one class list (any species you _might_ analyze, not just the focal species).
+- current label import does not allow sparse scores import, but I think it should be allowed. 
 
 > deployment metadata ingestion: ingests a csv with a 'deployment_name' column, coordinates
+
+I/O of project metadata to/from miniPAD format. Optional recordings table mapping file path to deployment (otherwise, a rule defines how file name is mapped to deployment: parent folder, grandparent folder, parent + grandparent, or file prefix to first underscore). Deployments table lists deployment date metadata and point id. Points table lists point coordinates. Top-level (json?) file describes dataset attributes. Optionally include annotations as annotaJSON. 
+
+UI: move site metadata import to import tab
+
+create new project: typing in project name field is laggy; whole project creation form laggy
+
+creating a new project should create a new folder within the selected folder, rather than place files directly in the selected folder 
+
+Progress tab: moves to Annotation Tasks tab and becomes the main view there, with a New Annotation Task button. Creating an annotation task (current tab's contents) becomes a pop-up, step-through window. It should have save/load config json buttons and form forward/backward + navigation via top-bar tabs. Start with recipe/custom/load config and task name -> select classes -> stratification and filters -> review procedure. 
+
 
 ## Label I/O
 
 Add feature to export an annotation set, or all annotations from a project, to these formats:
 
-- csv of annotations (following older Dipper format)
-
+- > csv of annotations (following older Dipper format)
 - annotaJSON defined by xeno canto [https://xeno-canto.org/article/318](https://xeno-canto.org/article/318) 
 - Raven .txt table format (one per audio file, plus csv mapping audio file to label file)
+
+We are missing label import support for older Dipper versions' (e.g., v0.2.3) multi-class annotation format. That format used a list of labeled "annotations" per clip.
+
+TODO: test out label import workflows  (importing labels from a file may have removed annotations in my project? ensure that 'not annotated' "annotations" don't override annotations with a label on project import; ask user whether conflicting annotations should be over-ridden or ignored on import).  
+
+> After import: labels are present in the Review interface, but the project tab's progress view shows no progress on the annotation task. After adding some annotations, those bins are showed as completed but the bins with complete labels are still not counted as completed. On export of this annotation task, only the new annotations are exported! 
+
+Support project-wide annotations export that includes audio. Export to CSV or (future item) annotajson. 
+
 
 ## Nov 13 2026 notes:
 
@@ -26,7 +61,7 @@ settings panel: add displays of system-wide GPU pressure, CPU pressure, plus GPU
 
 > create annotation task lost the ability to create and export the task + audio clips. This is important for sending review tasks to other users. User gets a folder containing audio clips, the review configuration json, and a portable labels format (likely csv to enable manual inspection) that can be ingested back into the sender's project database. User decides how much audio context to send, [request sent to agent 11/13; implemented but I haven't tried it]
 
-Inference was **slowing down** dramatically over a hawkears run on PNRE; memory pressure; try again, lower batch size
+>Inference was **slowing down** dramatically over a hawkears run on PNRE; memory pressure; try again, lower batch size. Worked fine with batch size 32 on M5 mps chip, pushed GPU memory to max. 
 
 > **Next**: integrate the project panel mock-up; add focus view back into the annotation pane;
 
@@ -48,15 +83,9 @@ need labels-only export of annotation tasks (no audio). Export to: labels csv; u
 
 older pages need UI makeover to match newer review and soundscape tabs; especially the forms and the global components like tab navigation and menu bars
 
-**Metadata import failed** with "Parser Error: syntax error at or near "group" LINE 3: ADD COLUMN group VARCHAR ^"
-
 integrate maps and metadata-based grouping for annotation task creation and project summary
 
 ingestion of shapefiles for 'areas' that can serve as grouping parameters for deployments?
-
-Don't restrict project to one classifier? (instead, include model provenance in scores & detections)
-
-Allow classification (select a model and output location) and annotation task creation (select scores database) outside of a project
 
 Support ingesting scores: older Dipper version scores/opso inference (csv); HawkEars GUI; BirdNET GUI;
 
@@ -86,11 +115,13 @@ Applying saved probes to data: perhaps best implemented as [embed any unembedded
 
 # Bugs
 
-still flashing display when file changes in soundscape annotation tab
+running `uv run python app.py` offline: error: Failed to generate package metadata for `perch-hoplite==1.0.4 @ direct+https://github.com/sammlapp/perch-hoplite/archive/acb79d2ee0e9ee87187b7670a596dd3ed4e78afd.tar.gz`
 
-In focus mode review, undo works 0-1 times then says there is nothing to undo; perhaps related to which bin you are in or which file, but undo works across bins in grid view. I can even do actions  in grid view -> focus view undo doesnt work -> back to grid view and undo works!
+
+> In focus mode review, undo works 0-1 times then says there is nothing to undo; perhaps related to which bin you are in or which file, but undo works across bins in grid view. I can even do actions in grid view -> switch focus view -> undo doesnt work -> back to grid view and undo works! But if I make annotations in focus view and switch to grid view, undo does not work. This might mean that when making an annotation in focus view it isn't being tracked correctly for undo purposes. 
 
 [possibly outdated] Task queue tab: after restarting a task, current task duration is correct in the top section "Currently Running" but in "All Tasks", the Duration is negative. Must be comparing an outdated end vs start time from the original task run.
+
 
 ### Ehhanced debugging
 
@@ -120,11 +151,30 @@ Need to overhaul the management of background tasks. Keep a lightweight on-disk 
 
 ## Inference
 
-[Jeff Larkin] Filtering by date (enable/disable-> date range), deployment (enable/disable -> multi-select with all/none), time range (enable/disable -> time of day range, filters by recording START TIME only, 10pm-2am allowed -> later:earlier wraps midnight)
+skip completed files! 
 
-[!] Inference with BMZ models: in db-oriented refactor: the word "batch" for inference settings is confusing (overloaded with actual pytorch dataloader batch size). I think the db insert should happen after every literal inference batch with PyTorch. This requires a refactor to the inference script: don't call a separate inference process many times, and don't use opensoundscape models' predict function; instead, directly iterate the model.predict_dataloader() and get the results of batch_forward() as the outputs. This works well because a file could be 3s or 3 hrs, you don't want to wait 20 3 hr files for saved progress but you also don't want to run an inference function on 3 3s clips and lose the speed of large batches on GPU. The batch size in samples is a constant unit of work handled by the dataloader. Check the .predict() implementation for each model for any quirks beyond just looping model.predict_dataloader() and batch_forward() and make note of those so I can review. (Note that this paradigm doesn't work for ribbit and cwt, those might need to just treat a file as the unit of progress).
+switch default file selection mode to be folder rather than individual files
 
-when multiple GPUs are available, the Advanced Settings panel in the inference tab should allow the user to select which device to use. This should be reflected in the inference script's device selection. Settings -> Task Execution should have a checkbox for 'count concurrent tasks per device'
+default batch sizes needs tuning: in particular, should respond to the GPU memory size not just type (CUDA could be as small as 4 or 8 Gb, or large like 24 Gb)
+
+glob files option: file extensions selection not relevant? 
+
+move 'extensions to include for audio' from checkboxes in first panel to a multi-select list in Advanced settings tab. User can add arbitrary extensions by typing them. Default list is all supported audio extensions. 
+
+'auto' batch size or num workers: if its not slow/laggy, show the auto selected value in the disabled box for batch size or num workers. 
+
+investigate: can we allow 'any' for week of year during species list selection?
+
+species list selection: calendar or something easier to interpret than numeric week of year? 
+
+[!] [Jeff Larkin] Filtering by date (enable/disable-> date range), deployment (enable/disable -> multi-select with all/none), time range (enable/disable -> time of day range, filters by recording START TIME only, 10pm-2am allowed -> later:earlier wraps midnight)
+
+[!] Inference with BMZ models: in db-oriented refactor: the word "batch" for inference settings is confusing (overloaded with actual pytorch dataloader batch size). The user-exposed parameters should be the actual pytorch dataloader batch size (with auto option) and num_workers (with auto option). These are in the inference task advanced settings tab rather than in project configuration. On the inference script: I think the db insert should happen after every literal inference batch with PyTorch. This requires a refactor to the inference script: don't call a separate inference process many times, and don't use opensoundscape models' predict function; instead, directly iterate the model.predict_dataloader() and get the results of batch_forward() as the outputs. This works well because a file could be 3s or 3 hrs, you don't want to wait 20 3 hr files for saved progress but you also don't want to run an inference function on 3 3s clips and lose the speed of large batches on GPU. The batch size in samples is a constant unit of work handled by the dataloader. Check the .predict() implementation for each model for any quirks beyond just looping model.predict_dataloader() and batch_forward() and make note of those so I can review. (Note that this paradigm doesn't work for ribbit and cwt, those likely need to just treat a file as the unit of progress).
+
+Advanced Settings panel in the inference tab should allow the user to select which device to use. On a multi-gpu device, this list would look like ('auto', 'CPU', 'GPU 1 (16 GB free)', 'GPU 2 (0 Gb free)'), with auto defaulting to GPU. The device used should be reflected in the inference script's device selection (e.g. device='cuda:1'). 
+
+HawkEars1 inference while offline failed: model failed to download (give a more informative error that need an internet connection to download the model; and check why its requiring internet access even when model is already downloaded?) 
+
 
 ## Clip extraction
 
@@ -134,32 +184,24 @@ when multiple GPUs are available, the Advanced Settings panel in the inference t
 
 ## Annotation
 
-Import/open detections from other apps, including BirdNET and (others?)
+Import/open detections from other apps, such as BirdNET, HawkEars
 
-Switch annotation saving format to always "long" - no multi-class rows, no column-per-clsas, just one row per annotation (like a database entry in HopLite) with file,start time, end time , class, yes/no/uncertain label, provenance (user/model)
+> Switch annotation saving format to always "long" - no multi-class rows, no column-per-clsas, just one row per annotation (like a database entry in HopLite) with file,start time, end time , class, yes/no/uncertain label, provenance (user/model)
 
-- dropdown/type to select for current class (eg species) viewed
-- display annotations of other classes on the same clip as bubble
-- allow user to add/remove annotation of other class (switch to multi-class annotation view?)
-- labels can be yes/no/uncertain, and contain f,s,e,class,provenance
-- binary annotation and multi-class have the same save format: long table / df
-- binary annotation just means selecting one class you are currently annotating; multi-class remains the same
-- annotation box = 1 per annotation, corresponds to a specific class
-- store as sqlite on disk, pd.DF in python backend
-- add "load config" button on task panels in task queue (opens new task creation panel in the relevant tab with config settings from the job)
-- allow easy export to csv
+- > add "load config" button on task panels in task queue (opens new task creation panel in the relevant tab with config settings from the job)
+- > allow easy export to csv
 
-Allow modifying review settings for a review task
+Allow modifying review settings for a review task? 
 
 Exporting of annotations for sharing to Dipper, Raven, other platforms
 
-Importing detections and/or labels from hawkears, BirdNET GUI, Raven Workbench??
+Importing detections and/or labels from hawkears, Raven, BirdNET GUI, Raven Workbench??
 
 ## Other
 
 "collections": (works like a 'tag' on clips). create and browse clip collections (folders of clips that can be browsed as a group) from new Collections tab. Stores the metadata in project database. "Export" feature creates a folder on disk with `audio/` subdir and a csv of clip metadata. Right click on a clip in review tab to add it to a collection.
 
-support stereo audio
+support stereo audio playback (spectrograms: only in focus mode, can toggle 2-channel view or summed mono view)
 
 when pasting a path to navigate to in server mode file browser and hitting Enter/Return: if its a file path instead of a folder, navigate to the folder and activate that file as the 'selected' file
 
@@ -181,46 +223,34 @@ The html page is stored in the job folder. A button on the task panel in the tas
 
 ### User feature requests
 
-Extraction (binary): creating separate files per species should be optional. If not checked, creates the 'class' column as in Multi-class extraction and concatenates the annotation csvs into one. This may be obscelete once we start using a project database for scores and annotations, but could still be relevant for exporting annotation task labels/audio.
+Extraction (binary): creating separate files per species should be optional. If not checked, creates the 'class' column as in Multi-class extraction and concatenates the annotation csvs into one. This is obscolete with project database for scores and annotations.
 
-add pre/post seconds in review mode
+add pre/post seconds in review mode (perhaps superceded by focus mode with context)
 
-better community review mode:
+search/filter for clip by file name?
 
-- if clip has been annotated for another species, show it on the clip panel
-- allow annotating other species even when in "binary" mode
-- unify label formats across binary/multi class annotation
-- search/filter for clip by name
+>An interface more like Birdnet3 and chirpity and birdcode: see an audio soundscape and one row per detected species, with SED labels as colored rectangles on the row. Click the rectangle to scroll to and play a detection. Then can annotate as yes/no/uncertain.
 
-An interface more like Birdnet3 and chirpity and birdcode: see an audio soundscape and one row per detected species, with SED labels as colored rectangles on the row. Click the rectangle to scroll to and play a detection. Then can annotate as yes/no/uncertain.
+#### > Community review mode: 
 
-#### Community review mode: 
-
-1 page per species? 
-
-Reference clips:
+> Reference clips:
 Easy version: link to Macaulay / XC pages
 https://search.macaulaylibrary.org/catalog?taxonCode=towhee&behaviors=s&mediaType=a
 Xeno Canto species page?
 
-XC API call: 
-- provide paged audio-spectrogram grid, e.g. 5 examples with next page to see more
-- default filter to high quality
-- allow filter to call/song/etc
+> XC API call: 
 - can we have something similar with Macaulay? I don't think so but maybe? It's essentially what's already on the website
 
-see britekit for examples; requires user to enter API key;
-also see how Chirpity pulls example clips
 
 #### Training
 1. Collect audio:
 Training data:
-
 - pull clips for species from XC, iNat
-- user provided positives
-- user provided negatives!
+  - use our pseudo-labeled xc snapshot on HF as a label source; then pull audio from the birdset XC snapshot
+- user provided positives (allow "from folder")
+- user provided negatives! (allow "from folder")
 - user provided unlabeled data (can be used as weak negatives, strong negative, or as a set to annotate)
-- diverse random negatives set with noise, biotic sounds
+- diverse random negatives set with noise, biotic sounds. Or have pre-computed diverse negative embeddings for models supported by embedding mode. 
 - annotate as needed  
 (default: annotate first 20 seconds of each XC/iNat file)
 
@@ -251,29 +281,17 @@ Jeff Larkin:
 
 - ecological inference, basics like map, modelled occupancy in two treatment groups 
 - creating a report
-- better progress bar during inference
+- > better progress bar during inference
 
 JT Larkin:
-- CGL stopping criterion for number of negative clips in bin
+- > CGL stopping criterion for number of negative clips in bin
+- 
 
 Davis Hines:
 when you annotate, it continues playing the old clip even after youve selected a label with asdf-keys, which plays overtop of the other clip, which detracted from the softwares intended function of fast review
 - SL: I actually like this feature, but we could make it configurable
 
-would be nice to have a audacity esq bar that tranverses the entire spectrogram to visualize what part of clip is playing (vertical scroll bar shows playback position)
-- I tried to implement this and it was a huge pain, kept doing ugly jupy thing
-would be nice to have arrow key functionality to navigate active clip (j/k navigate next/previous, but arrows navigate up/down/left/right for active clip in grid mode)
-
-Santiago:
-configurable color for reference frequency line
-- should not be painted onto the spectrogram! should be displayed by the ui over the spectrogram
-
-Louis/Lauren/lab:
-- alternative multi-class annotation mode: button for each class, click for present (green)/not (grey), or to be most general, click through yes/no/uncertain/unlabeled on each class
-- the latter suggests an extension of binary annotation mode where you add a multi-select for each class; settings panel choose column(s) for annotation
-
-BRG:
-option to autoskip to next clip in multi-label focus mode when marked complete
+BRG, Santiago requests fulfilled
 
 ### minimum features for shallow training:
 load class list from file or type in manually
@@ -304,9 +322,6 @@ BRG: "when I try to selected a dir for my annotation file I run into
 Error loading directory: Unexpected token '<', "<!DOCTYPE "... is not valid JSON 
 and it doesn't display any screech directories"
 
-"explore" failing to display audio clips: now works but breaks when settings are changed; need to update settings and reception of settings to match Review settings options and format
-(Error: Failed to load clip: Cannot read properties of undefined (reading 'toString'))
-
 When app reloads, tasks are re-started; background tasks should continue and the app should simply check on their status when reopening. This implies that the task manager should have a cached on-disk record of active tasks.
 
 After clicking 'restart' task from task manager, two issues with tracking info in task manager panels:
@@ -314,8 +329,6 @@ After clicking 'restart' task from task manager, two issues with tracking info i
 - time is incorrect negative value
 
 Windows shortcuts: ctrl+shift+K doesn't work for next unannotated clip, and ctrl+s doesn't work for save (applies the No label instead, which should be used fors the S shortcut but not ctrl/cmd + S)
-
-current numeric form input fields are very bad, hard to type into and hard to use buttons to change values; sometimes typing a new value doesn't correctly replace the old value. Use the Material UI Spinner element for numeric configuration fields, or something equivalently simple and easy to interact with that doesn't add complexity to the codebase.  
 
 Extraction and inference by subfolder: keep entire relative path of subfolder rather than just `Path(audio_file).parent.name`. That way, folder structures like project/recorder1/wavs/a.wav, project/recorder2/wavs/a.wav are maintained as distinct folders rather than looking like the same folder ("wavs")
 
@@ -327,104 +340,17 @@ Manual server mode port specification turned out to be a hassle. The frontend an
 - dipper-backend is not included when cloning the repo; should we download it from github builds/other source? build it locally? (building locally requires creating conda env with relevant packages) can't just provide built executable because won't work across platforms 
 - to launch server in dev mode, the user needs a python env with relevant packages
 
-## Training mode in progress updates
-HopLite: update to v1.0 api, OpenSoundscape v0.13.0 API, and corresponding BMZ, before working on the hoplite integration further. 
 
-can we simplify and make the training configuration workflow (save, load, submit task) more robust by avoiding the need to hard code every argument? 
-
-in progress: 
-In @backend/scripts/train_model.py I implemented two different training modes, train_on_audio and train_on_embeddings. Training configuration panel should allow user to pick between these two modes as an additional option. If train_on_embeddings is selected, there is an additional checkbox for "Use existing Hoplite Embedding Database" and when checked, there is a folder selection button "Select existing HopLite DB (folder) to set the config variable "hoplite_db_path". This variable is used within the train_model.py script to load an existing embedding database. If not checked, a different button is shown for "New HopLite DB Folder", this looks like a file save dialogue but the returned value is still set as "hoplite_db_path" in the config and no new files are created yet. The train_model.py script will create a hoplite database folder at the specified folder. 
-- UI is implemented, need similar for inference tab; but need to update backend scripts for HopLite 1.0 and OPSO 0.13.0, and haven't quite finished merging these changes into opso dev/main yet!
-
-## Intuitive workflows from task manager pane
-Completed tasks in task manager should have a button for the next step in the workflow:
-- completed inference task: button for "extract clips" on the completed task panel opens the clip extraction tab and fills in the output folder used by the inference task as the predictions folder in the extraction settings panel 
-- completed extraction task: button on the completed task panel to open the first created task in review tab
 
 ## next steps:
-debug/fix building conda-pack environment for Linux and Windows
-
-test inference with custom/local models
-
-get feedback on inference and training builds
-
-add alternative "view mode" for multi-class annotation: instead of a multi-select box, each class has a button that can be toggled (clicked) for present (green) or absent (no color). Class buttons are floated in a wrapping div, such that multiple can appear side by side if there is enough horizontal space; vertical space is added to the clip panel as needed to display all options. 
-
-- delete archive file of pytorch env after unpacking
-
-separate HopLite Database-oriented embed, train, and predict into its own app
 
 completed task pane should display full path to job folder containing the outputs of the task, with a little button to copy the path to the clipboard
 
-In train/inference, add an option to specify device name for the ML model (typically selects gpu if available, otherwise cpu; advanced users might want to specify a device using torch's conventions, like "cuda:0"). This can be placed in an "advanced settings" sub-panel along with the option to select a custom python environment. 
 
 ## general feature request list 
 
-get xeno-canto / other public recordings for a species to supplement training data?!
-
-- this functionality is now provided in Jan's package Britekit
-- also possible via scripting on BirdSet, though snapshot is early 2024
-
-implement stratification by arbitrary columns in metadata for clip extraction:
-... but how? need mapping from predictions to metadata, then select cols from metadata for stratification; dates/times are a whole different story
-
 denoising and/or bandpassing for audio playback / review
 
-wandb integration with training & inference for logging progress and model evaluation: login on global settings page, specify user/project/run name/notes in configuration panel; if used, provide link to wandb page in task panels
-
-for clip review from query/explore mode: "add to cart" button on panel, adds the clip to an annotation "cart" that can be exported as an annotation task
-
-review tab "undo" functionality? I think this would require tracking the full-page or single-clip annotations in a history so that we can sequentially undo and redo changes witch ctrl/cmd+z and ctrl/cmd+y
-
-new shortcuts for review tab: 1,2,3...8 to navigate to 1st/etc clip on the current visible page or group; 9 to navigate to the last clip on the page; ctrl+1/2/3/4/5 to change grid mode number of columns;
-
-## Extraction improvements:
-Stratification by folder metadata (eg 'primary period', 'secondary period','site', 'treatment group')
-
-#### For stratify by folder metadata:
-user selects a csv file with `folder` column and other columns
-form populates with multi-select of the other columns
-user selects which other columns to use for stratification
-form displays the number of unique values for each selected stratification column
-
-#### For stratify by date window: 
-display a panel with a table of MUI date range pickers. Starts with no rows.
-Provide 'delete' buttons for each added row, and an 'add' button below the table to add a new date range. 
-Example of DateRangePicker from MUI:
-```
-import * as React from 'react';
-import { DemoContainer } from '@mui/x-date-pickers/internals/demo';
-import { LocalizationProvider } from '@mui/x-date-pickers-pro/LocalizationProvider';
-import { AdapterDayjs } from '@mui/x-date-pickers-pro/AdapterDayjs';
-import { DateRangePicker } from '@mui/x-date-pickers-pro/DateRangePicker';
-
-export default function BasicDateRangePicker() {
-  return (
-    <LocalizationProvider dateAdapter={AdapterDayjs}>
-      <DemoContainer components={['DateRangePicker']}>
-        <DateRangePicker />
-      </DemoContainer>
-    </LocalizationProvider>
-  );
-}
-```
-
-- "status bar" is being covered by the global app status bar in App.js instead of integrating with it. 
-- auto-advance in classifier-guided listening mode:
-
-Something is wrong with the way grid mode is rendering when CGL is enabled. When CGL is off, I can create a grid with 2 columns, but when CGL is on, choosing 2 columns setting creates only 1 column in the displayed grid. 
-
-## rewind
-- throughout the application, when providing click-to-play spectrograms, make it so that clicking on the left 20% of the spectrogram rewinds the clip to the beginning instead of performing the play/pause action. Show a rewind icon when hovering over the left 20% of the spectrogram.
-
-## Remote mode
-
-### Training wishlist
-(see sketch of full data ingestion tooling)
-- convert Raven annotations to training data 
-- create single-target labels from subfolder structure (wrote this in a python notebook)
-- Weldy style noise augmentation (wrote this in a python notebook)
-- preprocessing "wizard": started notebook for prototype
 
 ## embedding: 
 add toggle in inference script to embed instead or in addition to classification
