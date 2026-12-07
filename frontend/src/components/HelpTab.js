@@ -216,7 +216,7 @@ function HelpTab() {
 
           <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '0.85rem', marginBottom: 12 }}>
             <thead>
-              <tr style={{ background: 'var(--bg-secondary, #f5f5f5)' }}>
+              <tr style={{ background: 'var(--surface-secondary)' }}>
                 <th style={{ padding: '6px 10px', textAlign: 'left', border: '1px solid var(--border, #ddd)' }}>Parameter</th>
                 <th style={{ padding: '6px 10px', textAlign: 'left', border: '1px solid var(--border, #ddd)' }}>RUGR default</th>
                 <th style={{ padding: '6px 10px', textAlign: 'left', border: '1px solid var(--border, #ddd)' }}>Description</th>

@@ -88,12 +88,12 @@ function TaskMonitor({ taskManager, onOpenTask }) {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case TASK_STATUS.RUNNING: return '#2196f3';
-      case TASK_STATUS.COMPLETED: return '#4caf50';
-      case TASK_STATUS.FAILED: return '#f44336';
-      case TASK_STATUS.CANCELLED: return '#ff9800';
-      case TASK_STATUS.QUEUED: return '#9c27b0';
-      default: return '#757575';
+      case TASK_STATUS.RUNNING: return 'var(--chip-run)';
+      case TASK_STATUS.COMPLETED: return 'var(--chip-yes)';
+      case TASK_STATUS.FAILED: return 'var(--chip-no)';
+      case TASK_STATUS.CANCELLED: return 'var(--chip-unc)';
+      case TASK_STATUS.QUEUED: return 'var(--text-secondary)';
+      default: return 'var(--text-secondary)';
     }
   };
 

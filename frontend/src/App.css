@@ -15,8 +15,8 @@
   --white: #ffffff;
   --light-gray: #f3f3f3;
   --medium-gray: #6b7280;
-  --border: #d1d5db;
-  --shadow: rgba(57, 87, 86, 0.1);
+  --border: #dcdad4;
+  --shadow: rgba(57, 87, 86, 0.07);
   --primary-color: #5287f0;
   --yes: rgb(145, 180, 135);
   --uncertain: rgb(237, 223, 177);
@@ -24,10 +24,21 @@
   --unlabeled: rgb(223, 223, 223);
 
   /* Semantic theme tokens (light defaults) */
-  --bg: var(--light-bg);
+  /* Page = warm paper; cards are white with a 1px line (the Project / Review / Soundscape look) */
+  --bg: #f6f5f2;
   --bg-surface: #f3f3f3;
+  --hover-bg: #faf9f6;
+  --row-line: #eceae4;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --card-shadow: 0 1px 2px var(--shadow), 0 0 0 1px var(--border);
+  /* soft status chips / alerts */
+  --chip-yes-bg: #dbe8d6; --chip-yes: #3d6a33;
+  --chip-no-bg: #f3dcd7; --chip-no: #8e3f31;
+  --chip-unc-bg: #f3ead0; --chip-unc: #7a6a1f;
+  --chip-run-bg: #dbe6fb; --chip-run: #2f57b0;
   --bg-elevated: #ffffff;
-  --text-primary: var(--dark);
+  --text-primary: #2b3b3a;
   --text-secondary: var(--medium-gray);
   --border-color: var(--border);
   --toolbar-bg: #f8f9fa;
@@ -39,20 +50,20 @@
   --surface: #ffffff;
   --surface-secondary: #f3f3f3;
   --input-bg: #ffffff;
-  --input-border: #d1d5db;
+  --input-border: var(--border);
   --dropdown-bg: #ffffff;
-  --dropdown-border: #d1d5db;
+  --dropdown-border: var(--border);
 
   /* Task monitor state colors */
-  --task-running-border: #2196f3;
+  --task-running-border: #5f87d6;
   --task-running-bg: #f8fbff;
-  --task-completed-border: #4caf50;
+  --task-completed-border: #91b487;
   --task-completed-bg: transparent;
-  --task-failed-border: #f44336;
+  --task-failed-border: #cf7a6b;
   --task-failed-bg: #fff8f8;
-  --task-cancelled-border: #ff9800;
+  --task-cancelled-border: #c9a227;
   --task-cancelled-bg: #fff9f0;
-  --task-queued-border: #9c27b0;
+  --task-queued-border: #8b8fb8;
   --task-queued-bg: #faf8ff;
 
   /* Active clip glow color */
@@ -83,8 +94,14 @@ body.dark-mode {
   --no: #744848;
   --unlabeled: #3a3f55;
 
-  --bg: #0f1117;
+  --bg: #14161f;
   --bg-surface: #1a1d27;
+  --hover-bg: #202432;
+  --row-line: #262a3a;
+  --chip-yes-bg: #2b3d2a; --chip-yes: #a9cfa0;
+  --chip-no-bg: #3d2a27; --chip-no: #e0a79c;
+  --chip-unc-bg: #3a3320; --chip-unc: #e0c878;
+  --chip-run-bg: #26334f; --chip-run: #9db8ee;
   --bg-elevated: #222636;
   --text-primary: #cdd6e8;
   --text-secondary: #8892a4;
@@ -121,7 +138,7 @@ body.dark-mode {
 }
 
 /* Dark mode: MUI component overrides */
-body.dark-mode .MuiPaper-root,
+/* Cards and other Paper take their colors from the MUI theme (theme.js); only floating surfaces need this */
 body.dark-mode .MuiMenu-paper,
 body.dark-mode .MuiPopover-paper {
   background-color: var(--dropdown-bg) !important;
@@ -220,11 +237,11 @@ body.dark-mode .MuiTab-root:hover {
 }
 
 body.dark-mode .MuiTab-root.Mui-selected {
-  color: var(--dark-accent) !important;
+  color: var(--text-primary) !important;
 }
 
 body.dark-mode .MuiTabs-indicator {
-  background-color: var(--dark-accent) !important;
+  background-color: var(--primary-button-bg) !important;
 }
 
 * {
@@ -411,11 +428,12 @@ small {
 /* Segmented Control Styles */
 .segmented-control {
   display: flex;
-  border: 2px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   overflow: hidden;
   width: 100%;
   margin-top: 8px;
+  background: var(--panel-bg);
 }
 
 .segmented-control .segment {
@@ -424,9 +442,10 @@ small {
   border: none;
   background-color: transparent;
   cursor: pointer;
-  font-size: 0.7rem;
-  font-weight: 200;
-  transition: all 0.2s ease;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
   border-right: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -447,11 +466,11 @@ small {
 }
 
 .segmented-control .segment:hover {
-  background-color: var(--light-gray);
+  background-color: var(--hover-bg);
 }
 
 .segmented-control .segment.active {
-  font-weight: 200;
+  font-weight: 600;
 }
 
 /* Audio Path Settings */
@@ -928,33 +947,32 @@ small {
 /* Sections */
 .section {
   margin-bottom: 1rem;
-  padding: 1rem;
-  background-color: var(--white);
-  border-radius: 8px;
-  box-shadow: 0 1px 3px var(--shadow);
-  border: 1px solid var(--border);
+  padding: 16px 18px;
+  background-color: var(--panel-bg);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
 }
 
 .section h3 {
   margin: 0 0 0.75rem 0;
-  color: var(--dark);
-  font-size: 1.1rem;
-  font-weight: 200;
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 600;
   font-family: var(--app-font);
 }
 
 /* Messages */
 .error-message {
-  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
-  border: 1px solid var(--alert);
-  border-radius: 8px;
-  padding: 1rem;
-  margin-bottom: 1.5rem;
-  color: #dc2626;
+  background: var(--chip-no-bg);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-bottom: 1rem;
+  color: var(--chip-no);
+  font-weight: 500;
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  margin-top: 2rem;
+  margin-top: 0.5rem;
   word-wrap: break-word;
   overflow-wrap: break-word;
   max-width: 100%;
@@ -970,17 +988,16 @@ small {
 
 .error-message::before {
   content: "⚠";
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   flex-shrink: 0;
 }
 
 .progress-message {
-  background: linear-gradient(135deg, var(--light-bg) 0%, var(--light-gray) 100%);
-  border: 1px solid var(--medium-accent);
-  border-radius: 8px;
-  padding: 1rem;
-  margin-bottom: 1.5rem;
-  color: var(--dark);
+  background: var(--chip-yes-bg);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-bottom: 1rem;
+  color: var(--chip-yes);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -988,8 +1005,8 @@ small {
 
 .progress-message::before {
   content: "✓";
-  font-size: 1.25rem;
-  color: var(--dark-accent);
+  font-size: 1.1rem;
+  color: var(--chip-yes);
 }
 
 /* Form Elements */
@@ -1011,13 +1028,14 @@ small {
 input,
 select {
   margin-top: 0.3rem;
-  padding: 0.5rem;
+  padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 0.85rem;
   font-family: var(--app-font);
-  background-color: var(--white);
-  transition: all 0.2s ease;
+  color: var(--text-primary);
+  background-color: var(--input-bg);
+  transition: border-color 0.15s ease;
 }
 
 /* MUI Select renders a hidden native input; keep the global input styling off it */
@@ -1031,10 +1049,10 @@ select {
 }
 
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: none;
   border-color: var(--dark-accent);
-  box-shadow: 0 0 0 3px rgba(79, 93, 117, 0.1);
 }
 
 input:disabled,
@@ -1047,55 +1065,45 @@ select:disabled {
 
 /* Buttons */
 button {
-  padding: 0.5rem 1rem;
-  font-size: 0.8rem;
-  font-weight: 200;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
   border: 1px solid var(--border);
-  border-radius: 4px;
-  background-color: var(--white);
-  color: var(--dark);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel-bg);
+  color: var(--text-primary);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
   font-family: var(--app-font);
 }
 
 button:hover:not(:disabled) {
-  background-color: var(--light-gray);
-  border-color: var(--medium-accent);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px var(--shadow);
-}
-
-button:active:not(:disabled) {
-  transform: translateY(0);
+  background-color: var(--panel-bg);
+  border-color: var(--text-secondary);
 }
 
 button:disabled {
-  background-color: var(--light-gray);
-  color: var(--medium-gray);
+  opacity: 0.45;
   cursor: not-allowed;
-  opacity: 0.6;
-  transform: none;
-  box-shadow: none;
 }
 
 .primary-button {
   background-color: var(--primary-button-bg);
-  color: var(--white);
+  color: #fff;
   border-color: var(--primary-button-bg);
-  font-weight: 200;
 }
 
 .primary-button:hover:not(:disabled) {
-  background-color: var(--primary-button-bg-hover);
-  border-color: var(--primary-button-bg-hover);
-  color: var(--white);
+  background-color: var(--primary-button-bg);
+  border-color: var(--primary-button-bg);
+  color: #fff;
+  filter: brightness(1.12);
 }
 
 .primary-button:disabled {
-  background-color: var(--medium-gray);
-  border-color: var(--medium-gray);
-  color: var(--white);
+  background-color: var(--primary-button-bg);
+  border-color: var(--primary-button-bg);
+  color: #fff;
 }
 
 /* The dark-mode rule that colors every button needs !important to be overridden */
@@ -1517,12 +1525,12 @@ body.dark-mode .primary-button:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  font-weight: 200;
-  color: var(--dark);
+  font-weight: 400;
+  color: var(--text-primary);
   cursor: pointer;
   padding: 0.75rem;
-  border-radius: 8px;
-  background-color: var(--light-gray);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-secondary);
   transition: all 0.2s ease;
 }
 
@@ -5225,9 +5233,9 @@ body.dark-mode .react-select__placeholder {
 
 /* Inference task creation tab layout */
 .task-settings-outline {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-elevated);
+  border: 1px solid var(--row-line);
+  border-radius: var(--radius-md);
+  background: transparent;
   padding: 14px;
   margin-bottom: 10px;
 }
@@ -5311,10 +5319,9 @@ body.dark-mode .react-select__placeholder {
 }
 
 .file-info {
-  padding: 8px;
-  background-color: var(--light-gray);
-  border-radius: 4px;
-  border-left: 3px solid var(--dark-accent);
+  padding: 8px 10px;
+  background-color: var(--surface-secondary);
+  border-radius: var(--radius-sm);
 }
 
 /* Mobile responsiveness for compact grid */
@@ -5365,18 +5372,20 @@ body.dark-mode .react-select__placeholder {
 }
 
 .modal-content {
-  background-color: var(--white);
-  border-radius: 8px;
-  padding: 24px;
+  background-color: var(--panel-bg);
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
   max-width: 500px;
   width: 90%;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 40px var(--panel-shadow);
 }
 
 .modal-content h3 {
-  margin: 0 0 16px 0;
-  color: var(--dark);
-  font-size: 1.2rem;
+  margin: 0 0 12px 0;
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .modal-content p {
@@ -5393,49 +5402,54 @@ body.dark-mode .react-select__placeholder {
 }
 
 .button-primary {
-  background-color: var(--dark-accent);
-  color: var(--white);
-  border: none;
-  padding: 8px 16px;
-  border-radius: 4px;
-  font-size: 0.9rem;
+  background-color: var(--primary-button-bg);
+  color: #fff;
+  border: 1px solid var(--primary-button-bg);
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s;
 }
 
-.button-primary:hover {
-  background-color: var(--dark);
+.button-primary:hover:not(:disabled) {
+  background-color: var(--primary-button-bg);
+  border-color: var(--primary-button-bg);
+  filter: brightness(1.12);
 }
 
 .button-secondary {
-  background-color: var(--light-gray);
-  color: var(--dark);
+  background-color: var(--panel-bg);
+  color: var(--text-primary);
   border: 1px solid var(--border);
-  padding: 8px 16px;
-  border-radius: 4px;
-  font-size: 0.9rem;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s;
 }
 
-.button-secondary:hover {
-  background-color: var(--border);
+.button-secondary:hover:not(:disabled) {
+  background-color: var(--panel-bg);
+  border-color: var(--text-secondary);
 }
 
+/* destructive / "clear" actions: quiet outline in the "no" color, like the Review tab's no label */
 .button-clear {
-  background-color: var(--alert);
-  color: var(--white);
-  border: none;
-  padding: 6px 12px;
-  border-radius: 4px;
-  cursor: pointer;
+  background-color: var(--panel-bg);
+  color: var(--no);
+  border: 1px solid var(--no);
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
   font-family: var(--app-font);
   font-size: 0.85rem;
-  transition: background-color 0.2s ease;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.button-clear:hover {
-  background-color: #b85530;
+.button-clear:hover:not(:disabled) {
+  background-color: var(--chip-no-bg);
+  border-color: var(--no);
 }
 
 .file-selection-buttons {
@@ -5506,17 +5520,18 @@ body.dark-mode .react-select__placeholder {
 
 /* Task Creation Form */
 .task-creation-form {
-  background: var(--light-bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 20px;
+  background: var(--panel-bg);
+  box-shadow: var(--card-shadow);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
   margin-bottom: 20px;
 }
 
 .task-creation-form h3 {
-  margin: 0 0 16px 0;
-  color: var(--dark);
-  font-size: 1.1rem;
+  margin: 0 0 12px 0;
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .not-too-big {
@@ -5542,32 +5557,23 @@ body.dark-mode .react-select__placeholder {
 
 .form-group label {
   font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--dark);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .form-group input,
 .form-group select {
-  padding: 8px 12px;
+  padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 0.85rem;
-  background: var(--white);
+  background: var(--input-bg);
 }
 
 .form-group input:focus,
 .form-group select:focus {
   outline: none;
   border-color: var(--dark-accent);
-  box-shadow: 0 0 0 2px rgba(79, 93, 117, 0.1);
-}
-
-.task-creation-form .MuiCheckbox-root {
-  color: var(--medium-gray);
-}
-
-.task-creation-form .MuiCheckbox-root.Mui-checked {
-  color: var(--dark-accent);
 }
 
 .file-selection {
@@ -5578,11 +5584,12 @@ body.dark-mode .react-select__placeholder {
 }
 
 .file-count {
-  font-size: 0.8rem;
-  color: var(--medium-gray);
-  background: var(--light-gray);
-  padding: 2px 8px;
-  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface-secondary);
+  padding: 1px 8px;
+  border-radius: 999px;
   margin: 0px;
 }
 
@@ -5623,47 +5630,45 @@ body.dark-mode .react-select__placeholder {
 .current-task h4,
 .queue-preview h4,
 .all-tasks h4 {
-  margin: 0 0 12px 0;
-  font-size: 1rem;
-  color: var(--dark);
+  margin: 0 0 10px 0;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .task-card {
-  background: var(--white);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 12px;
+  background: var(--panel-bg);
+  box-shadow: var(--card-shadow);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
   margin-bottom: 8px;
-  transition: box-shadow 0.2s;
-}
-
-.task-card:hover {
-  box-shadow: 0 2px 8px var(--shadow);
 }
 
 .task-card.running {
-  border-left: 4px solid var(--task-running-border);
-  background: var(--task-running-bg);
+  box-shadow: inset 3px 0 0 var(--task-running-border), var(--card-shadow);
+  background: var(--panel-bg);
 }
 
 .task-card.completed {
-  border-left: 4px solid var(--task-completed-border);
-  background: var(--task-completed-bg);
+  box-shadow: inset 3px 0 0 var(--task-completed-border), var(--card-shadow);
+  background: var(--panel-bg);
 }
 
 .task-card.failed {
-  border-left: 4px solid var(--task-failed-border);
-  background: var(--task-failed-bg);
+  box-shadow: inset 3px 0 0 var(--task-failed-border), var(--card-shadow);
+  background: var(--panel-bg);
 }
 
 .task-card.cancelled {
-  border-left: 4px solid var(--task-cancelled-border);
-  background: var(--task-cancelled-bg);
+  box-shadow: inset 3px 0 0 var(--task-cancelled-border), var(--card-shadow);
+  background: var(--panel-bg);
 }
 
 .task-card.queued {
-  border-left: 4px solid var(--task-queued-border);
-  background: var(--task-queued-bg);
+  box-shadow: inset 3px 0 0 var(--task-queued-border), var(--card-shadow);
+  background: var(--panel-bg);
 }
 
 .task-header {
@@ -5674,24 +5679,24 @@ body.dark-mode .react-select__placeholder {
 }
 
 .task-name {
-  font-weight: 500;
+  font-weight: 600;
   font-size: 0.9rem;
-  color: var(--dark);
+  color: var(--text-primary);
   flex: 1;
 }
 
 .task-status {
-  font-size: 0.8rem;
-  font-weight: 500;
+  font-size: 0.7rem;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.1em;
 }
 
 .queue-position {
-  background: var(--medium-accent);
-  color: var(--white);
-  padding: 2px 6px;
-  border-radius: 12px;
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  padding: 1px 8px;
+  border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 500;
   margin-right: 8px;
@@ -5846,7 +5851,6 @@ body.dark-mode .react-select__placeholder {
   display: flex;
   align-items: center;
   z-index: 1000;
-  box-shadow: 0 -2px 8px var(--shadow);
 }
 
 .status-dev-badge {
@@ -5871,6 +5875,18 @@ body.dark-mode .react-select__placeholder {
 
 .status-icon {
   font-size: 1rem;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--yes);
+  flex: none;
+}
+
+.status-dot.running {
+  background: #7fa6e8;
 }
 
 .status-progress {
@@ -5903,19 +5919,20 @@ body.dark-mode .react-select__placeholder {
 }
 
 .env-dialog {
-  background: var(--bg-elevated, #fff);
-  color: var(--text-primary, #111);
-  border: 1px solid var(--border-color, #ddd);
-  border-radius: 10px;
+  background: var(--panel-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
   padding: 28px 32px;
   max-width: 480px;
   width: 90%;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 12px 40px var(--panel-shadow);
 }
 
 .env-dialog h3 {
   margin: 0 0 12px 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .env-dialog p {
@@ -5930,21 +5947,22 @@ body.dark-mode .react-select__placeholder {
 }
 
 .env-dialog-btn {
-  padding: 8px 18px;
-  border-radius: 6px;
-  border: none;
+  padding: 5px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 500;
 }
 
 .env-dialog-btn.primary {
-  background: var(--primary-color, #2563eb);
+  background: var(--primary-button-bg);
+  border-color: var(--primary-button-bg);
   color: #fff;
 }
 
 .env-dialog-btn.primary:hover {
-  opacity: 0.9;
+  filter: brightness(1.12);
 }
 
 .env-dialog-btn.secondary {
@@ -5974,12 +5992,15 @@ body.dark-mode .react-select__placeholder {
 
 .segment {
   flex: 1;
-  padding: 8px 12px;
-  background: var(--white);
+  padding: 6px 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--border);
+  color: var(--text-secondary);
   font-size: 0.8rem;
+  font-weight: 500;
+  border-radius: 0;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.15s, color 0.15s;
   /* border-right: 1px solid var(--border); */
 }
 
@@ -5988,17 +6009,21 @@ body.dark-mode .react-select__placeholder {
 } */
 
 .segment:hover {
-  background: var(--light-gray);
+  background: var(--hover-bg);
+  box-shadow: none;
   transform: none;
 }
 
+.segmented-control .segment.active,
 .segment.active {
-  background: var(--dark-accent);
-  color: var(--white);
+  background: var(--primary-button-bg);
+  border-color: var(--primary-button-bg);
+  color: #fff;
 }
 
 .segment.active:hover {
-  background: var(--dark);
+  background: var(--primary-button-bg);
+  filter: brightness(1.12);
   transform: none;
 }
 
@@ -6089,9 +6114,9 @@ body.dark-mode .react-select__placeholder {
 .extraction-method {
   margin-bottom: 16px;
   padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background-color: var(--light-bg);
+  border: 1px solid var(--row-line);
+  border-radius: var(--radius-md);
+  background-color: transparent;
 }
 
 .extraction-method-grid {
@@ -6579,15 +6604,23 @@ body.dark-mode button:not(.toolbar-btn):not(.annotation-btn):not(.segment):not(.
   border-color: var(--border-color);
 }
 
-body.dark-mode .clear-button,
 body.dark-mode .button-clear {
+  background-color: var(--panel-bg);
+  color: var(--chip-no);
+  border: 1px solid var(--no);
+}
+
+body.dark-mode .button-clear:hover:not(:disabled) {
+  background-color: var(--chip-no-bg);
+}
+
+body.dark-mode .clear-button {
   background-color: var(--alert);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-body.dark-mode .clear-button:hover,
-body.dark-mode .button-clear:hover {
+body.dark-mode .clear-button:hover {
   background-color: #b91c1c;
   border-color: rgba(255, 255, 255, 0.3);
 }
@@ -6598,8 +6631,8 @@ body.dark-mode .segmented-control {
 }
 
 body.dark-mode .segment {
-  background-color: var(--bg-elevated);
-  color: var(--text-primary);
+  background-color: var(--panel-bg);
+  color: var(--text-secondary);
   border-color: var(--border-color);
 }
 
@@ -6607,14 +6640,11 @@ body.dark-mode .segment:hover {
   background-color: var(--toolbar-btn-hover);
 }
 
-body.dark-mode .segment.active {
-  background-color: var(--dark-accent);
-  color: var(--bg);
-  border-color: var(--dark-accent);
-}
-
+body.dark-mode .segment.active,
 body.dark-mode .segment.active:hover {
-  background-color: var(--dark-accent);
+  background-color: var(--primary-button-bg);
+  color: #fff;
+  border-color: var(--primary-button-bg);
 }
 
 /* Annotation buttons stay colored — only update their borders */
