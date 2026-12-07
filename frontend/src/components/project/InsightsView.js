@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import SiteMetadataImport from '../SiteMetadataImport';
 import EffortGantt from './EffortGantt';
 import SiteMap, { BASEMAPS, DEFAULT_BASEMAP, STATUS_FILL, STATUS_STROKE, resolveBasemap, useAppDarkMode } from './SiteMap';
 import SpeciesSidePanel from './SpeciesSidePanel';
@@ -66,18 +65,21 @@ function GlanceCard({ dashboard, summaries, headshots, onSelect }) {
         <Tile value={formatCount(annotations.total)} label="annotations" />
         <Tile value={annotations.total ? `${Math.round((100 * annotations.yes) / annotations.total)}%` : '–'} label="of them yes" />
       </div>
-      {summaries.length > 0 && <>
-        <div className="pj-eyebrow" style={{ margin: '16px 0 8px' }}>Detected species <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>(ring = unconfirmed)</span></div>
-        <div className="pj-faces">
-          {summaries.map(s => (
-            <SpeciesHover key={s.name} summary={s} headshotUrl={headshots[s.name]} detectionThreshold={DETECTION_THRESHOLD}>
-              <button className={s.state === 'candidate' ? 'unc' : ''} onClick={() => onSelect(s.name)} aria-label={s.name}>
-                <SpeciesShot name={s.name} headshotUrl={headshots[s.name]} untitled />
-              </button>
-            </SpeciesHover>
-          ))}
-        </div>
-      </>}
+      {[['Confirmed species', summaries.filter(s => s.state === 'confirmed')],
+        ['Detected, not confirmed', summaries.filter(s => s.state !== 'confirmed')]].map(([title, group]) => group.length > 0 && (
+        <React.Fragment key={title}>
+          <div className="pj-eyebrow" style={{ margin: '16px 0 8px' }}>{title} ({group.length})</div>
+          <div className="pj-faces">
+            {group.map(s => (
+              <SpeciesHover key={s.name} summary={s} headshotUrl={headshots[s.name]} detectionThreshold={DETECTION_THRESHOLD}>
+                <button className={s.state === 'candidate' ? 'unc' : ''} onClick={() => onSelect(s.name)} aria-label={s.name}>
+                  <SpeciesShot name={s.name} headshotUrl={headshots[s.name]} untitled />
+                </button>
+              </SpeciesHover>
+            ))}
+          </div>
+        </React.Fragment>
+      ))}
     </div>
   );
 }
@@ -172,10 +174,9 @@ function MapCard({ dashboard, summaries, selectedSpecies, selectedSiteId, onSele
   );
 }
 
-export default function InsightsView({ dashboard, species, classes, isActive, onCreateTask, onMetadataImported }) {
+export default function InsightsView({ isActive, dashboard, species, classes, onCreateTask, onAddLocations }) {
   const [selectedSpecies, setSelectedSpecies] = useState(null);
   const [selectedSiteId, setSelectedSiteId] = useState(null);
-  const [showMetadata, setShowMetadata] = useState(false);
   const [requested, setRequested] = useState([]);
   const summaries = species ?? [];
   const faces = useMemo(() => summaries.map(s => s.name), [species]);
@@ -189,14 +190,10 @@ export default function InsightsView({ dashboard, species, classes, isActive, on
         <GlanceCard dashboard={dashboard} summaries={summaries} headshots={headshots} onSelect={setSelectedSpecies} />
         <MapCard dashboard={dashboard} summaries={summaries} selectedSpecies={selectedSpecies} selectedSiteId={selectedSiteId}
           onSelectSite={setSelectedSiteId} onSelectSpecies={setSelectedSpecies} onClearSpecies={() => setSelectedSpecies(null)}
-          headshots={headshots} onAddLocations={() => setShowMetadata(true)} />
+          headshots={headshots} onAddLocations={onAddLocations} />
         <EffortGantt deployments={dashboard.deployments} />
-        <div className="pj-card pj-pad">
-          <div className="pj-row"><div className="pj-eyebrow pj-grow">Site metadata</div><button onClick={() => setShowMetadata(v => !v)}>{showMetadata ? 'Hide' : 'Import or review…'}</button></div>
-          <div style={{ display: showMetadata ? 'block' : 'none', marginTop: 10 }}><SiteMetadataImport isActive={isActive && showMetadata} onImported={onMetadataImported} /></div>
-        </div>
       </div>
-      <SpeciesSidePanel classes={classes} summaries={summaries} headshots={headshots} requestHeadshots={requestHeadshots}
+      <SpeciesSidePanel isActive={isActive} classes={classes} summaries={summaries} headshots={headshots} requestHeadshots={requestHeadshots}
         selected={selectedSpecies} onSelect={setSelectedSpecies} selectedSiteId={selectedSiteId} onSelectSite={setSelectedSiteId}
         deployments={dashboard.deployments} onCreateTask={onCreateTask} />
     </div>

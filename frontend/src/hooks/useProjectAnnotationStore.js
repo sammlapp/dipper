@@ -132,22 +132,31 @@ export function useProjectAnnotationStore({ annotationColumn, taskId }) {
 
   /**
    * Show labels and comments that were saved elsewhere (updates: {clipId, label, comment}); nothing is
-   * written. The undo history is cleared when something changed, since it no longer matches.
+   * written. A label change is added to the undo history as an edit made here, so Undo in the grid
+   * reverts what was done in the focus view; a change that restores the label the last undo entry
+   * recorded (the focus view's own undo) removes that entry instead.
    */
   const applyExternal = useCallback((updates) => {
     const byId = new Map(updates.map(update => [update.clipId, update]));
+    const labelChanges = [];
     let changed = false;
     const next = clipsRef.current.map(clip => {
       const update = byId.get(clip.id);
       if (!update || ((clip[annotationColumn] ?? '') === update.label && (clip.comments || '') === update.comment)) return clip;
       changed = true;
+      const before = clip[annotationColumn] ?? '';
+      if (before !== update.label) labelChanges.push({ id: clip.id, label: before, now: update.label });
       return { ...clip, [annotationColumn]: update.label, comments: update.comment };
     });
     if (!changed) return;
     clipsRef.current = next;
     setClips(next);
-    undoStack.current = [];
-    setUndoDepth(0);
+    labelChanges.forEach(({ id, label, now }) => {
+      const top = undoStack.current[undoStack.current.length - 1];
+      if (top && top.previous.length === 1 && top.previous[0].id === id && top.previous[0].label === now) undoStack.current.pop();
+      else undoStack.current.push({ previous: [{ id, label }] });
+    });
+    setUndoDepth(undoStack.current.length);
   }, [annotationColumn]);
 
   // Annotations are a single column in the database: there are no extra columns to add or files to save

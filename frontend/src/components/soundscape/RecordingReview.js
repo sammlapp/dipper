@@ -40,9 +40,8 @@ function useClassColors(events, projectClasses) {
 /**
  * Loads the events of one recording, then shows the review workspace.
  *
- * Without `task` this is the Soundscape tab: `navigation` steps through recordings. With `task`
- * (the focus view of an annotation task in the Review tab) the task's clips of the recording are the
- * candidates being reviewed among the detections, and stepping goes through the task's clips:
+ * `task` (the focus view of an annotation task in the Review tab): the task's clips of the
+ * recording are the candidates being reviewed, and stepping goes through the task's clips:
  * {path, id, clipId (the clip to show), position, total (of the clip's bin), progress ({yes, no,
  * uncertain, total}), binLabel, step(dir, unreviewedOnly) -> bool, stepBin(dir) -> bool, exit(),
  * onSync(candidates): every change to a candidate's label or comment}.
@@ -83,8 +82,9 @@ function Workspace({
   const scoreNorm = useCallback((v) => clamp((v - scoreLo) / (scoreHi - scoreLo), 0, 1), [scoreLo, scoreHi]);
   const formatScore = (v) => (scoreHi - scoreLo <= 1 ? v.toFixed(2).replace(/^0/, '') : v.toFixed(1));
   const thresholdOf = useCallback((cls) => thresholds[cls] ?? scoreLo, [thresholds, scoreLo]);
-  // the candidates of a task are all reviewed, whatever their score
-  const passes = useCallback((e) => e.clipId !== null || e.label !== '' || e.score === null || e.score >= thresholdOf(e.cls), [thresholdOf]);
+  // In a task every event is shown (the task chose its candidates; the other tasks' clips are the backdrop); without a task
+  // each class has its review threshold
+  const passes = useCallback((e) => task !== null || e.label !== '' || e.score === null || e.score >= thresholdOf(e.cls), [thresholdOf, task]);
 
   // ---------------------------------------------------------------- view
   const specRef = useRef(null), lanesRef = useRef(null), specButtonRef = useRef(null);
@@ -142,8 +142,9 @@ function Workspace({
   // ---------------------------------------------------------------- selection and navigation
   const [selectedKey, setSelectedKey] = useState(null);
   const [hoverKey, setHoverKey] = useState(null);
-  // kept in prefs: the workspace is remounted for each recording and stepping must stay on the class
-  const focusCls = prefs.focusCls;
+  // kept in prefs: the workspace is remounted for each recording and stepping must stay on the class.
+  // A task is reviewed clip by clip (`task.step`), so there is no class focus in it.
+  const focusCls = task ? null : prefs.focusCls;
   const setFocusCls = useCallback((cls) => setPrefs(p => ({ ...p, focusCls: cls })), [setPrefs]);
   const [cursorT, setCursorT] = useState(0);
   const [classFocusKey, setClassFocusKey] = useState(null);
@@ -286,13 +287,18 @@ function Workspace({
   };
   const deleteActive = () => { if (active && active.modelClass === null) annotate(''); };
   const undo = () => {
-    if (!store.canUndo) { showToast('Nothing to undo'); return; }
+    if (!store.canUndo) {
+      // This recording's history is empty: continue with the task's (changes made in other recordings)
+      if (task) task.undoPrevious().then(done => showToast(done ? '↶ Undone' : 'Nothing to undo'));
+      else showToast('Nothing to undo');
+      return;
+    }
     const key = store.undo();
     if (key) { select(key); pulseEvent(key); }
     showToast('↶ Undone');
   };
   const draw = ({ t0, t1, f0, f1 }) => {
-    const cls = focusCls || active?.cls || projectClasses[0];
+    const cls = focusCls || active?.cls || events.find(e => task && e.clipId === task.clipId)?.cls || projectClasses[0];
     const key = store.add({ cls, t0, t1, f0, f1 });
     setSelectedKey(key);
     setClassFocusKey(key); // the class box takes the keyboard, to type the species of the new event
@@ -468,9 +474,11 @@ function Workspace({
           onDoubleClick={() => setPrefs(p => ({ ...p, bottomH: DEFAULT_BOTTOM }))} />
         <div className="sc-bottom">
           <div className="sc-lanecol">
-            <SpeciesChips groups={groups} colors={colors} passes={passes} thresholdOf={thresholdOf} formatScore={formatScore}
-              focusCls={focusCls} onFocus={toggleFocus}
-              onName={(cls, anchor) => { jumpToBest(cls); setPopover({ cls, anchor }); }} />
+            {!task && (
+              <SpeciesChips groups={groups} colors={colors} passes={passes} thresholdOf={thresholdOf} formatScore={formatScore}
+                focusCls={focusCls} onFocus={toggleFocus}
+                onName={(cls, anchor) => { jumpToBest(cls); setPopover({ cls, anchor }); }} />
+            )}
             <Lanes wrapRef={lanesRef} size={lanesSize} specWidth={specSize.width} recording={recording} view={view} scale={scale}
               groups={groups} colors={colors} passes={passes} scoreNorm={scoreNorm} focusCls={focusCls} activeKey={selectedKey}
               hoverKey={hoverKey} pulse={pulse} cursorT={cursorT} onSelect={select} onCursor={moveCursor} onHover={setHoverKey}
@@ -481,7 +489,7 @@ function Workspace({
             </Lanes>
           </div>
           <EventInspector event={active} classes={projectClasses} colors={colors} headshots={headshots} position={position}
-            total={task ? task.total : navList.length} threshold={active && active.score !== null ? thresholdOf(active.cls) : null}
+            total={task ? task.total : navList.length} threshold={!task && active && active.score !== null ? thresholdOf(active.cls) : null}
             scoreNorm={scoreNorm} playing={playing && eventOnly}
             onStep={step} onVerdict={annotate} onPlay={togglePlayEvent} onReclassify={reclassify}
             onComment={(text) => store.setComment(active.key, text)} onCommentDone={() => store.saveComment(active.key)}
@@ -508,7 +516,7 @@ function Workspace({
 function ShortcutsHelp({ onClose }) {
   const rows = [
     ['A S D F', 'Accept / reject / uncertain / not reviewed (on an event you drew, F deletes it)'],
-    ['J K or ← →', 'Previous / next event above its threshold (within the focused class if focused; unreviewed only if ticked). In a task: previous / next clip of the task'],
+    ['J K or ← →', 'Previous / next event above its threshold (within the focused class if focused; unreviewed only if ticked). In a task: previous / next clip of the task (other events are shown and editable, but not stepped through)'],
     ['Shift + J K · U I', 'Previous / next recording (Soundscape; stepping past the last event of a recording opens the next one). In a task: previous / next bin'],
     ['Space', 'Play from the cursor / pause (the cursor stays where it stopped)'],
     ['P', 'Play the selected event only'],
@@ -521,8 +529,8 @@ function ShortcutsHelp({ onClose }) {
     ['[ ] · { }', 'Nudge start · nudge end by 50 ms'],
     ['⌫', 'Delete the selected event (events you drew)'],
     ['⌘/Ctrl + Z', 'Undo the last change and jump back to it'],
-    ['Click class chip', 'Jump to its top hit and set its threshold'],
-    ['◎ / double-click chip', 'Focus on one class'],
+    ['Click class chip', 'Jump to its top hit and set its threshold (Soundscape tab)'],
+    ['◎ / double-click chip', 'Focus on one class (Soundscape tab)'],
     ['Esc', 'Close popover → exit class focus → deselect (in a task: back to the grid)'],
     ['?', 'Show this panel'],
   ];

@@ -10,7 +10,7 @@ const BEST_CLIP_COUNT = 5;
 const stateOf = (summary) => (summary ? summary.state : 'none');
 
 /** The class list (default: detected classes) or, once one is chosen, its detail. */
-export default function SpeciesSidePanel({ classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
+export default function SpeciesSidePanel({ isActive, classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('detected');
   const [cursor, setCursor] = useState(0);
@@ -35,6 +35,7 @@ export default function SpeciesSidePanel({ classes, summaries, headshots, reques
 
   // Typing anywhere on the page (outside inputs) starts a search; Esc leaves the detail
   useEffect(() => {
+    if (!isActive) return undefined; // the tab stays mounted while hidden; other tabs own the keys then
     const onKey = (e) => {
       if (e.key === 'Escape' && selected) { onSelect(null); return; }
       const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
@@ -46,7 +47,7 @@ export default function SpeciesSidePanel({ classes, summaries, headshots, reques
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [selected, onSelect]);
+  }, [isActive, selected, onSelect]);
 
   if (selected) {
     return (

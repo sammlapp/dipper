@@ -70,8 +70,12 @@ class ProjectApi:
         router.add_post("/project/ingest/commit", self.ingest_commit)
         router.add_post("/project/tasks/create", self.create_task)
         router.add_post("/project/tasks/load", self.load_task)
+        router.add_post("/project/tasks/rename", self.rename_task)
+        router.add_post("/project/tasks/remove", self.remove_task)
         router.add_post("/project/tasks/export", self.export_task)
         router.add_post("/project/annotations/export", self.export_annotations)
+        router.add_post("/project/detection-history/summary", self.detection_history_summary)
+        router.add_post("/project/detection-history/export", self.export_detection_history)
         router.add_post("/project/annotations/import", self.import_annotations)
         router.add_post("/project/annotations/import-table/columns", self.annotation_table_columns)
         router.add_post("/project/annotations/import-table/preview", self.preview_annotation_import)
@@ -82,7 +86,6 @@ class ProjectApi:
         router.add_post("/package/load", self.load_package)
         router.add_post("/project/annotations/set", self.set_annotations)
         router.add_post("/project/comments/set", self.set_comments)
-        router.add_post("/project/detections/create", self.create_detections)
         router.add_post("/project/recordings/list", self.list_recordings)
         router.add_post("/project/recordings/events", self.recording_events)
         router.add_post("/project/recordings/annotation", self.save_event_annotation)
@@ -291,6 +294,20 @@ class ProjectApi:
         return web.json_response(result)
 
     @handle_errors
+    async def rename_task(self, request):
+        """Body: task_path, name. Changes the displayed name only; the task id stays."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.rename_annotation_task, data["task_path"], data["name"]))
+
+    @handle_errors
+    async def remove_task(self, request):
+        """Body: task_path. Deletes the task, not its annotations."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.remove_annotation_task, data["task_path"]))
+
+    @handle_errors
     async def export_task(self, request):
         """Body: task_path, output_dir, padding (seconds of audio either side of each clip)."""
         data = await request.json()
@@ -306,6 +323,22 @@ class ProjectApi:
         data = await request.json()
         project = self._require_project()
         return web.json_response(await project.run(project.export_annotations, data["output_path"], data["task_path"]))
+
+    @handle_errors
+    async def detection_history_summary(self, request):
+        """Body: task_path. What the task's detection histories hold: counts per species and the task's bins by state."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.detection_history_summary, data["task_path"]))
+
+    @handle_errors
+    async def export_detection_history(self, request):
+        """Body: task_path, output_dir (the folder for the CSVs), species (names of the task's species to export)."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(
+            await project.run(project.export_detection_history, data["task_path"], data["output_dir"], data["species"])
+        )
 
     @handle_errors
     async def import_annotations(self, request):
@@ -337,7 +370,7 @@ class ProjectApi:
 
     @handle_errors
     async def describe_score_source(self, request):
-        """Body: source_kind, source_path, layout, class_column. What a score / detection / annotation source holds."""
+        """Body: source_kind, source_path. What a score or annotation source holds."""
         project = self._require_project()
         return web.json_response(await project.run(project.describe_score_source, await request.json()))
 
@@ -349,7 +382,7 @@ class ProjectApi:
 
     @handle_errors
     async def import_scores(self, request):
-        """Body: a score import spec (score_import.ScoreImportSpec): scores or detections from a project or table."""
+        """Body: a score import spec (score_import.ScoreImportSpec): scores or annotations from a project, or scores from a table."""
         project = self._require_project()
         return web.json_response(await project.run(project.import_scores, await request.json()))
 
@@ -374,17 +407,10 @@ class ProjectApi:
         await project.run(project.set_comments, data["user_id"], data["task_id"], data["items"])
         return web.json_response({"status": "saved", "n": len(data["items"])})
 
-    # ------------------------------------------------------------------ recordings (Soundscape view)
-    @handle_errors
-    async def create_detections(self, request):
-        """Body: threshold. Adds a detection for every score at or above it."""
-        data = await request.json()
-        project = self._require_project()
-        return web.json_response(await project.run(project.create_detections, data["threshold"]))
-
+    # ------------------------------------------------------------------ recordings (review workspace)
     @handle_errors
     async def list_recordings(self, request):
-        """Body: user_id, deployment_id (or null for all), offset, limit."""
+        """Body: user_id, deployment_id (or null for all), offset, limit. Recordings with clips in any annotation task."""
         data = await request.json()
         project = self._require_project()
         result = await project.run(
@@ -394,7 +420,7 @@ class ProjectApi:
 
     @handle_errors
     async def recording_events(self, request):
-        """Body: recording_id, user_id, task_path (an annotation task whose clips are the candidates, or null)."""
+        """Body: recording_id, user_id, task_path (the annotation task being reviewed, or null)."""
         data = await request.json()
         project = self._require_project()
         return web.json_response(

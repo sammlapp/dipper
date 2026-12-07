@@ -94,7 +94,7 @@ export default function EventInspector({
         <Shot cls={event.cls} color={color} url={headshots[event.cls]} />
         <div className="sc-nmw">
           <div className="sc-iname" title={event.cls}>{event.cls}</div>
-          <div className="sc-isci">{drawn ? 'drawn by you' : `detected as ${event.modelClass}`}</div>
+          <div className="sc-isci">{drawn ? 'drawn by you' : `predicted as ${event.modelClass}`}</div>
         </div>
         <div className="sc-nav">
           <button title="Previous (J)" onClick={() => onStep(-1)}>‹</button>

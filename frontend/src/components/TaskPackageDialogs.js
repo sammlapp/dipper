@@ -6,17 +6,19 @@
  *    around each clip; nearby clips of one recording share an excerpt (backend/task_export.py).
  *  - ImportAnnotationsDialog reads the reviewer's annotations.csv back into the project
  *    database as that reviewer.
- *  - ExportDialog is the one Export entry point: it asks what to export (a review package with audio, or
- *    just the labels as a CSV), then opens one of the two dialogs below.
+ *  - ExportDialog is the one Export entry point: it asks what to export (a review package with audio,
+ *    just the labels as a CSV, or detection histories), then opens one of the two dialogs below.
+ *  - ExportDetectionHistoryDialog writes a task's detection-nondetection histories (one CSV per species,
+ *    audio effort, site metadata) for occupancy models (backend/detection_history.py).
  *  - ExportLabelsDialog writes the labels of one task, or of the whole project, to a CSV that the
  *    Project page's Import view reads back (backend/label_export.py).
  * The reviewer opens task.json with "Open exported task package…" in the Review tab.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { join } from 'pathe';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Radio, RadioGroup, FormControlLabel } from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Radio, RadioGroup, FormControlLabel, Checkbox } from '@mui/material';
 import { selectFolder, selectCSVFiles, saveFile } from '../utils/fileOperations';
-import { exportAnnotations } from '../utils/projectApi';
+import { exportAnnotations, fetchDetectionHistorySummary, exportDetectionHistory } from '../utils/projectApi';
 import { getBackendUrl } from '../utils/backendConfig';
 
 const DEFAULT_PADDING_SECONDS = 5;
@@ -84,7 +86,7 @@ export function ExportTaskDialog({ task, onClose }) {
         {parentFolder && <div className="path-help-text"><small>The package is written to {join(parentFolder, task.task_id)}</small></div>}
         {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
         {result && (
-          <div style={{ marginTop: 12, color: '#2e7d32' }}>
+          <div style={{ marginTop: 12, color: 'var(--chip-yes)' }}>
             Exported {result.n_clips} clips as {result.n_audio_files} audio file(s) ({Math.round(result.audio_seconds)} s of audio) to {result.output_dir}
           </div>
         )}
@@ -139,7 +141,7 @@ export function ImportAnnotationsDialog({ onClose, onImported }) {
           <input type="text" value={reviewer} onChange={(e) => setReviewer(e.target.value)} style={{ marginLeft: 8 }} disabled={busy} />
         </label>
         {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
-        {result && <div style={{ marginTop: 12, color: '#2e7d32' }}>Imported {result.annotations} annotation(s) and {result.comments} comment(s) of task {result.task_id}.</div>}
+        {result && <div style={{ marginTop: 12, color: 'var(--chip-yes)' }}>Imported {result.annotations} annotation(s) and {result.comments} comment(s) of task {result.task_id}.</div>}
       </DialogContent>
       <DialogActions>
         <button className="button-secondary" onClick={onClose} disabled={busy}>{result ? 'Close' : 'Cancel'}</button>
@@ -181,7 +183,7 @@ export function ExportLabelsDialog({ task, onClose }) {
         </p>
         {error && <div className="error-message">{error}</div>}
         {result && (
-          <div style={{ color: '#2e7d32' }}>
+          <div style={{ color: 'var(--chip-yes)' }}>
             Exported {result.annotations} annotation(s) and {result.comments} comment(s) from {result.users.length} reviewer(s) to {result.path}
           </div>
         )}
@@ -194,12 +196,107 @@ export function ExportLabelsDialog({ task, onClose }) {
   );
 }
 
+const percent = (fraction) => `${Math.round(fraction * 100)}%`;
+
+/** Detection-nondetection histories of `task`: summary first, then the folder for the CSVs. */
+export function ExportDetectionHistoryDialog({ task, onClose }) {
+  const [summary, setSummary] = useState(null);
+  const [chosen, setChosen] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    fetchDetectionHistorySummary(task.path)
+      .then((s) => { setSummary(s); setChosen(s.species.map((sp) => sp.name)); })
+      .catch((err) => setError(err.message));
+  }, [task.path]);
+
+  const exportHistories = async () => {
+    setError('');
+    try {
+      const folder = await selectFolder();
+      if (!folder) return;
+      setBusy(true);
+      setResult(await exportDetectionHistory(task.path, folder, chosen));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = (name) => setChosen((now) => (now.includes(name) ? now.filter((n) => n !== name) : [...now, name]));
+  const sites = summary && (summary.site_label === 'deployment' ? 'deployments' : `sites (${summary.site_label})`);
+  const { bins } = summary || {};
+
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} maxWidth="md" fullWidth>
+      <DialogTitle>Detection histories of “{task.name}”</DialogTitle>
+      <DialogContent>
+        {error && <div className="error-message">{error}</div>}
+        {!summary && !error && <div className="loading-message">Reading the task…</div>}
+        {summary && (
+          <>
+            {summary.species.map((sp) => (
+              <div key={sp.name}>
+                <FormControlLabel
+                  control={<Checkbox checked={chosen.includes(sp.name)} onChange={() => toggle(sp.name)} disabled={!!result} />}
+                  label={
+                    <span>
+                      Exporting detection-nondetection histories for <b>{sp.name}</b> across {sp.sites} {sites}
+                      {summary.has_dates ? ` and ${sp.visits} repeated visits` : ' (one column: the task has no date strata, so each site is 1 if it has a confirmed detection)'}.{' '}
+                      Naive occupancy: {sp.naive_occupancy === null ? 'n/a' : `${percent(sp.naive_occupancy)} [${sp.detected_sites}/${sp.sites}]`}.
+                    </span>
+                  }
+                />
+              </div>
+            ))}
+            <p className="pj-muted" style={{ fontSize: 12.5 }}>
+              Uncertain labels and unconfirmed model predictions are treated as non-detections. A cell is 1 if any reviewer confirmed
+              the species there, 0 if there was audio but no confirmed detection, and empty if there was no audio.
+            </p>
+            {bins.open > 0 && (
+              <div className="error-message">
+                {bins.open} of {bins.total} bins are not completely annotated yet. Unreviewed clips count as non-detections, so
+                the histories may miss detections.
+              </div>
+            )}
+            {bins.unresolved > 0 && (
+              <div className="error-message">
+                {bins.unresolved} of {bins.total} bins are fully annotated but hold uncertain labels and no confirmed detection (counted as non-detections).
+              </div>
+            )}
+            <p style={{ fontSize: 12.5 }}>
+              Writes one <code>detection_history_&lt;species&gt;.csv</code> per selected species and <code>effort.csv</code> (audio minutes, same layout)
+              to a folder you choose{summary.site_metadata ? ', plus site_metadata.csv with the deployments’ coordinates and imported metadata' : ''}.
+            </p>
+          </>
+        )}
+        {result && <div style={{ color: 'var(--chip-yes)' }}>Wrote {result.files.length} file(s) to {result.folder}</div>}
+      </DialogContent>
+      <DialogActions>
+        <button className="button-secondary" onClick={onClose} disabled={busy}>{result ? 'Close' : 'Cancel'}</button>
+        {summary && !result && (
+          <button className="primary-button" onClick={exportHistories} disabled={busy || chosen.length === 0}>
+            {busy ? 'Exporting…' : 'Choose folder and export…'}
+          </button>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** Export of `task`, or of the whole project when task is null: first choose what to export. */
 export function ExportDialog({ task, onClose }) {
   const [kind, setKind] = useState(task ? 'package' : 'csv');
   const [chosen, setChosen] = useState(false);
 
-  if (chosen) return kind === 'package' ? <ExportTaskDialog task={task} onClose={onClose} /> : <ExportLabelsDialog task={task} onClose={onClose} />;
+  if (chosen) {
+    if (kind === 'package') return <ExportTaskDialog task={task} onClose={onClose} />;
+    if (kind === 'history') return <ExportDetectionHistoryDialog task={task} onClose={onClose} />;
+    return <ExportLabelsDialog task={task} onClose={onClose} />;
+  }
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{task ? `Export “${task.name}”` : 'Export the project’s annotations'}</DialogTitle>
@@ -210,6 +307,10 @@ export function ExportDialog({ task, onClose }) {
             label={<span><b>Audio and annotations</b> — a review package to send to a reviewer{!task && ' (per task: use a task’s Export button)'}</span>}
           />
           <FormControlLabel value="csv" control={<Radio />} label={<span><b>Annotations only</b> — a CSV of labels and comments</span>} />
+          <FormControlLabel
+            value="history" disabled={!task} control={<Radio />}
+            label={<span><b>Detection histories</b> — detection / non-detection tables per species and site for occupancy models{!task && ' (per task: use a task’s Export button)'}</span>}
+          />
         </RadioGroup>
       </DialogContent>
       <DialogActions>

@@ -59,10 +59,52 @@ class ProjectTest(unittest.TestCase):
         dash = self.project.dashboard("alice")
         self.assertEqual(dash["totals"], {"deployments": 1, "recordings": 2, "windows": 4})
 
+    def test_annotations_saved_without_the_task_still_belong_to_its_clips(self):
+        """Labels from an import (no task id) count in a task's progress and export, like those saved under it."""
+        self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
+        created = self.project.create_annotation_task(self.make_spec(name="T", classes=["a"], n_per_stratum=100))
+        clips = self.project.load_task(created["task_path"], "alice")["clips"]
+        item = lambda clip: {k: clip[k] for k in ("recording_id", "start_time", "end_time", "class_name")}
+
+        self.project.set_annotations("alice", None, [{**item(clips[0]), "annotation": "yes"}])  # as an import writes them
+        self.assertEqual(self.project.load_task(created["task_path"], "alice")["clips"][0]["annotation"], "yes")
+        info = self.project.list_tasks("alice")[0]
+        self.assertEqual((info["clips"]["annotated"], info["clips"]["yes"]), (1, 1))
+
+        self.project.set_annotations("alice", created["task_id"], [{**item(clips[1]), "annotation": "no"}])
+        info = self.project.list_tasks("alice")[0]
+        self.assertEqual((info["clips"]["annotated"], info["clips"]["yes"], info["clips"]["no"]), (2, 1, 1))
+
+        other = self.project.create_annotation_task(self.make_spec(name="U", classes=["b"], n_per_stratum=100))
+        self.project.set_annotations("alice", None, [{**item(clips[0]), "class_name": "b", "annotation": "yes"}])
+        result = self.project.export_annotations(self.tmp / "t.csv", created["task_path"])
+        self.assertEqual(result["annotations"], 2)  # both of the task's labels, not the other class's
+        result = self.project.export_annotations(self.tmp / "u.csv", other["task_path"])
+        self.assertEqual(result["annotations"], 1)
+
     def test_ingest_validates_shape(self):
         info = self.project.begin_ingest("site1")
         with self.assertRaises(ProjectError):
             self.project.ingest_batch(info["deployment_id"], ["f.wav"], [0.0], [3.0], np.zeros((1, 2)))
+
+    def test_rename_and_remove_task_keep_annotations(self):
+        self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
+        created = self.project.create_annotation_task(self.make_spec(name="T", classes=["a"], n_per_stratum=100))
+        clip = self.project.load_task(created["task_path"], "u")["clips"][0]
+        self.project.set_annotations("u", created["task_id"], [
+            {**{k: clip[k] for k in ("recording_id", "start_time", "end_time", "class_name")}, "annotation": "yes"}])
+        self.project.rename_annotation_task(created["task_path"], " Renamed ")
+        (listed,) = self.project.list_tasks("u")
+        self.assertEqual((listed["name"], listed["task_id"]), ("Renamed", created["task_id"]))
+        self.assertEqual(listed["clips"]["annotated"], 1)
+        with self.assertRaises(ProjectError):
+            self.project.rename_annotation_task(created["task_path"], "  ")
+        self.project.remove_annotation_task(created["task_path"])
+        self.assertEqual(self.project.list_tasks("u"), [])
+        with self.assertRaises(ProjectError):
+            self.project.remove_annotation_task(created["task_path"])
+        n = self.project.db.db.execute("SELECT COUNT(*) FROM annotations").fetchone()[0]
+        self.assertEqual(n, 1)
 
     def test_task_annotation_roundtrip(self):
         self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
@@ -90,7 +132,7 @@ class ProjectTest(unittest.TestCase):
         self.project.set_annotations("alice", created["task_id"], [{**item, "annotation": ""}])
         self.assertEqual(self.project.list_tasks("alice")[0]["status"], "unstarted")
 
-    def test_select_all_detections_by_file(self):
+    def test_select_all_clips_by_file(self):
         self.ingest("site1", ["/aud/site1/A.wav", "/aud/site1/B.wav"])
         with self.assertRaises(ProjectError):  # "all" is bounded by a score threshold
             self.project.create_annotation_task(self.make_spec(selection="all"))

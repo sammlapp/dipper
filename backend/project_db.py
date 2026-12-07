@@ -42,6 +42,7 @@ from ml_collections import config_dict
 from perch_hoplite.db import datatypes
 from perch_hoplite.db.parquet_scores_impl import ParquetScoresDB, quote_sql_identifier
 
+import detection_history
 import label_export
 import label_import
 import recording_view
@@ -112,6 +113,11 @@ SQL_TO_METADATA_TYPE = {"INTEGER": "integer", "BIGINT": "integer", "DOUBLE": "nu
 METADATA_TYPE_OF_PYTHON = {int: "integer", float: "number", str: "text"}
 
 
+def _clip_window(clip):
+    """Identity of a clip across tasks: its class and window."""
+    return (clip["class_name"], round(clip["start_time"] / TIME_EPSILON), round(clip["end_time"] / TIME_EPSILON))
+
+
 def _clip_key(clip):
     return (
         clip["recording_id"], clip["class_name"],
@@ -119,13 +125,14 @@ def _clip_key(clip):
     )
 
 
-def _clip_labels(task, annotation_rows):
-    """The label of each clip of `task` that has an annotation, keyed like `_task_progress`'s labels.
+def _pair_task_annotations(task, annotation_rows):
+    """The annotations of one reviewer that belong to clips of `task`: [(clip index, annotation id, label)].
 
-    `annotation_rows`: (id, recording_id, label, start_time, end_time, label_type) of one reviewer.
-    An annotation belongs to a clip like it belongs to a detection (recording_view.pair_events):
-    the clip of the same class it overlaps most. So a clip stays labeled when the Soundscape view
-    moves the annotation's bounds, and the clip window the grid writes matches its clip exactly.
+    `annotation_rows`: (id, recording_id, label, start_time, end_time, label_type) of one reviewer,
+    whatever task (or import) they were saved under. An annotation belongs to a clip as in
+    recording_view.pair_events: the clip of the same class it overlaps most. So a clip stays labeled
+    when the focus view moves the annotation's bounds, and the clip window the grid writes matches
+    its clip exactly.
     """
     clips_of = {}
     for i, clip in enumerate(task["clips"]):
@@ -139,12 +146,20 @@ def _clip_labels(task, annotation_rows):
             "id": aid, "class_name": label, "start_time": start, "end_time": end,
             "low_freq": None, "high_freq": None, "label": TYPE_TO_LABEL[label_type],
         })
-    labels = {}
+    paired = []
     for rid, clips in clips_of.items():
         for event in recording_view.pair_events(clips, annotations_of.get(rid, [])):
-            if event["detection_id"] is not None and event["label"] != "":
-                labels[_clip_key(task["clips"][event["detection_id"]])] = event["label"]
-    return labels
+            if event["prediction_id"] is not None and event["annotation_id"] is not None:
+                paired.append((event["prediction_id"], event["annotation_id"], event["label"]))
+    return paired
+
+
+def _clip_labels(task, annotation_rows):
+    """The label of each clip of `task` that has an annotation, keyed like `_task_progress`'s labels."""
+    return {
+        _clip_key(task["clips"][clip_index]): label
+        for clip_index, _, label in _pair_task_annotations(task, annotation_rows)
+    }
 
 
 def _task_progress(task, labels):
@@ -277,6 +292,8 @@ class Project:
         self._pending_scores = {}
         # (chunk path, threshold) -> ((mtime, size), per-class max score, per-class clip count); see species_summary
         self._chunk_stats = {}
+        # task file -> ((mtime, size), {recording id: [clip with its task and index]}); see _task_clips_by_recording
+        self._task_clips = {}
 
     # ------------------------------------------------------------------ lifecycle
     @staticmethod
@@ -804,7 +821,7 @@ class Project:
             raise ProjectError(f"selection must be one of {SELECTION_MODES}")
         date_bins = self._date_bins_argument(spec["date_bins"])
         if spec["selection"] == "all" and spec["min_score"] is None:
-            raise ProjectError("Selecting all detections needs a minimum score")
+            raise ProjectError("Selecting all clips needs a minimum score")
         if sum(bool(spec[k]) for k in ("by_deployment", "by_file", "site_field")) > 1:
             raise ProjectError("Choose one of deployments, recording files or a site metadata column to stratify sites")
         if spec["site_field"] and spec["site_field"] not in [c["name"] for c in self.site_columns()]:
@@ -964,6 +981,31 @@ class Project:
             )
         return task
 
+    def _task_file(self, task_path):
+        """The task file `task_path`, which must be one of this project's annotation tasks."""
+        path = Path(task_path)
+        if path.parent != self.tasks_dir or path.suffix != ".json" or not path.is_file():
+            raise ProjectError(f"{task_path} is not an annotation task of this project")
+        return path
+
+    def rename_annotation_task(self, task_path, name):
+        """Change the name shown for a task. Its `task_id` (what annotations and exports refer to) and file name stay."""
+        name = name.strip()
+        if not name:
+            raise ProjectError("A task needs a name")
+        path = self._task_file(task_path)
+        task = self._read_task(path)
+        task["name"] = name
+        _write_json(path, task)
+        return {"task_id": task["task_id"], "name": name}
+
+    def remove_annotation_task(self, task_path):
+        """Delete a task's file. Annotations and comments stay in the database (they belong to clips by overlap, not to the task)."""
+        path = self._task_file(task_path)
+        task_id = self._read_task(path)["task_id"]
+        path.unlink()
+        return {"task_id": task_id}
+
     def _task_filenames(self, task):
         """{recording id: audio file name} for the recordings of a task's clips."""
         recording_ids = sorted({c["recording_id"] for c in task["clips"]})
@@ -991,10 +1033,11 @@ class Project:
         tasks = []
         for path in sorted(self.tasks_dir.glob("*.json")):
             task = self._read_task(path)
+            # annotations of the task's clips, whatever they were saved under (another task, an import)
             rows = self.db.db.execute(
                 "SELECT id, recording_id, label, start_time, end_time, label_type FROM annotations "
-                "WHERE provenance = ? AND task_id = ?",
-                [user_id, task["task_id"]],
+                "WHERE provenance = ? AND recording_id IN (SELECT UNNEST(?))",
+                [user_id, sorted({c["recording_id"] for c in task["clips"]})],
             ).fetchall()
             labels = _clip_labels(task, rows)
             filenames = self._task_filenames(task)
@@ -1084,17 +1127,46 @@ class Project:
         except task_export.PackageError as e:
             raise ProjectError(str(e)) from e
 
+    def _task_annotation_scope(self, task):
+        """What belongs to `task` when exporting its labels: (ids of the annotations of any reviewer
+        that belong to its clips, whatever task or import they were saved under, and the
+        (recording, class, window) keys of its clips, for the comments)."""
+        recording_ids = sorted({c["recording_id"] for c in task["clips"]})
+        rows = self.db.db.execute(
+            """
+            SELECT id, recording_id, label, start_time, end_time, label_type, provenance
+            FROM annotations WHERE recording_id IN (SELECT UNNEST(?))
+            """,
+            [recording_ids],
+        ).fetchall()
+        by_user = {}
+        for row in rows:
+            by_user.setdefault(row[6], []).append(row[:6])
+        annotation_ids = {
+            annotation_id
+            for user_rows in by_user.values()
+            for _, annotation_id, _ in _pair_task_annotations(task, user_rows)
+        }
+        clip_keys = {(c["recording_id"], *_comment_key(c["class_name"], c["start_time"], c["end_time"])) for c in task["clips"]}
+        return recording_ids, annotation_ids, clip_keys
+
     def export_annotations(self, output_path, task_path):
         """Write annotations and comments as a CSV (see label_export.py) that the Import view reads back.
 
         `task_path` None: everything in the project, from every reviewer. A task path: the
-        annotations and comments saved for that task (those carry its task id; annotations
-        imported from a table or another project do not belong to any task). Returns the
-        counts and the path.
+        annotations and comments of that task: those saved under its task id plus those that
+        belong to its clips (the same class and an overlapping window, see `_pair_task_annotations`),
+        whichever task or import they were saved under. Returns the counts and the path.
         """
         scope, params = "", []
+        comment_scope, comment_params = "", []
+        clip_keys = None
         if task_path is not None:
-            scope, params = "WHERE x.task_id = ?", [self._read_task(task_path)["task_id"]]
+            task = self._read_task(task_path)
+            recording_ids, annotation_ids, clip_keys = self._task_annotation_scope(task)
+            scope, params = "WHERE x.task_id = ? OR x.id IN (SELECT UNNEST(?))", [task["task_id"], sorted(annotation_ids)]
+            comment_scope = "WHERE x.task_id = ? OR x.recording_id IN (SELECT UNNEST(?))"
+            comment_params = [task["task_id"], recording_ids]
         annotations = self.db.db.execute(
             f"""
             SELECT x.recording_id, r.filename AS file, x.start_time, x.end_time, x.label AS class,
@@ -1109,21 +1181,185 @@ class Project:
         annotations["annotation"] = annotations.pop("label_type").map(TYPE_TO_LABEL)
         comments = self.db.db.execute(
             f"""
-            SELECT x.recording_id, r.filename AS file, x.start_time, x.end_time, x.label AS class,
+            SELECT x.recording_id, x.recording_id AS rid, r.filename AS file, x.start_time, x.end_time, x.label AS class,
                    x.provenance AS user_id, x.comment, x.timestamp, x.task_id
-            FROM clip_comments x JOIN recordings r ON r.id = x.recording_id {scope}
+            FROM clip_comments x JOIN recordings r ON r.id = x.recording_id {comment_scope}
             """,
-            params,
+            comment_params,
         ).fetchdf()
+        if clip_keys is not None:  # of the task's recordings, only comments on its clips (or saved under it)
+            on_clip = [
+                (rid, *_comment_key(c, s, e)) in clip_keys
+                for rid, c, s, e in zip(comments["rid"], comments["class"], comments["start_time"], comments["end_time"])
+            ]
+            comments = comments[(comments["task_id"] == task["task_id"]) | pd.Series(on_clip, index=comments.index)]
+        comments = comments.drop(columns="rid")
         table = label_export.build_table(annotations, comments, TIME_EPSILON)
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         table.to_csv(output_path, index=False)
         return {
-            "path": str(output_path), "rows": len(table),
-            "annotations": int((table["annotation"] != "").sum()), "comments": int((table["comment"] != "").sum()),
-            "users": sorted(table["user_id"].unique()),
+            "path": str(output_path), "rows": len(table), "annotations": int((table["annotation"] != "").sum()),
+            "comments": int((table["comment"] != "").sum()), "users": sorted(table["user_id"].unique()),
         }
+
+    # ------------------------------------------------------------------ detection histories
+    def _task_clip_labels(self, task):
+        """{clip key: 'yes' | 'uncertain' | 'no'} over every reviewer of the task's clips.
+
+        Reviewers are pooled: a clip is 'yes' when any reviewer said yes, else 'uncertain' when
+        any did, else 'no'. Annotations belong to clips by overlap (`_pair_task_annotations`).
+        """
+        rows = self.db.db.execute(
+            """
+            SELECT id, recording_id, label, start_time, end_time, label_type, provenance
+            FROM annotations WHERE recording_id IN (SELECT UNNEST(?))
+            """,
+            [sorted({c["recording_id"] for c in task["clips"]})],
+        ).fetchall()
+        by_user = {}
+        for row in rows:
+            by_user.setdefault(row[6], []).append(row[:6])
+        rank = {"yes": 2, "uncertain": 1, "no": 0}
+        pooled = {}
+        for user_rows in by_user.values():
+            for clip_index, _, label in _pair_task_annotations(task, user_rows):
+                if clip_index not in pooled or rank[label] > rank[pooled[clip_index]]:
+                    pooled[clip_index] = label
+        return {_clip_key(task["clips"][i]): label for i, label in pooled.items()}
+
+    def _task_effort_minutes(self, task, site_column):
+        """Audio minutes of every site x period of a task, from hoplite's `sampling_effort`.
+
+        Sites and periods are the task's own: deployments (or the values of a site metadata column,
+        pooling the deployments that share one), and its date strata, recomputed from the
+        recordings with the task's selection settings. A recording's windows count in the period
+        of its start. Returns (DataFrame sites x periods, [period labels in order]).
+        """
+        selection = task["selection"]
+        date_bins = self._date_bins_argument(selection["date_bins"])
+        deployments_filter = (
+            config_dict.create(isin=dict(name=list(selection["deployments"]))) if selection["deployments"] else None
+        )
+        effort = self.db.sampling_effort(
+            by_deployment=True,
+            date_bins=date_bins,
+            deployments_filter=deployments_filter,
+            start_date=_parse_aware_datetime(selection["start_date"]),
+            end_date=_parse_aware_datetime(selection["end_date"]),
+        )
+        clip_seconds = task["clips"][0]["end_time"] - task["clips"][0]["start_time"]
+        effort["minutes"] = effort["n_windows"] * clip_seconds / 60
+        if date_bins is None:
+            effort["period"] = detection_history.NO_DATES_PERIOD
+            periods = [detection_history.NO_DATES_PERIOD]
+        else:
+            # calendar bins come back as timestamps (text), labelled by their date like a task's date groups
+            effort["period"] = (
+                pd.to_datetime(effort["date_bin_label"]).dt.strftime("%Y-%m-%d")
+                if isinstance(date_bins, str) else effort["date_bin_label"]
+            )
+            effort = effort[effort["period"] != OUTSIDE_RANGES_LABEL]
+            periods = sorted(effort["period"].unique()) if isinstance(date_bins, str) else [label for _, label in date_bins if label != OUTSIDE_RANGES_LABEL]
+        if site_column != "deployment":
+            values = dict(self.db.db.execute(f"SELECT id, {quote_sql_identifier(site_column)} FROM deployments").fetchall())
+            effort["site"] = effort["deployment_id"].map(values)
+            effort = effort[effort["site"].notna()]
+        else:
+            effort["site"] = effort["deployment_name"]
+        table = effort.pivot_table(index="site", columns="period", values="minutes", aggfunc="sum", fill_value=0.0)
+        return table.reindex(columns=periods, fill_value=0.0), periods
+
+    def _detection_history_tables(self, task_path):
+        """Everything a task's detection histories are made of (see detection_history.py)."""
+        task = self._read_task(task_path)
+        site = task["stratification"]["site"]
+        if site is None:
+            raise ProjectError("This task has no site axis (by deployment or by a site metadata column): detection histories need sites")
+        if site["column"] == "file":
+            raise ProjectError("This task's sites are audio files: detection histories need deployments or a site metadata column")
+        has_dates = task["stratification"]["date"] is not None
+        effort, periods = self._task_effort_minutes(task, site["column"])
+        if effort.empty:
+            raise ProjectError("The project has no scored recordings in this task's sites and dates")
+        labels = self._task_clip_labels(task)
+        detected = {}
+        for clip in task["clips"]:
+            if labels.get(_clip_key(clip)) == "yes":
+                period = clip["date_group"] if has_dates else detection_history.NO_DATES_PERIOD
+                detected.setdefault(clip["class_name"], set()).add((clip[site["column"]], period))
+        species = sorted({c["class_name"] for c in task["clips"]})
+        outside = {
+            (s, p) for found in detected.values() for s, p in found
+            if s not in effort.index or p not in effort.columns
+        }
+        if outside:
+            raise ProjectError(
+                f"{len(outside)} confirmed detection(s) are at a site or date with no audio in the database "
+                f"(e.g. {sorted(outside)[0]}): the recordings were removed or re-dated since the task was made"
+            )
+        progress = _task_progress(task, labels)
+        return {
+            "site_label": "deployment" if site["column"] == "deployment" else site["column"],
+            "has_dates": has_dates,
+            "effort": effort,
+            "histories": {s: detection_history.history_table(effort, detected.get(s, set())) for s in species},
+            "bins": progress["bins"],
+        }
+
+    def detection_history_summary(self, task_path):
+        """What `export_detection_history` would write, for the export dialog: per species the
+        counts of its history (sites, visits, naive occupancy) and the task's bins by state."""
+        tables = self._detection_history_tables(task_path)
+        by_species = {b["name"]: b for b in tables["bins"]["by_species"]}
+        return {
+            "site_label": tables["site_label"],
+            "has_dates": tables["has_dates"],
+            "site_metadata": self._site_metadata_table(tables) is not None,
+            "bins": {k: tables["bins"][k] for k in ("total", "complete", "present", "absent", "unresolved", "open")},
+            "species": [
+                {"name": name, **detection_history.summarize(history),
+                 "bins": {k: by_species[name][k] for k in ("total", "present", "absent", "unresolved", "open")}}
+                for name, history in tables["histories"].items()
+            ],
+        }
+
+    def _site_metadata_table(self, tables):
+        """The deployments table (without database ids) of the exported sites, or None when the
+        sites are not deployments or no site metadata has been imported."""
+        if tables["site_label"] != "deployment":
+            return None
+        metadata = self.db.db.execute("SELECT * FROM deployments").fetchdf().drop(columns=["id", "project"])
+        if not metadata.drop(columns="name").notna().any(axis=None):
+            return None
+        metadata = metadata.rename(columns={"name": "deployment"}).set_index("deployment")
+        return metadata.reindex(tables["effort"].index)
+
+    def export_detection_history(self, task_path, output_dir, species):
+        """Write a task's detection histories to `output_dir`: `detection_history_<species>.csv`
+        for each name in `species`, `effort.csv` (audio minutes, same layout) and, when the
+        sites are deployments with imported site metadata, `site_metadata.csv`."""
+        tables = self._detection_history_tables(task_path)
+        unknown = [s for s in species if s not in tables["histories"]]
+        if unknown or not species:
+            raise ProjectError(f"Choose species of the task to export (not in it: {unknown})")
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        label = tables["site_label"]
+        files = []
+
+        def write(name, table):
+            path = output_dir / name
+            detection_history.to_csv_table(table, label).to_csv(path, index=False)
+            files.append(str(path))
+
+        for name in species:
+            write(f"detection_history_{_safe_filename(name)}.csv", tables["histories"][name])
+        write("effort.csv", tables["effort"].round(4))
+        metadata = self._site_metadata_table(tables)
+        if metadata is not None:
+            write("site_metadata.csv", metadata)
+        return {"folder": str(output_dir), "files": files}
 
     def import_annotations(self, labels_path, user_id):
         """Add the labels of a reviewed package's annotations.csv as `user_id`'s annotations.
@@ -1237,7 +1473,7 @@ class Project:
             return row[0]
         return self.db.insert_deployment(name=name, project=DB_PROJECT_NAME, latitude=latitude, longitude=longitude)
 
-    # ------------------------------------------------------------------ importing scores and detections
+    # ------------------------------------------------------------------ importing scores and annotations
     def describe_score_source(self, request):
         """What a score import source holds (see `score_import.describe_source`), before it is set up."""
         try:
@@ -1246,24 +1482,24 @@ class Project:
             raise ProjectError(str(e)) from e
 
     def preview_score_import(self, spec):
-        """What importing scores or detections would do (see `score_import.plan_score_import`)."""
+        """What importing scores or annotations would do (see `score_import.plan_score_import`)."""
         try:
             spec = score_import.ScoreImportSpec.from_dict(spec)
-            with score_import.open_source(spec, self.folder) as source:
+            with score_import.open_source(spec, self.folder, TASK_FORMAT_VERSION) as source:
                 return self._plan_score_import(spec, source).summary()
         except label_import.ImportRequestError as e:
             raise ProjectError(str(e)) from e
 
     def import_scores(self, spec):
-        """Import scores or detections from another project or a table (see `score_import`).
+        """Import scores (from another project or a table) or annotations (from another project); see `score_import`.
 
         Recordings are matched to this project's by full path; those it lacks are created (when
         the spec allows) with the deployment the source gives. Recordings that already have
-        scores keep them. Detections already in the project are updated with the imported score.
+        scores keep them.
         """
         try:
             spec = score_import.ScoreImportSpec.from_dict(spec)
-            with score_import.open_source(spec, self.folder) as source:
+            with score_import.open_source(spec, self.folder, TASK_FORMAT_VERSION) as source:
                 plan = self._plan_score_import(spec, source)
                 if plan.errors:
                     raise ProjectError("The import cannot be done: " + "; ".join(plan.errors))
@@ -1312,11 +1548,27 @@ class Project:
                 ])
         return written
 
+    def _write_imported_tasks(self, source, plan, ids):
+        """Copy the source project's annotation tasks (see `score_import.translate_task`), keeping
+        their ids; a task already in this project is left as it is. Returns the number written."""
+        recording_ids = {path: rid for path, (rid, _) in ids.items()}
+        written = 0
+        for task in source.tasks:
+            path = self.tasks_dir / f"{task['task_id']}.json"
+            if path.exists():
+                continue
+            translated, _ = score_import.translate_task(task, source.path_of, recording_ids, plan.class_mapping, self.config["name"])
+            if translated is not None:
+                _write_json(path, translated)
+                written += 1
+        return written
+
     def _plan_score_import(self, spec, source):
         recordings = self.db.db.execute(
             "SELECT filename, id, deployment_id, score_chunk_path IS NOT NULL FROM recordings"
         ).fetchall()
-        return score_import.plan_score_import(spec, source, recordings, self.config["class_labels"])
+        task_ids = {path.stem for path in self.tasks_dir.glob("*.json")}
+        return score_import.plan_score_import(spec, source, recordings, self.config["class_labels"], task_ids, self.config["name"])
 
     def _write_score_import(self, spec, source, plan):
         ids = dict(plan.existing)  # path -> (recording id, deployment id)
@@ -1346,49 +1598,57 @@ class Project:
                     written += len(part)
         elif spec.data == "annotations":
             written = self._write_imported_annotations(source, plan, ids)
-        else:
-            key = ["recording_id", "start_time", "end_time", "class_name"]
-            for batch in source.iter_detections():
-                batch = batch[batch["path"].isin(ids) & batch["class_name"].isin(plan.class_mapping)]
-                table = pd.DataFrame({
-                    "recording_id": [ids[p][0] for p in batch["path"]],
-                    "start_time": batch["start_time"].to_numpy(dtype=float),
-                    "end_time": batch["end_time"].to_numpy(dtype=float),
-                    "class_name": batch["class_name"].map(plan.class_mapping).to_numpy(),
-                    "score": batch["score"].to_numpy(dtype=float),
-                }).drop_duplicates(subset=key, keep="last")
-                self.db.db.register("import_detections", table)
-                try:
-                    self.db.db.execute(
-                        f"""
-                        INSERT INTO detections ({", ".join(key)}, score) SELECT {", ".join(key)}, score FROM import_detections
-                        ON CONFLICT ({", ".join(key)}) DO UPDATE SET score = excluded.score
-                        """
-                    )
-                finally:
-                    self.db.db.unregister("import_detections")
-                written += len(table)
+        tasks_imported = self._write_imported_tasks(source, plan, ids) if spec.tasks else 0
         self.db.commit()
         return {
-            "written": written, "recordings_created": len(plan.new_recordings),
+            "written": written, "tasks_imported": tasks_imported, "recordings_created": len(plan.new_recordings),
             "deployments": sorted(deployments), "recordings_already_scored": len(plan.already_scored),
         }
 
-    # ------------------------------------------------------------------ recordings (Soundscape view)
-    def create_detections(self, threshold):
-        """Add a detection for every score at or above `threshold` (any class) to the detections
-        table; scores already turned into detections keep one row with the updated score. The
-        Soundscape view shows every detection, so a low threshold keeps more to look at and
-        lets the reviewer choose their own threshold per class."""
-        added = self.db.add_detections_from_threshold(threshold)
-        self.db.commit()
-        return {"detections": len(added), "total": self.db.count_detections()}
+    # ------------------------------------------------------------------ recordings (review workspace)
+    def recording_filename(self, recording_id):
+        row = self.db.db.execute("SELECT filename FROM recordings WHERE id = ?", [recording_id]).fetchone()
+        if row is None:
+            raise ProjectError(f"Recording {recording_id} is not in the project database")
+        return row[0]
+
+    def _task_clips_by_recording(self):
+        """The clips of every annotation task, by recording: {recording id: [clip]}, each clip a dict
+        with task_id, task_path, index (its index in the task, as `load_task` numbers them),
+        class_name, start_time, end_time and score. Tasks are read once and again only when
+        their file changes."""
+        result = {}
+        tasks = {}
+        for path in sorted(self.tasks_dir.glob("*.json")):
+            stat = path.stat()
+            signature = (stat.st_mtime_ns, stat.st_size)
+            cached = self._task_clips.get(path)
+            if cached is None or cached[0] != signature:
+                task = self._read_task(path)
+                by_recording = {}
+                for index, clip in enumerate(task["clips"]):
+                    by_recording.setdefault(clip["recording_id"], []).append({
+                        "task_id": task["task_id"], "task_path": str(path), "index": index,
+                        "class_name": clip["class_name"], "start_time": clip["start_time"],
+                        "end_time": clip["end_time"], "score": clip["score"],
+                    })
+                cached = (signature, by_recording)
+            tasks[path] = cached
+            for recording_id, clips in cached[1].items():
+                result.setdefault(recording_id, []).extend(clips)
+        self._task_clips = tasks
+        return result
 
     def list_recordings(self, user_id, deployment_id, offset, limit):
-        """Recordings that have detections, with the number of detections and of `user_id`'s
-        annotations: one page of `limit` from `offset`, in deployment / time order."""
-        where = "WHERE EXISTS (SELECT 1 FROM detections x WHERE x.recording_id = r.id)"
-        params = []
+        """Recordings that have putative detections, the clips of any annotation task, with their
+        number of clips and of `user_id`'s annotations: one page of `limit` from `offset`, in
+        deployment / time order. A clip of the same class and window in several tasks counts once."""
+        counts = {
+            recording_id: len({_clip_window(c) for c in clips})
+            for recording_id, clips in self._task_clips_by_recording().items()
+        }
+        where = "WHERE r.id IN (SELECT UNNEST(?))"
+        params = [sorted(counts)]
         if deployment_id is not None:
             where += " AND r.deployment_id = ?"
             params.append(deployment_id)
@@ -1396,7 +1656,6 @@ class Project:
         rows = self.db.db.execute(
             f"""
             SELECT r.id, r.filename, r.datetime, d.name,
-                   (SELECT COUNT(*) FROM detections x WHERE x.recording_id = r.id),
                    (SELECT COUNT(*) FROM annotations a WHERE a.recording_id = r.id AND a.provenance = ?)
             FROM recordings r JOIN deployments d ON d.id = r.deployment_id
             {where} ORDER BY d.name, r.datetime, r.filename LIMIT ? OFFSET ?
@@ -1408,28 +1667,27 @@ class Project:
             "recordings": [
                 {
                     "id": rid, "filename": filename, "datetime": when.isoformat() if when else None,
-                    "deployment": deployment, "detections": n_detections, "annotations": n_annotations,
+                    "deployment": deployment, "detections": counts[rid], "annotations": n_annotations,
                 }
-                for rid, filename, when, deployment, n_detections, n_annotations in rows
+                for rid, filename, when, deployment, n_annotations in rows
             ],
         }
 
-    def recording_filename(self, recording_id):
-        row = self.db.db.execute("SELECT filename FROM recordings WHERE id = ?", [recording_id]).fetchone()
-        if row is None:
-            raise ProjectError(f"Recording {recording_id} is not in the project database")
-        return row[0]
-
     def recording_events(self, recording_id, user_id, task_path):
-        """What the Soundscape view shows for one recording: its audio properties and its events
-        (every detection, with `user_id`'s annotation of it, plus the annotations that belong to
-        no detection; see recording_view.pair_events), each with the reviewer's comment.
+        """What the review workspace shows for one recording: its audio properties and its events.
 
-        With `task_path` (the focus view of an annotation task), the task's clips of this
-        recording are the candidates being reviewed, shown among the detections: an event has
-        `clip_id` (the clip's index in the task, as `load_task` numbers them) if it is a
-        candidate. A candidate that is not in the detections table (its score is below the
-        detection threshold) is an event with `model_class` and `score` but no `detection_id`."""
+        An event is a *putative detection*, a clip of any annotation task of the project (a
+        class, a window and a score; one clip when several tasks hold the same class and window),
+        with `user_id`'s annotation of it, plus the annotations that belong to no clip (see
+        recording_view.pair_events), each with the reviewer's comment.
+
+        `task_path` is the annotation task being reviewed (the focus view of the Review tab), or
+        None (the Soundscape tab, which has no task). The clips of that task have `clip_id` (the
+        clip's index in the task, as `load_task` numbers them): they are the candidates being
+        reviewed, and the other events are the backdrop. Each event from a clip has `task_id`,
+        the task its annotation is saved under (the reviewed task if the clip is in it, else the
+        first task that holds it); drawn events have none.
+        """
         if not user_id:
             raise ProjectError("A user id is required to review a recording: annotations are recorded under it")
         filename = self.recording_filename(recording_id)
@@ -1437,13 +1695,18 @@ class Project:
             info = recording_view.audio_info(filename)
         except recording_view.RecordingError as e:
             raise ProjectError(str(e)) from e
-        detections = [
-            {"id": i, "class_name": c, "start_time": s, "end_time": e, "score": score}
-            for i, c, s, e, score in self.db.db.execute(
-                "SELECT id, class_name, start_time, end_time, score FROM detections WHERE recording_id = ?",
-                [recording_id],
-            ).fetchall()
-        ]
+        reviewed = None if task_path is None else str(Path(task_path).resolve())
+        clips = self._task_clips_by_recording().get(recording_id, [])
+        # the reviewed task's clips first, so they are the ones that stand for a clip held by several tasks
+        clips = sorted(clips, key=lambda c: str(Path(c["task_path"]).resolve()) != reviewed)
+        predictions, source = [], {}
+        for clip in clips:
+            window = _clip_window(clip)
+            if window in source:
+                continue
+            source[window] = len(predictions)
+            predictions.append({"id": len(predictions), "class_name": clip["class_name"], "start_time": clip["start_time"],
+                                "end_time": clip["end_time"], "score": clip["score"], "clip": clip})
         annotations = [
             {"id": i, "class_name": c, "start_time": s, "end_time": e, "low_freq": lo, "high_freq": hi,
              "label": TYPE_TO_LABEL[label_type]}
@@ -1462,30 +1725,15 @@ class Project:
                 [recording_id, user_id],
             ).fetchall()
         }
-        clip_of, absent = {}, set()  # detection key -> clip id; keys of candidates that are not detections
-        if task_path is not None:
-            by_window = {(d["class_name"], round(d["start_time"] / TIME_EPSILON), round(d["end_time"] / TIME_EPSILON)): d
-                         for d in detections}
-            for i, clip in enumerate(self._read_task(task_path)["clips"]):
-                if clip["recording_id"] != recording_id:
-                    continue
-                stored = by_window.get((clip["class_name"], round(clip["start_time"] / TIME_EPSILON),
-                                        round(clip["end_time"] / TIME_EPSILON)))
-                if stored is not None:
-                    clip_of[stored["id"]] = i
-                    continue
-                key = f"clip{i}"
-                absent.add(key)
-                clip_of[key] = i
-                detections.append({"id": key, "class_name": clip["class_name"], "start_time": clip["start_time"],
-                                   "end_time": clip["end_time"], "score": clip["score"]})
-        events = recording_view.pair_events(detections, annotations)
+        events = recording_view.pair_events(predictions, annotations)
         for event in events:
             event["comment"] = comments.get(_comment_key(*event["comment_key"]), "")
-            event["clip_id"] = clip_of.get(event["detection_id"])
-            if event["detection_id"] in absent:
-                event["detection_id"] = None
-        scores = [d["score"] for d in detections]
+            clip = None if event["prediction_id"] is None else predictions[event["prediction_id"]]["clip"]
+            del event["prediction_id"]
+            event["task_id"] = None if clip is None else clip["task_id"]
+            in_reviewed_task = clip is not None and str(Path(clip["task_path"]).resolve()) == reviewed
+            event["clip_id"] = clip["index"] if in_reviewed_task else None
+        scores = [p["score"] for p in predictions]
         return {
             "recording": {"id": recording_id, "filename": filename, **info, "tile_seconds": recording_view.TILE_SECONDS},
             "events": events,
@@ -1493,7 +1741,7 @@ class Project:
         }
 
     def save_annotation(self, user_id, recording_id, item):
-        """Create or update one of `user_id`'s annotations from the Soundscape view; returns its id.
+        """Create or update one of `user_id`'s annotations from the focus view; returns its id.
 
         `item`: annotation_id (None to create), drawn (True for an event the reviewer drew, which
         is no model prediction), task_id (the annotation task being reviewed, or None), class_name,

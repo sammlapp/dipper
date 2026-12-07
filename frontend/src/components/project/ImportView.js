@@ -1,20 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { selectCSVFiles, selectFolder } from '../../utils/fileOperations';
+import SiteMetadataImport from '../SiteMetadataImport';
 import { DEPLOYMENT_GROUPINGS } from '../../utils/deploymentGroupings';
 import {
   describeAnnotationTable, describeScoreSource, previewAnnotationImport, importAnnotationTable, previewScoreImport, importScoreTable,
 } from '../../utils/projectApi';
 
 const PREVIEW_DELAY_MS = 400;
-const DROP = '__drop__';
+const MAP_FILTER_MIN = 8;
+const MAP_MAX_ROWS = 200;
 const LABEL_CHOICES = [['yes', 'yes'], ['no', 'no'], ['uncertain', 'uncertain'], ['', 'unlabeled (leave the row out)']];
 const NO_COLUMN = '';
 const COPY_NOTICE_MS = 1500;
 
 const nullIfEmpty = (value) => (value === '' ? null : value);
 
-/** Scores can be any number (negative for logits), so a threshold is valid if it parses as one. */
-const isNumber = (text) => text.trim() !== '' && Number.isFinite(Number(text));
 
 /** A file path that can be selected and copied (the app disables text selection globally). */
 function CopyablePath({ text }) {
@@ -46,15 +46,6 @@ function ColumnSelect({ columns, value, onChange, optional = false, placeholder 
       <option value={NO_COLUMN}>{optional ? 'None' : placeholder}</option>
       {columns.map(c => <option key={c} value={c}>{c}</option>)}
     </select>
-  );
-}
-
-function FilePick({ path, onPick, label }) {
-  return (
-    <div className="pj-row">
-      <button onClick={onPick}>{label}</button>
-      {path && <CopyablePath text={path} />}
-    </div>
   );
 }
 
@@ -102,27 +93,79 @@ function notFoundMessage(preview) {
   return `${missing[0].toLocaleString()} of the ${preview.recordings.to_create.toLocaleString()} recordings to add were not found on this computer (e.g. ${missing[1]}).`;
 }
 
-/** Choose, for each class (or label value) of the file that the project does not know, what it becomes. */
-function MappingEditor({ title, names, choices, mapping, setMapping, allowDrop = true }) {
+/** Choose, for each label value of the file that is not yes / no / uncertain, what it becomes. */
+function MappingEditor({ title, names, choices, mapping, setMapping }) {
   if (names.length === 0) return null;
   return (
     <Field label={title}>
       {names.map(name => (
         <div className="pj-maprow" key={name}>
           <span>{name}</span>→
-          <select className="pj-select" value={name in mapping ? (mapping[name] === null ? DROP : mapping[name]) : '__unset__'}
+          <select className="pj-select" value={name in mapping ? mapping[name] : '__unset__'}
             onChange={e => {
               const next = { ...mapping };
               if (e.target.value === '__unset__') delete next[name];
-              else next[name] = e.target.value === DROP ? null : e.target.value;
+              else next[name] = e.target.value;
               setMapping(next);
             }}>
             <option value="__unset__">Choose…</option>
             {choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            {allowDrop && <option value={DROP}>Leave out</option>}
           </select>
         </div>
       ))}
+    </Field>
+  );
+}
+
+/** One class of the source: type a project class to map it there; empty leaves it out. */
+function ClassMapRow({ name, target, onChange, listId, projectClasses }) {
+  const [text, setText] = useState(target ?? '');
+  const invalid = text !== '' && !projectClasses.has(text);
+  const change = (value) => {
+    setText(value);
+    if (value === '') onChange(null);
+    else if (projectClasses.has(value)) onChange(value);
+  };
+  return (
+    <div className="pj-maprow">
+      <span title={name}>{name}</span>→
+      <input type="text" list={listId} value={text} placeholder="Leave out" className={invalid ? 'pj-invalid' : ''}
+        onChange={e => change(e.target.value)} />
+      {invalid && <span className="pj-hint" style={{ minWidth: 0 }}>not a project class</span>}
+    </div>
+  );
+}
+
+/**
+ * Which project class each unknown class of the source becomes. There can be thousands of them, so
+ * the list scrolls and filters by name, only the first matches are drawn, and a class stays "left
+ * out" (null in the mapping) unless the user types a project class for it.
+ */
+function ClassMappingEditor({ title, names, projectClasses, mapping, setMapping }) {
+  const [filter, setFilter] = useState('');
+  const classSet = useMemo(() => new Set(projectClasses), [projectClasses]);
+  const joined = names.join('\u0000');
+  useEffect(() => {
+    setMapping(prev => {
+      const missing = names.filter(n => !(n in prev));
+      return missing.length ? { ...prev, ...Object.fromEntries(missing.map(n => [n, null])) } : prev;
+    });
+  }, [joined]);
+  if (names.length === 0) return null;
+  const needle = filter.trim().toLowerCase();
+  const matching = needle ? names.filter(n => n.toLowerCase().includes(needle) || (mapping[n] ?? '').toLowerCase().includes(needle)) : names;
+  const mapped = names.filter(n => mapping[n]).length;
+  return (
+    <Field label={title} hint={`${plural(names.length, 'class')} of the source are not project classes. They are left out unless you map them to a project class: ${mapped.toLocaleString()} mapped, ${(names.length - mapped).toLocaleString()} left out.`}>
+      <datalist id="pj-project-classes">{projectClasses.map(c => <option key={c} value={c} />)}</datalist>
+      {names.length > MAP_FILTER_MIN && <input type="text" value={filter} placeholder="Filter by name…" onChange={e => setFilter(e.target.value)} style={{ marginBottom: 6 }} />}
+      <div className="pj-maplist">
+        {matching.slice(0, MAP_MAX_ROWS).map(n => (
+          <ClassMapRow key={n} name={n} target={mapping[n]} onChange={t => setMapping(prev => ({ ...prev, [n]: t }))} listId="pj-project-classes" projectClasses={classSet} />
+        ))}
+        {matching.length > MAP_MAX_ROWS && <div className="pj-hint">{(matching.length - MAP_MAX_ROWS).toLocaleString()} more match: type in the filter to narrow the list.</div>}
+        {matching.length === 0 && <div className="pj-hint">No class matches the filter.</div>}
+      </div>
     </Field>
   );
 }
@@ -144,20 +187,17 @@ function annotationTableLines(info) {
 
 function scoreSourceLines(info) {
   if (info.kind === 'project') {
-    const { scores, detections, annotations } = info;
+    const { scores, annotations } = info;
     return [
       `${plural(info.recordings, 'recording')} in ${plural(info.deployments, 'deployment')}`,
       `Scores: ${plural(scores.windows, 'window')} of ${plural(scores.recordings, 'recording')}, ${plural(scores.classes, 'class')}`,
-      `Detections: ${plural(detections.count, 'detection')} across ${plural(detections.classes, 'class')}`,
       `Annotations: ${plural(annotations.count, 'annotation')} across ${plural(annotations.classes, 'class')} by ${plural(annotations.reviewers, 'reviewer')}, ${plural(annotations.comments, 'comment')}`,
+      `Annotation tasks: ${info.tasks}`,
     ];
   }
-  if (info.layout === 'wide') {
-    const lines = [`${plural(info.n_rows, 'window')} from ${plural(info.n_files, 'file')}, ${plural(info.classes, 'class')}${info.class_names.length ? ` (${info.class_names.join(', ')}${info.classes > info.class_names.length ? ', …' : ''})` : ''}`];
-    if (info.empty_cells > 0) lines.push(`${info.empty_cells.toLocaleString()} of ${info.cells.toLocaleString()} scores are empty: a sparse table, which can be imported as detections`);
-    return lines;
-  }
-  return [`${plural(info.n_rows, 'row')} from ${plural(info.n_files, 'file')}${info.classes === null ? '' : ` across ${plural(info.classes, 'class')}`}`];
+  const lines = [`${plural(info.n_rows, 'window')} from ${plural(info.n_files, 'file')}, ${plural(info.classes, 'class')}${info.class_names.length ? ` (${info.class_names.join(', ')}${info.classes > info.class_names.length ? ', …' : ''})` : ''}`];
+  if (info.empty_cells > 0) lines.push(`${info.empty_cells.toLocaleString()} of ${info.cells.toLocaleString()} scores are empty: a sparse table cannot be imported, because scores need every cell`);
+  return lines;
 }
 
 /** Positive counterpart of notFoundMessage: what matched. */
@@ -167,7 +207,7 @@ function foundMessage(preview) {
   const parts = [];
   if (matched > 0) parts.push(`${matched.toLocaleString()} ${matched === 1 ? 'file matches a recording' : 'files match recordings'} already in the project`);
   if (toCreate > 0 && !preview.problems.new_recordings_not_on_disk) parts.push(`${toCreate === 1 ? 'the file to add was' : `all ${toCreate.toLocaleString()} files to add were`} found on this computer`);
-  return parts.length ? `${parts.join('; ')}.` : null;
+  return parts.length ? `Audio files: ${parts.join('; ')}.` : null;
 }
 
 function NotFoundWarning({ preview }) {
@@ -188,7 +228,7 @@ function PreviewReport({ preview, error, busy }) {
   const r = preview.recordings;
   const counts = [];
   if ('annotations' in preview) counts.push(plural(preview.annotations, 'annotation'), plural(preview.comments, 'comment'));
-  else counts.push(`${preview.n_rows.toLocaleString()} rows`);
+  else counts.push(plural(preview.n_rows, 'score window'));
   const classCount = typeof preview.classes === 'number' ? preview.classes : preview.classes?.imported;
   if (classCount !== undefined) counts.push(`across ${plural(classCount, 'class')}`);
   const skipped = Object.entries(preview.skipped);
@@ -196,11 +236,12 @@ function PreviewReport({ preview, error, busy }) {
     <div className={`pj-preview ${preview.ok ? 'ok' : 'bad'}`}>
       {preview.errors.map(e => <div key={e} className="error-message">{e}</div>)}
       <NotFoundWarning preview={preview} />
-      <div><strong>{counts.join(', ')}</strong>{'users' in preview && preview.users.length > 0 && <> · by {preview.users.join(', ')}</>}</div>
+      <div>To import: <strong>{counts.join(', ')}</strong>{'users' in preview && preview.users.length > 0 && <> · by {preview.users.join(', ')}</>}</div>
       <div>
         Recordings: {r.matched} found in the project, {r.to_create} to add
         {r.already_scored > 0 && <> · {plural(r.already_scored, 'recording')} already have scores and keep them</>}
       </div>
+      {preview.tasks && <div>Annotation tasks: {preview.tasks.to_import} to import{preview.tasks.already_in_project > 0 && <>, {preview.tasks.already_in_project} already in the project (kept)</>}</div>}
       {skipped.length > 0 && <ul>{skipped.map(([why, n]) => <li key={why}>{n} left out: {why}</li>)}</ul>}
     </div>
   );
@@ -257,8 +298,7 @@ function ImportButton({ ok, run, label }) {
   );
 }
 
-function AnnotationImport({ classes, userId, onImported }) {
-  const [path, setPath] = useState('');
+function AnnotationImport({ path, classes, userId, onImported }) {
   const [columns, setColumns] = useState([]);
   const [labelColumn, setLabelColumn] = useState(NO_COLUMN);
   const [classMode, setClassMode] = useState('fixed');
@@ -280,23 +320,18 @@ function AnnotationImport({ classes, userId, onImported }) {
   const [fileError, setFileError] = useState('');
   const [info, setInfo] = useState(null);
 
-  const pick = async () => {
-    try {
-      const files = await selectCSVFiles();
-      if (!files || files.length === 0) return;
-      const described = await describeAnnotationTable(files[0]);
-      const names = described.columns;
-      setPath(files[0]);
-      setInfo(described);
-      setColumns(names);
-      setLabelColumn(names.includes('annotation') ? 'annotation' : NO_COLUMN);
-      setClassMap({});
-      setLabelMap({});
-      setFileError('');
-    } catch (err) {
-      if (err.message) setFileError(err.message);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    describeAnnotationTable(path)
+      .then(described => {
+        if (cancelled) return;
+        setInfo(described);
+        setColumns(described.columns);
+        setLabelColumn(described.columns.includes('annotation') ? 'annotation' : NO_COLUMN);
+      })
+      .catch(err => { if (!cancelled) setFileError(err.message); });
+    return () => { cancelled = true; };
+  }, [path]);
 
   const extra = columns.filter(c => !['file', 'start_time', 'end_time'].includes(c));
   const spec = useMemo(() => {
@@ -324,14 +359,9 @@ function AnnotationImport({ classes, userId, onImported }) {
 
   return (
     <div className="pj-form">
-      <p className="pj-muted" style={{ margin: 0 }}>
-        Import labels from a CSV with <code>file</code>, <code>start_time</code> and <code>end_time</code> columns: annotations saved by earlier
-        Dipper versions, other tools, or a reviewed task. Each row becomes an annotation of its reviewer.
-      </p>
-      <Field label="Annotation table"><FilePick path={path} onPick={pick} label={path ? 'Choose another CSV…' : 'Choose CSV…'} /></Field>
       {fileError && <div className="error-message">{fileError}</div>}
       {info && <InfoBox lines={annotationTableLines(info)} />}
-      {path && (
+      {info && (
         <>
           <div className="pj-fieldrow">
             <Field label="Label column" hint="yes / no / uncertain; empty cells are unlabeled"><ColumnSelect columns={extra} value={labelColumn} onChange={setLabelColumn} /></Field>
@@ -372,10 +402,10 @@ function AnnotationImport({ classes, userId, onImported }) {
             <label style={{ fontWeight: 'normal' }}><input type="checkbox" checked={createMissing} onChange={e => setCreateMissing(e.target.checked)} /> Add them to the project</label>
             {createMissing && <DeploymentChoice mode={deploymentMode} setMode={setDeploymentMode} name={deploymentName} setName={setDeploymentName} grouping={grouping} setGrouping={setGrouping} recordings={report?.recordings} />}
           </Field>
-          <MappingEditor title="Classes in the file that are not project classes" names={unknownClasses}
-            choices={classes.map(c => [c, c])} mapping={classMap} setMapping={setClassMap} />
+          <ClassMappingEditor title="Classes in the file that are not project classes" names={unknownClasses}
+            projectClasses={classes} mapping={classMap} setMapping={setClassMap} />
           <MappingEditor title="Label values that are not yes / no / uncertain" names={unknownLabels}
-            choices={LABEL_CHOICES} mapping={labelMap} setMapping={setLabelMap} allowDrop={false} />
+            choices={LABEL_CHOICES} mapping={labelMap} setMapping={setLabelMap} />
           <PreviewReport preview={report} error={error} busy={busy} />
           <ImportButton ok={report?.ok} label="Import annotations" run={async () => {
             const r = await importAnnotationTable(spec);
@@ -416,152 +446,76 @@ function AudioLocation({ root, setRoot, oldFolder, setOldFolder, firstFile, loca
       {oldFolder && !root && <div className="pj-warning" role="alert">Choose the audio folder that replaces the old folder.</div>}
       {locatedAs && locatedAs !== firstFile && <div className="pj-hint">The first file is looked for as: <CopyablePath text={locatedAs} /></div>}
       {notFound && <div className="pj-warning" role="alert">⚠ {notFound} Check the audio folder and the old folder.</div>}
-      {found && <div className="pj-ok">✓ {found[0].toUpperCase() + found.slice(1)}</div>}
+      {found && <div className="pj-ok">✓ {found}</div>}
     </Field>
   );
 }
 
-function ScoreImport({ classes, onImported }) {
-  const [sourceKind, setSourceKind] = useState('project');
-  const [path, setPath] = useState('');
+function ScoreImport({ path, sourceKind, data, classes, onImported }) {
   const [oldFolder, setOldFolder] = useState('');
-  const [data, setData] = useState('scores');
-  const [layout, setLayout] = useState('wide');
-  const [columns, setColumns] = useState([]);
-  const [classColumn, setClassColumn] = useState(NO_COLUMN);
-  const [scoreColumn, setScoreColumn] = useState(NO_COLUMN);
-  const [minScore, setMinScore] = useState('0.5');
   const [audioRoot, setAudioRoot] = useState('');
   const [createMissing, setCreateMissing] = useState(true);
   const [deploymentMode, setDeploymentMode] = useState('grouping');
   const [deploymentName, setDeploymentName] = useState('');
   const [grouping, setGrouping] = useState(DEPLOYMENT_GROUPINGS[0].value);
   const [classMap, setClassMap] = useState({});
-  const [fileError, setFileError] = useState('');
-
-  const reset = () => { setPath(''); setColumns([]); setClassMap({}); setFileError(''); };
-  const pickProject = async () => { const folder = await selectFolder(); if (folder) { reset(); setPath(folder); } };
-  const pickTable = async () => {
-    try {
-      const files = await selectCSVFiles();
-      if (!files || files.length === 0) return;
-      reset();
-      setPath(files[0]);
-      setColumns(files[0].toLowerCase().endsWith('.csv') ? (await describeAnnotationTable(files[0])).columns : []);
-    } catch (err) {
-      if (err.message) setFileError(err.message);
-    }
-  };
+  const [importTasks, setImportTasks] = useState(true);
 
   const isTable = sourceKind === 'table';
   const [info, setInfo] = useState(null);
   const [infoError, setInfoError] = useState('');
   useEffect(() => {
-    setInfo(null);
-    setInfoError('');
-    if (!path) return undefined;
     let cancelled = false;
-    describeScoreSource({
-      source_kind: sourceKind, source_path: path, layout: isTable ? layout : null,
-      class_column: isTable && classColumn !== NO_COLUMN ? classColumn : null,
-    })
-      .then(data => { if (!cancelled) setInfo(data); })
+    describeScoreSource({ source_kind: sourceKind, source_path: path })
+      .then(described => { if (!cancelled) setInfo(described); })
       .catch(err => { if (!cancelled) setInfoError(err.message); });
     return () => { cancelled = true; };
-  }, [path, sourceKind, layout, classColumn, isTable]);
-  const effectiveData = isTable && layout === 'long' ? 'detections' : data;
+  }, [path, sourceKind]);
   const spec = useMemo(() => {
-    if (!path) return null;
     if (oldFolder && !audioRoot) return null;
     const path_replace = oldFolder ? [oldFolder, audioRoot] : null;
-    const base = { source_kind: sourceKind, source_path: path, data: effectiveData, class_map: classMap, create_missing: createMissing };
+    const base = { source_kind: sourceKind, source_path: path, data, class_map: classMap, create_missing: createMissing, tasks: !isTable && data === 'annotations' && importTasks };
     if (!isTable) {
-      return { ...base, layout: null, class_column: null, score_column: null, min_score: null, audio_root: null, deployment: null, grouping: null,
-        path_replace };
+      return { ...base, audio_root: null, deployment: null, grouping: null, path_replace };
     }
-    if (layout === 'long' && (classColumn === NO_COLUMN || scoreColumn === NO_COLUMN)) return null;
-    if (layout === 'wide' && effectiveData === 'detections' && !isNumber(minScore)) return null;
     if (createMissing && deploymentMode === 'name' && !deploymentName) return null;
     return {
-      ...base, layout, path_replace,
-      class_column: layout === 'long' ? classColumn : null, score_column: layout === 'long' ? scoreColumn : null,
-      min_score: layout === 'wide' && effectiveData === 'detections' ? Number(minScore) : null,
+      ...base, path_replace,
       audio_root: nullIfEmpty(audioRoot),
       deployment: createMissing && deploymentMode === 'name' ? deploymentName : null,
       grouping: createMissing && deploymentMode === 'grouping' ? grouping : null,
     };
-  }, [sourceKind, path, effectiveData, layout, classColumn, scoreColumn, minScore, audioRoot, oldFolder, createMissing,
-    deploymentMode, deploymentName, grouping, classMap, isTable]);
+  }, [sourceKind, path, data, audioRoot, oldFolder, createMissing,
+    deploymentMode, deploymentName, grouping, classMap, isTable, importTasks]);
 
   const { report, error, busy } = useImportPreview(spec, previewScoreImport);
   const [unknownClasses] = useAccumulated(report?.problems.unknown_classes);
-  const nonClassColumns = columns.filter(c => !['file', 'start_time', 'end_time'].includes(c));
 
   return (
     <div className="pj-form">
-      <p className="pj-muted" style={{ margin: 0 }}>
-        Copy classifier scores, detections or (from another Dipper project) annotations into this project, or import scores and detections from a table (the CSV or pickle written by
-        Dipper v0.3.2 and opensoundscape). Recordings that already have scores keep them.
-      </p>
-      <Field label="Source">
-        <div className="pj-seg">
-          {[['project', 'Another project'], ['table', 'Table file']].map(([key, label]) => (
-            <button key={key} className={sourceKind === key ? 'on' : ''} onClick={() => { setSourceKind(key); if (key === 'table' && data === 'annotations') setData('scores'); reset(); }}>{label}</button>
-          ))}
-        </div>
-      </Field>
-      {isTable
-        ? <Field label="Table" hint="Wide: file, start_time, end_time, then one column per class. Long: one row per file, window, class and score.">
-          <FilePick path={path} onPick={pickTable} label={path ? 'Choose another file…' : 'Choose CSV or pickle…'} /></Field>
-        : <Field label="Project folder" hint="The other project must not be open in Dipper."><FilePick path={path} onPick={pickProject} label={path ? 'Choose another folder…' : 'Choose project folder…'} /></Field>}
-      {fileError && <div className="error-message">{fileError}</div>}
-      {path && <InfoBox lines={info && scoreSourceLines(info)} error={infoError} />}
-      {path && (
+      {infoError && <InfoBox error={infoError} />}
+      {info && <InfoBox lines={scoreSourceLines(info)} />}
+      {info && (
         <>
-          {isTable && (
-            <Field label="Layout">
-              <select className="pj-select" value={layout} onChange={e => setLayout(e.target.value)}>
-                <option value="wide">Wide (a column per class)</option>
-                <option value="long">Long (a class and a score column)</option>
-              </select>
-            </Field>
-          )}
-          {isTable && layout === 'long' && (
-            <div className="pj-fieldrow">
-              <Field label="Class column"><ColumnSelect columns={nonClassColumns} value={classColumn} onChange={setClassColumn} /></Field>
-              <Field label="Score column"><ColumnSelect columns={nonClassColumns} value={scoreColumn} onChange={setScoreColumn} /></Field>
-            </div>
-          )}
-          {!(isTable && layout === 'long') && (
-            <Field label="Import as">
-              <div className="pj-row">
-                <div className="pj-seg">
-                  {[['scores', 'Scores'], ['detections', 'Detections'], ...(isTable ? [] : [['annotations', 'Annotations']])].map(([key, label]) => (
-                    <button key={key} className={data === key ? 'on' : ''} onClick={() => setData(key)}>{label}</button>
-                  ))}
-                </div>
-                {isTable && data === 'detections' && (
-                  <label style={{ fontWeight: 'normal' }}>Keep scores ≥ <input type="text" value={minScore} style={{ width: 80 }} onChange={e => setMinScore(e.target.value)} /></label>
-                )}
-              </div>
-              {!isTable && data === 'annotations' && <div className="pj-hint">Annotations and comments keep their reviewer and time; a reviewer's annotation of the same clip and class is replaced. Tasks are not copied.</div>}
-              {isTable && data === 'scores' && <div className="pj-hint">A sparse table (empty cells where a score was not kept) can only be imported as detections.</div>}
-            </Field>
-          )}
           <AudioLocation root={audioRoot} setRoot={setAudioRoot} oldFolder={oldFolder} setOldFolder={setOldFolder} relativePaths={isTable}
             firstFile={info?.first_file} locatedAs={report?.example?.[1]} notFound={notFoundMessage(report)} found={foundMessage(report)} />
+          {!isTable && data === 'annotations' && (
+            <Field label="Annotation tasks" hint="Each task keeps its clips and review settings, limited to the recordings and classes that are imported. A task already in this project is left as it is.">
+              <label style={{ fontWeight: 'normal' }}><input type="checkbox" checked={importTasks} onChange={e => setImportTasks(e.target.checked)} /> Also import the annotation tasks of the source project{info && ` (${plural(info.tasks, 'task')})`}</label>
+            </Field>
+          )}
           <Field label="Recordings that are not in the project yet">
             <label style={{ fontWeight: 'normal' }}><input type="checkbox" checked={createMissing} onChange={e => setCreateMissing(e.target.checked)} /> Add them to the project{!isTable && ' (with the source project\'s deployments)'}</label>
             {!isTable && createMissing && <div className="pj-hint">{deploymentOutcome(report?.recordings, 'source')}</div>}
             {isTable && createMissing && <DeploymentChoice mode={deploymentMode} setMode={setDeploymentMode} name={deploymentName} setName={setDeploymentName} grouping={grouping} setGrouping={setGrouping} recordings={report?.recordings} />}
           </Field>
-          <MappingEditor title="Classes in the source that are not project classes" names={unknownClasses}
-            choices={classes.map(c => [c, c])} mapping={classMap} setMapping={setClassMap} />
+          <ClassMappingEditor title="Classes in the source that are not project classes" names={unknownClasses}
+            projectClasses={classes} mapping={classMap} setMapping={setClassMap} />
           <PreviewReport preview={report} error={error} busy={busy} />
-          <ImportButton ok={report?.ok} label={`Import ${effectiveData}`} run={async () => {
+          <ImportButton ok={report?.ok} label={`Import ${data}`} run={async () => {
             const r = await importScoreTable(spec);
             onImported();
-            return `Imported ${r.written.toLocaleString()} ${{ scores: 'score windows', detections: 'detections', annotations: 'annotations' }[effectiveData]}${r.recordings_created ? `; added ${plural(r.recordings_created, 'recording')}` : ''}.`;
+            return `Imported ${r.written.toLocaleString()} ${{ scores: 'score windows', annotations: 'annotations' }[data]}${r.recordings_created ? `; added ${plural(r.recordings_created, 'recording')}` : ''}${r.tasks_imported ? `; imported ${plural(r.tasks_imported, 'annotation task')}` : ''}.`;
           }} />
         </>
       )}
@@ -569,22 +523,75 @@ function ScoreImport({ classes, onImported }) {
   );
 }
 
-/** Import annotations, scores and detections into the open project. */
-export default function ImportView({ classes, userId, onImported }) {
-  const [kind, setKind] = useState('annotations');
+const SOURCE_CHOICES = {
+  scores: {
+    intro: 'Copy classifier scores from another Dipper project, or from a table (the CSV or pickle written by Dipper v0.3.2 and opensoundscape). Recordings that already have scores keep them.',
+    sources: [
+      { kind: 'project', label: 'Project folder…', hint: 'Another Dipper project, which must not be open in Dipper.' },
+      { kind: 'table', label: 'Score table (CSV or pickle)…', hint: 'file, start_time and end_time columns, then one column per class, with a score in every cell.' },
+    ],
+  },
+  annotations: {
+    intro: 'Import labels from a CSV (file, start_time and end_time columns plus a label column: annotations saved by earlier Dipper versions, other tools, or a reviewed task) or from another Dipper project. Each annotation keeps its reviewer.',
+    sources: [
+      { kind: 'table', label: 'CSV file…', hint: 'Needs file, start_time and end_time columns and a label column.' },
+      { kind: 'project', label: 'Project folder…', hint: 'Annotations and comments keep their reviewer and time; a reviewer\'s annotation of the same clip and class is replaced. Annotation tasks can come along.' },
+    ],
+  },
+};
+
+/** Import scores or annotations: choose the file or project folder first, then configure it. */
+function SourceImport({ data, classes, userId, onImported }) {
+  const { intro, sources } = SOURCE_CHOICES[data];
+  const [source, setSource] = useState(null); // { kind: 'project' | 'table', path }
+  const [error, setError] = useState('');
+
+  const pick = async (kind) => {
+    try {
+      const picked = kind === 'project' ? await selectFolder() : (await selectCSVFiles())?.[0];
+      if (!picked) return;
+      setSource({ kind, path: picked });
+      setError('');
+    } catch (err) {
+      if (err.message) setError(err.message);
+    }
+  };
+
   return (
-    <div className="pj-card pj-pad">
-      <div className="pj-row" style={{ marginBottom: 14 }}>
-        <div className="pj-eyebrow pj-grow">Import into this project</div>
-        <div className="pj-seg">
-          {[['annotations', 'Annotation table'], ['scores', 'From a project or score table']].map(([key, label]) => (
-            <button key={key} className={kind === key ? 'on' : ''} onClick={() => setKind(key)}>{label}</button>
+    <div className="pj-form">
+      <p className="pj-muted" style={{ margin: 0 }}>{intro}</p>
+      <Field label="Choose the source">
+        <div className="pj-row" style={{ flexWrap: 'wrap' }}>
+          {sources.map(({ kind, label }) => (
+            <button key={kind} className={source?.kind === kind ? 'pj-primary' : ''} onClick={() => pick(kind)}>{label}</button>
           ))}
         </div>
+        <div className="pj-hint">{sources.map(s => <div key={s.kind}><strong>{s.label.replace('…', '')}</strong>: {s.hint}</div>)}</div>
+        {source && <div style={{ marginTop: 6 }}><CopyablePath text={source.path} /></div>}
+      </Field>
+      {error && <div className="error-message">{error}</div>}
+      {source && (data === 'annotations' && source.kind === 'table'
+        ? <AnnotationImport key={source.path} path={source.path} classes={classes} userId={userId} onImported={onImported} />
+        : <ScoreImport key={`${source.kind}:${source.path}`} path={source.path} sourceKind={source.kind} data={data} classes={classes} onImported={onImported} />)}
+    </div>
+  );
+}
+
+const IMPORT_KINDS = [['scores', 'Scores'], ['annotations', 'Annotations'], ['site_metadata', 'Site metadata']];
+
+/** Import scores, annotations or site metadata into the open project. */
+export default function ImportView({ kind, setKind, classes, userId, onImported }) {
+  return (
+    <div className="pj-card pj-pad">
+      <div className="pj-eyebrow" style={{ marginBottom: 8 }}>Import into this project</div>
+      <div className="pj-seg" style={{ marginBottom: 14 }}>
+        {IMPORT_KINDS.map(([key, label]) => (
+          <button key={key} className={kind === key ? 'on' : ''} onClick={() => setKind(key)}>{label}</button>
+        ))}
       </div>
-      {kind === 'annotations'
-        ? <AnnotationImport classes={classes} userId={userId} onImported={onImported} />
-        : <ScoreImport classes={classes} onImported={onImported} />}
+      {kind === null && <p className="pj-muted" style={{ margin: 0 }}>Choose what to import: classifier scores, annotations (labels), or site metadata (coordinates and other attributes of each deployment).</p>}
+      {(kind === 'scores' || kind === 'annotations') && <SourceImport key={kind} data={kind} classes={classes} userId={userId} onImported={onImported} />}
+      {kind === 'site_metadata' && <SiteMetadataImport isActive onImported={onImported} />}
     </div>
   );
 }

@@ -13,6 +13,7 @@ export default function ProjectOverview({ isActive, onOpenTask, onCreateTask }) 
   const { project, closeProject } = useProjectContext();
   const [userId, setUserIdState] = useState(getUserId);
   const [view, setView] = useState('insights');
+  const [importKind, setImportKind] = useState(null);
   const { dashboard, species, error, refresh } = useProjectSummary({ isActive, userId });
   const modelName = project.model_config.model_source === 'bmz' || project.model_config.model_source === 'local_file'
     ? project.model_config.model
@@ -20,12 +21,13 @@ export default function ProjectOverview({ isActive, onOpenTask, onCreateTask }) 
   const inProgress = dashboard ? dashboard.tasks.filter(t => t.status === 'in_progress').length : 0;
 
   let body;
-  if (view === 'import') body = <ImportView classes={project.class_labels} userId={userId} onImported={refresh} />;
+  if (view === 'import') body = <ImportView kind={importKind} setKind={setImportKind} classes={project.class_labels} userId={userId} onImported={refresh} />;
   else if (!userId) body = <p className="pj-muted">Enter your user ID above to see the project summary: annotation progress is shown for each user.</p>;
   else if (error && !dashboard) body = <div className="error-message">Could not load the project summary: {error}</div>;
   else if (!dashboard) body = <div className="loading-message">Loading project summary…</div>;
   else if (view === 'insights') {
-    body = <InsightsView dashboard={dashboard} species={species} classes={project.class_labels} isActive={isActive} onCreateTask={onCreateTask} onMetadataImported={refresh} />;
+    body = <InsightsView isActive={isActive} dashboard={dashboard} species={species} classes={project.class_labels} onCreateTask={onCreateTask}
+      onAddLocations={() => { setImportKind('site_metadata'); setView('import'); }} />;
   } else body = <ProgressView dashboard={dashboard} onOpenTask={onOpenTask} onRefresh={refresh} />;
 
   return (
@@ -41,7 +43,7 @@ export default function ProjectOverview({ isActive, onOpenTask, onCreateTask }) 
         <button onClick={closeProject}>Close project</button>
       </div>
       <div className="pj-seg pj-viewseg" style={{ marginBottom: 14 }}>
-        {[['insights', 'Insights', 'species, sites, detections'], ['progress', 'Progress', `${inProgress} tasks in progress`], ['import', 'Import', 'annotations, scores, detections']].map(([key, label, sub]) => (
+        {[['insights', 'Insights', 'species, sites, detections'], ['progress', 'Progress', `${inProgress} tasks in progress`], ['import', 'Import', 'scores, annotations, site metadata']].map(([key, label, sub]) => (
           <button key={key} className={view === key ? 'on' : ''} onClick={() => setView(key)}>{label}<small>{sub}</small></button>
         ))}
       </div>

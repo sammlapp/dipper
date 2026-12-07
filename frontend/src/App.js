@@ -16,12 +16,12 @@ import Badge from '@mui/material/Badge';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SchoolIcon from '@mui/icons-material/School';
 import RuleIcon from '@mui/icons-material/Rule';
-import GraphicEqIcon from '@mui/icons-material/GraphicEq';
 import HelpIcon from '@mui/icons-material/Help';
 import ColorizeIcon from '@mui/icons-material/Colorize';
 import SettingsIcon from '@mui/icons-material/Settings';
 import ListAltIcon from '@mui/icons-material/PlaylistPlay'
 import BubbleChartIcon from '@mui/icons-material/BubbleChart';
+import GraphicEqIcon from '@mui/icons-material/GraphicEq';
 import './App.css';
 import ProjectTab from './components/ProjectTab';
 import SongSpaceTab from './components/SongSpaceTab';
@@ -117,11 +117,11 @@ function App() {
   const [taskHistory, setTaskHistory] = useState([]);
 
   const taskQueueDotColor = (() => {
-    if (runningTasks.length > 0) return '#2196f3';
+    if (runningTasks.length > 0) return 'var(--task-running-border)';
     const latest = taskHistory[taskHistory.length - 1];
     if (!latest) return null;
-    if (latest.status === 'failed') return '#f44336';
-    if (latest.status === 'completed') return '#4caf50';
+    if (latest.status === 'failed') return 'var(--task-failed-border)';
+    if (latest.status === 'completed') return 'var(--task-completed-border)';
     return null;
   })();
   const backendUrl = useBackendUrl();
@@ -236,7 +236,10 @@ function App() {
         sx={{
           fontFamily: 'var(--app-font)',
           '& .MuiDrawer-paper': {
-            fontFamily: 'var(--app-font)'
+            fontFamily: 'var(--app-font)',
+            backgroundColor: 'var(--panel-bg)',
+            borderRight: '1px solid var(--border-color)',
+            color: 'var(--text-primary)',
           }
         }}
       >
@@ -273,8 +276,18 @@ function App() {
                 onClick={() => setActiveTab(tab.id)}
                 sx={[
                   {
-                    minHeight: 48,
+                    minHeight: 44,
                     px: 2.5,
+                    borderLeft: '3px solid transparent',
+                    color: 'var(--text-secondary)',
+                    '&:hover': { backgroundColor: 'var(--hover-bg)' },
+                    '&.Mui-selected, &.Mui-selected:hover': {
+                      backgroundColor: 'var(--hover-bg)',
+                      borderLeftColor: 'var(--primary-button-bg)',
+                      color: 'var(--text-primary)',
+                    },
+                    '& .MuiListItemIcon-root': { color: 'inherit' },
+                    '& .MuiListItemText-primary': { fontWeight: activeTab === tab.id ? 600 : 500 },
                   },
                   isDrawerOpen
                     ? {
@@ -407,7 +420,7 @@ function App() {
           )}
           {runningTasks.length > 0 ? (
             <div className="status-running" onClick={() => setActiveTab('tasks')} style={{ cursor: 'pointer' }}>
-              <span className="status-icon">🔄</span>
+              <span className="status-dot running" />
               {runningTasks.length === 1 ? (
                 <>
                   <span>Running: {runningTasks[0].name}</span>
@@ -419,7 +432,7 @@ function App() {
             </div>
           ) : (
             <div className="status-idle" onClick={() => setActiveTab('tasks')} style={{ cursor: 'pointer' }}>
-              <span className="status-icon">✅</span>
+              <span className="status-dot" />
               <span>Ready • {taskHistory.filter(t => t.status === 'completed').length} completed tasks</span>
               {taskHistory.filter(t => t.status === 'queued').length > 0 && (
                 <span className="queue-count">

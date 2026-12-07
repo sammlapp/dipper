@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
+import { renameTask, removeTask } from '../../utils/projectApi';
 import { ExportDialog, ImportAnnotationsDialog } from '../TaskPackageDialogs';
 import { LabelBar, SpeciesShot, StatusChip, Tile } from './common';
 import { formatCount, formatDate } from '../../utils/format';
@@ -48,7 +50,67 @@ function SpeciesRings({ task, headshots }) {
   );
 }
 
-function TaskRow({ task, open, onToggle, onOpenTask, onExport, headshots }) {
+/** Confirm removing `task`; `onDone` refreshes the project summary. */
+function RemoveTaskDialog({ task, onClose, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await removeTask(task.path);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>Remove “{task.name}”?</DialogTitle>
+      <DialogContent>
+        <p style={{ margin: 0 }}>The task and its clip list are deleted. Annotations and comments made in it stay in the project
+          (and in other tasks that contain the same clips). This cannot be undone.</p>
+        {error && <p className="pj-warning" style={{ marginTop: 8 }}>{error}</p>}
+      </DialogContent>
+      <DialogActions>
+        <button onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="primary-button" onClick={run} disabled={busy}>Remove task</button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** The task's name; double-click to rename it (Enter saves, Escape cancels). The task id does not change. */
+function TaskName({ task, onRenamed }) {
+  const [draft, setDraft] = useState(null); // null = not editing
+  const [error, setError] = useState('');
+  const save = async () => {
+    const name = draft.trim();
+    if (!name || name === task.name) { setDraft(null); return; }
+    try {
+      await renameTask(task.path, name);
+      setDraft(null);
+      setError('');
+      onRenamed();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  if (draft === null) {
+    return <b title="Double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); setDraft(task.name); }}>{task.name}</b>;
+  }
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <input type="text" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+        onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') setDraft(null); }} />
+      {error && <span className="pj-warning" style={{ marginLeft: 8 }}>{error}</span>}
+    </span>
+  );
+}
+
+function TaskRow({ task, open, onToggle, onOpenTask, onExport, onRemove, onRenamed, headshots }) {
   const { clips, bins } = task;
   const done = bins ? bins.complete : clips.annotated;
   const total = bins ? bins.total : clips.total;
@@ -56,14 +118,15 @@ function TaskRow({ task, open, onToggle, onOpenTask, onExport, headshots }) {
     <div className={`pj-acc${open ? ' pj-open' : ''}`}>
       <div className="pj-acc-h" onClick={onToggle}>
         <span className="pj-caret">▶</span>
-        <div className="pj-grow"><b>{task.name}</b><div className="pj-muted" style={{ fontSize: 12 }}>{formatDate(task.created)}</div></div>
+        <div className="pj-grow"><TaskName task={task} onRenamed={onRenamed} /><div className="pj-muted" style={{ fontSize: 12 }}>{formatDate(task.created)}</div></div>
         <div style={{ width: 190 }}>
           <LabelBar yes={clips.yes} no={clips.no} uncertain={clips.uncertain} total={clips.total} />
           <div className="pj-muted" style={{ fontSize: 11.5, marginTop: 2 }}>{formatCount(done)} / {formatCount(total)} {bins ? 'bins' : 'clips'}</div>
         </div>
         <StatusChip status={task.status} />
         <button onClick={(e) => { e.stopPropagation(); onOpenTask(task.path); }}>Review</button>
-        <button title="Export this task: a review package with audio, or its annotations as a CSV" onClick={(e) => { e.stopPropagation(); onExport(task); }}>Export…</button>
+        <button title="Export this task: a review package with audio, its annotations as a CSV, or detection histories" onClick={(e) => { e.stopPropagation(); onExport(task); }}>Export…</button>
+        <button title="Remove the task; its annotations are kept" onClick={(e) => { e.stopPropagation(); onRemove(task); }}>Remove…</button>
       </div>
       {open && (
         <div className="pj-acc-b">
@@ -87,6 +150,7 @@ export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
   const [openTasks, setOpenTasks] = useState(() => new Set());
   const [exporting, setExporting] = useState(undefined); // a task, null (whole project) or undefined (closed)
   const [importing, setImporting] = useState(false);
+  const [removing, setRemoving] = useState(null); // the task being removed
   const { annotations, tasks } = dashboard;
   const speciesNames = useMemo(() => [...new Set(tasks.flatMap(t => t.species.map(s => s.name)))], [tasks]);
   const headshots = useHeadshots(speciesNames);
@@ -109,9 +173,10 @@ export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
           <button title="Export all annotations and comments of the project as a CSV" onClick={() => setExporting(null)}>Export…</button>
           <button title="Add the labels of a reviewer's annotations.csv from an exported task" onClick={() => setImporting(true)}>Import reviewed annotations…</button></div>
         {tasks.length === 0 && <p className="pj-muted pj-pad" style={{ margin: 0 }}>No annotation tasks yet. Create one in the Annotation Tasks tab.</p>}
-        {tasks.map(t => <TaskRow key={t.task_id} task={t} open={openTasks.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpenTask={onOpenTask} onExport={setExporting} headshots={headshots} />)}
+        {tasks.map(t => <TaskRow key={t.task_id} task={t} open={openTasks.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpenTask={onOpenTask} onExport={setExporting} onRemove={setRemoving} onRenamed={onRefresh} headshots={headshots} />)}
       </div>
       {exporting !== undefined && <ExportDialog task={exporting} onClose={() => setExporting(undefined)} />}
+      {removing && <RemoveTaskDialog task={removing} onClose={() => setRemoving(null)} onDone={onRefresh} />}
       {importing && <ImportAnnotationsDialog onClose={() => setImporting(false)} onImported={onRefresh} />}
     </div>
   );

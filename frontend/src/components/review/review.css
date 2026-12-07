@@ -1,7 +1,7 @@
 /* Review tab: species panel, group matrix, bin header, card extras. Uses the app's theme variables. */
 /* Variables live on body because drawers and modals render in portals outside .rv-root */
 body {
-  --rv-bg: #eef1f4;
+  --rv-bg: var(--bg);
   --rv-yes: #3f9d5a;
   --rv-no: #d0533f;
   --rv-unc: #d9a521;
@@ -21,7 +21,6 @@ body {
   --rv-card: var(--panel-bg);
 }
 body.dark-mode {
-  --rv-bg: #14161f;
   --rv-yes: #447c57;
   --rv-no: #d9604b;
   --rv-unc: #94793a;

@@ -51,6 +51,11 @@ export async function fetchClip(filePath, startTime, endTime) {
 /** {columns, n_rows, n_files, first_file} of an annotation CSV, for mapping its columns. */
 /** Write annotations and comments to a CSV the Import view reads back; taskPath null = the whole project. */
 export const exportAnnotations = (outputPath, taskPath) => request('/project/annotations/export', { output_path: outputPath, task_path: taskPath });
+export const fetchDetectionHistorySummary = (taskPath) => request('/project/detection-history/summary', { task_path: taskPath });
+export const exportDetectionHistory = (taskPath, outputDir, species) => request('/project/detection-history/export', { task_path: taskPath, output_dir: outputDir, species });
+/** Change a task's displayed name (its task id stays) / delete the task (its annotations stay). */
+export const renameTask = (taskPath, name) => request('/project/tasks/rename', { task_path: taskPath, name });
+export const removeTask = (taskPath) => request('/project/tasks/remove', { task_path: taskPath });
 export const describeAnnotationTable = (path) => request('/project/annotations/import-table/columns', { labels_path: path });
 
 /** What a score / detection / annotation source holds: {source_kind, source_path, layout, class_column} -> counts (backend/score_import.py describe_source). */

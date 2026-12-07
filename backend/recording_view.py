@@ -1,19 +1,19 @@
-"""Recording-level review (the Soundscape tab): events, spectrogram tiles and audio segments.
+"""Recording-level review (the Soundscape tab and the focus view of the Review tab): events, spectrogram tiles and audio segments.
 
 A recording can be hours long, so nothing here handles a whole recording at once:
   - `spectrogram_tile` computes one fixed-length slice of the spectrogram, which the browser
     requests as the view moves and caches;
   - `audio_segment` returns a short WAV excerpt, which the browser plays in consecutive chunks;
-  - `pair_events` combines the recording's detections with one reviewer's annotations.
+  - `pair_events` combines the recording's predictions (an annotation task's clips) with one reviewer's annotations.
 
-Events. A *detection* (detections table) is a model's thresholded prediction: a class and a
-time window, immutable. An *annotation* is a reviewer's label with its own bounds (time and,
-optionally, frequency). The review UI shows one *event* per detection, with the annotation that
-belongs to it, plus one event per annotation that belongs to no detection (drawn by the
-reviewer). An annotation belongs to a detection when both have the same class and overlap in
-time; each detection takes at most one annotation and each annotation at most one detection,
+Events. A *prediction* is a model's output for a window, as an annotation task selected it: a class,
+a time window and a score, immutable. An *annotation* is a reviewer's label with its own bounds
+(time and, optionally, frequency). The review UI shows one *event* per prediction, with the
+annotation that belongs to it, plus one event per annotation that belongs to no prediction (drawn
+by the reviewer). An annotation belongs to a prediction when both have the same class and overlap
+in time; each prediction takes at most one annotation and each annotation at most one prediction,
 best overlap (intersection over union) first. So the reviewer can refine the bounds of an
-accepted detection, and the event stays attached to it.
+accepted prediction, and the event stays attached to it.
 """
 
 import io
@@ -128,22 +128,22 @@ def audio_segment(path, start, end):
     return out.getvalue()
 
 
-def pair_events(detections, annotations):
+def pair_events(predictions, annotations):
     """Events of one recording and one reviewer (see the module docstring).
 
-    `detections`: dicts with id, class_name, start_time, end_time, score.
+    `predictions`: dicts with id, class_name, start_time, end_time, score.
     `annotations`: dicts with id, class_name, start_time, end_time, low_freq, high_freq, label.
-    Each event: detection_id, annotation_id (None if absent), model_class (the detection's
+    Each event: prediction_id, annotation_id (None if absent), model_class (the prediction's
     class, None for a drawn event), score, class_name, start_time, end_time, low_freq, high_freq
     (the annotation's where there is one) and label ('' when not annotated). Sorted by start.
     """
     by_class = defaultdict(list)
-    for d in sorted(detections, key=lambda d: d["start_time"]):
+    for d in sorted(predictions, key=lambda d: d["start_time"]):
         by_class[d["class_name"]].append(d)
     starts = {c: [d["start_time"] for d in ds] for c, ds in by_class.items()}
     longest = {c: max(d["end_time"] - d["start_time"] for d in ds) for c, ds in by_class.items()}
 
-    candidates = []  # (-IoU, annotation index, detection index in by_class[class])
+    candidates = []  # (-IoU, annotation index, prediction index in by_class[class])
     for i, a in enumerate(annotations):
         ds = by_class.get(a["class_name"])
         if not ds:
@@ -157,7 +157,7 @@ def pair_events(detections, annotations):
                 candidates.append((-inter / union, i, a["class_name"], j))
             j += 1
     candidates.sort()
-    annotation_of = {}  # detection id -> annotation
+    annotation_of = {}  # prediction id -> annotation
     paired = set()
     for _, i, class_name, j in candidates:
         d = by_class[class_name][j]
@@ -166,7 +166,7 @@ def pair_events(detections, annotations):
             paired.add(i)
 
     events = []
-    for d in detections:
+    for d in predictions:
         a = annotation_of.get(d["id"])
         events.append(_event(d, a))
     for i, a in enumerate(annotations):
@@ -176,20 +176,20 @@ def pair_events(detections, annotations):
     return events
 
 
-def _event(detection, annotation):
-    source = annotation or detection
+def _event(prediction, annotation):
+    source = annotation or prediction
     return {
-        "detection_id": detection["id"] if detection else None,
+        "prediction_id": prediction["id"] if prediction else None,
         "annotation_id": annotation["id"] if annotation else None,
-        "model_class": detection["class_name"] if detection else None,
-        "score": detection["score"] if detection else None,
+        "model_class": prediction["class_name"] if prediction else None,
+        "score": prediction["score"] if prediction else None,
         "class_name": source["class_name"],
         "start_time": source["start_time"],
         "end_time": source["end_time"],
         "low_freq": annotation["low_freq"] if annotation else None,
         "high_freq": annotation["high_freq"] if annotation else None,
         "label": annotation["label"] if annotation else "",
-        # a comment belongs to the detection if there is one (its window never changes), else to the annotation
-        "comment_key": [detection["class_name"], detection["start_time"], detection["end_time"]] if detection
+        # a comment belongs to the prediction if there is one (its window never changes), else to the annotation
+        "comment_key": [prediction["class_name"], prediction["start_time"], prediction["end_time"]] if prediction
         else [annotation["class_name"], annotation["start_time"], annotation["end_time"]],
     }

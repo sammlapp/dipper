@@ -716,6 +716,13 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     }
   };
 
+  // The score histogram covers the active species only (all clips when the task has no species axis)
+  const histogramClips = useMemo(() => {
+    if (!hasSpecies) return store.clips;
+    const speciesColumn = task.stratification.species.column;
+    return store.clips.filter(clip => String(clip[speciesColumn] ?? '') === sel.species);
+  }, [store.clips, hasSpecies, task, sel.species]);
+
   // Rendered clips for the score-histogram sampler (shares the cache with the main view)
   const renderClipsForPopup = useCallback(async (ids) => {
     await fetchMissing(ids);
@@ -873,6 +880,16 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     setFocusView(true);
   }, [dbStore.flush]);
   const exitFocus = useCallback(() => setFocusView(false), []);
+  // The focus view keeps one undo history per recording; when it is empty, Undo continues with the
+  // grid store's history (which also holds the focus view's label changes): revert the label, then
+  // show that clip, whose recording is loaded from the database after the write.
+  const focusUndoPrevious = useCallback(async () => {
+    const ids = dbStore.undo();
+    if (!ids) return false;
+    await dbStore.flush();
+    focusClip(ids[0]);
+    return true;
+  }, [dbStore, focusClip]);
 
   // Opening a clip from the score histogram: go to its bin, then enter the focus view once that bin
   // is loaded and the clip is the active one.
@@ -1111,6 +1128,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         canStepBin={(dir) => binTarget(dir) !== null}
         exit={exitFocus}
         onSync={dbStore.applyExternal}
+        undoPrevious={focusUndoPrevious}
         flushRef={focusFlushRef}
         userId={userId}
         projectClasses={project.class_labels}
@@ -1213,7 +1231,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       <XenoCantoPanel open={panels.xc} onClose={() => setPanel('xc', false)} />
       <ScoreHistogram
         open={panels.histogram} onClose={() => setPanel('histogram', false)}
-        clips={store.clips} dataKey={store.loadVersion} annotationColumn={annotationColumn}
+        clips={histogramClips} dataKey={`${store.loadVersion}:${hasSpecies ? sel.species : ''}`} annotationColumn={annotationColumn}
         scoreColumn={task?.score_column || 'score'}
         renderClips={renderClipsForPopup} onLabel={store.setLabel}
         onOpenFocus={focusAvailable ? openClipInFocus : undefined}

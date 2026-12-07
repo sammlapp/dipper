@@ -210,7 +210,7 @@ function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive, classRequest
             </button>
             <button className="button-clear" onClick={() => setSelectedClasses([])} disabled={selectedClasses.length === 0}>Clear</button>
           </div>
-          <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid rgba(128,128,128,0.4)', borderRadius: 4, padding: 6 }}>
+          <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 6, padding: 6 }}>
             {matchingClasses.slice(0, MAX_LISTED_CLASSES).map(c => (
               <label key={c} style={{ display: 'block', fontWeight: 'normal' }}>
                 <input type="checkbox" checked={selectedClasses.includes(c)} onChange={() => toggle(selectedClasses, setSelectedClasses, c)} /> {c}
@@ -336,7 +336,7 @@ function AnnotationTaskCreationForm({ onTaskCreateAndRun, isActive, classRequest
                 <button className="button-secondary" onClick={() => setSelectedDeployments(deployments)} disabled={selectedDeployments.length === deployments.length}>Select all</button>
                 <button className="button-clear" onClick={() => setSelectedDeployments([])} disabled={selectedDeployments.length === 0}>Select none</button>
               </div>
-              <div style={{ maxHeight: 120, overflowY: 'auto', border: '1px solid rgba(128,128,128,0.4)', borderRadius: 4, padding: 6 }}>
+              <div style={{ maxHeight: 120, overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 6, padding: 6 }}>
                 {deployments.map(name => (
                   <label key={name} style={{ display: 'block', fontWeight: 'normal' }}>
                     <input type="checkbox" checked={selectedDeployments.includes(name)} onChange={() => toggle(selectedDeployments, setSelectedDeployments, name)} /> {name}

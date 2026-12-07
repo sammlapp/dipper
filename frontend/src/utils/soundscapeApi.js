@@ -1,4 +1,4 @@
-/** Backend calls of the Soundscape tab (see backend/project_api.py, "recordings"). */
+/** Backend calls of the Soundscape tab and the focus view of the Review tab (see backend/project_api.py, "recordings"). */
 import { getBackendUrl } from './backendConfig';
 
 async function post(path, body) {
@@ -24,12 +24,10 @@ async function getBinary(path, params) {
   return response.arrayBuffer();
 }
 
-export const createDetections = (threshold) => post('/project/detections/create', { threshold });
-
 export const listRecordings = ({ userId, deploymentId, offset, limit }) =>
   post('/project/recordings/list', { user_id: userId, deployment_id: deploymentId, offset, limit });
 
-/** `taskPath`: an annotation task whose clips of the recording are marked as candidates, or null. */
+/** The events of a recording: the clips of every annotation task. `taskPath`: the task being reviewed, whose clips are marked as candidates (null: none). */
 export const loadRecordingEvents = (recordingId, userId, taskPath) =>
   post('/project/recordings/events', { recording_id: recordingId, user_id: userId, task_path: taskPath });
 

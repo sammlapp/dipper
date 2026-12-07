@@ -1,9 +1,10 @@
 /**
  * Focus view of the Review tab: the clip of an annotation task that is open in the grid, shown on
- * the spectrogram of its recording among every detection of the project database (the layout of
- * the Soundscape tab). The task's clips of the recording are the candidates being reviewed;
- * previous / next / auto-advance go through the task's clips, and the other detections are the
- * backdrop. The Review tab owns the position in the task (`ReviewTab`); this connects it to the
+ * the spectrogram of its recording. The task's clips of the recording are the candidates being
+ * reviewed; previous / next / auto-advance go through the task's clips only. The putative
+ * detections of the project's other tasks (other species, other selections) are drawn too and
+ * can be edited, but are not stepped through, and there are no species widgets: the task is the
+ * unit of review. Reviewing everything of a recording, any species, is the Soundscape tab. The Review tab owns the position in the task (`ReviewTab`); this connects it to the
  * recording workspace.
  */
 import { useCallback, useRef, useState } from 'react';
@@ -18,11 +19,11 @@ const DEFAULT_PREFS = {
 /**
  * `task`: {path, id} of the open annotation task. `clip`: the task clip to show. `position` /
  * `total`: its place in the current bin. `progress`: {yes, no, uncertain, total} of the bin.
- * `step`, `stepBin`, `canStepBin`, `exit`, `onSync`: see RecordingReview. `flushRef` receives the
+ * `step`, `stepBin`, `canStepBin`, `exit`, `onSync`, `undoPrevious`: see RecordingReview. `flushRef` receives the
  * function that resolves when the recording's edits have been written.
  */
 export default function TaskFocus({
-  task, clip, position, total, progress, binLabel, step, stepBin, canStepBin, exit, onSync,
+  task, clip, position, total, progress, binLabel, step, stepBin, canStepBin, exit, onSync, undoPrevious,
   userId, projectClasses, spec, setSpec, isActive, flushRef,
 }) {
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
@@ -58,7 +59,7 @@ export default function TaskFocus({
           visible={visible}
           onReady={visible ? null : () => setShownRecording(recordingId)}
           task={{
-            ...task, clipId: stageClip.id, ...clipProps, canStepBin, stepBin, exit, onSync, step,
+            ...task, clipId: stageClip.id, ...clipProps, canStepBin, stepBin, exit, onSync, undoPrevious, step,
           }}
           projectClasses={projectClasses}
           headshots={headshots}

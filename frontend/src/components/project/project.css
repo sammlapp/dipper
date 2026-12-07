@@ -175,3 +175,6 @@ body.dark-mode .pj-root .pj-sc.cand { background-color: var(--pj-unc) !important
 .pj-maprow > span { min-width: 140px; font-family: ui-monospace, monospace; font-size: 12px; }
 .pj-warning { background: color-mix(in srgb, var(--pj-unc) 30%, var(--pj-panel)); border: 1px solid var(--pj-unc); border-left-width: 4px; border-radius: 6px; padding: 8px 12px; margin: 6px 0; font-size: 13px; }
 .pj-ok { background: color-mix(in srgb, var(--pj-yes) 22%, var(--pj-panel)); border: 1px solid var(--pj-yes); border-left-width: 4px; border-radius: 6px; padding: 6px 12px; margin: 6px 0; font-size: 13px; }
+.pj-maplist { max-height: 280px; overflow-y: auto; border: 1px solid var(--pj-line); border-radius: 6px; padding: 4px 8px; }
+.pj-maprow input { flex: 1; min-width: 160px; }
+.pj-maprow input.pj-invalid { border-color: #b3261e; }

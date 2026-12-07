@@ -29,7 +29,7 @@ export function SpeciesChips({ groups, colors, passes, thresholdOf, formatScore,
   );
 }
 
-/** Threshold of one class: histogram of its detections' scores, slider, jump to the best one, focus. */
+/** Threshold of one class: histogram of its clips' scores, slider, jump to the best one, focus. */
 export function ThresholdPopover({
   cls, anchor, color, events, range: [lo, hi], threshold, focused, formatScore,
   onThreshold, onJumpToTop, onToggleFocus, onClose,
@@ -69,7 +69,7 @@ export function ThresholdPopover({
       <input type="range" min={lo} max={hi} step={(hi - lo) / 100} value={threshold} onChange={(e) => onThreshold(+e.target.value)} />
       <div className="sc-axis sc-mono"><span>{formatScore(lo)}</span><span>score</span><span>{formatScore(hi)}</span></div>
       <div className="sc-summary">
-        <b>{above.length}</b> of {scored.length} detections above threshold · {reviewed} reviewed<br />
+        <b>{above.length}</b> of {scored.length} clips above threshold · {reviewed} reviewed<br />
         <span className="sc-muted">{scored.length - above.length} hidden from review and navigation</span>
       </div>
       <div className="sc-pbtns">

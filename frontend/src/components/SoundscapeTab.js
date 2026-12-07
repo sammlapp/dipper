@@ -1,8 +1,10 @@
 /**
- * Soundscape tab: review the detections of a recording on its spectrogram, one recording at a
- * time (the project's "focus" view; the grid in the Review tab reviews clips of an annotation
- * task). Shows every detection in the project database for the recording, not only those
- * assigned to a task, and saves the reviewer's annotations as they are made.
+ * Soundscape tab: review a recording on its spectrogram, one recording at a time, whatever the
+ * species. The events are the putative detections of the recording: the clips of every annotation
+ * task of the project (a task that selects all clips above a threshold fills it with everything
+ * the model found). The reviewer cycles through all of them, or one species ("focus"), and
+ * each annotation is saved as it is made, under the task its clip belongs to. The Review tab's
+ * focus view steps through one task's clips instead.
  */
 import {
   useCallback, useEffect, useMemo, useRef, useState,
@@ -10,9 +12,7 @@ import {
 import { useProjectContext } from '../hooks/useProject';
 import { getBackendUrl } from '../utils/backendConfig';
 import { readSpectrogramSettings, writeSpectrogramSettings } from '../utils/reviewSettings';
-import {
-  createDetections, fetchHeadshotUrls, listRecordings,
-} from '../utils/soundscapeApi';
+import { fetchHeadshotUrls, listRecordings } from '../utils/soundscapeApi';
 import { getUserId, setUserId } from '../utils/userId';
 import RecordingReview from './soundscape/RecordingReview';
 import './soundscape/soundscape.css';
@@ -33,40 +33,6 @@ function EmptyState({ title, children }) {
         {children}
       </div>
     </div>
-  );
-}
-
-function CreateDetections({ onCreated }) {
-  const [threshold, setThreshold] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const submit = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await createDetections(Number(threshold));
-      onCreated();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <p className="sc-muted">
-        The project has no detections yet. Detections are the scores at or above a threshold; this view shows all of
-        them, and each class gets its own review threshold. Choose a low one to keep more to look at.
-      </p>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <label>Detect scores ≥ <input type="text" inputMode="decimal" value={threshold} style={{ width: 70 }}
-          onChange={(e) => setThreshold(e.target.value)} /></label>
-        <button disabled={busy || threshold.trim() === '' || Number.isNaN(Number(threshold))} onClick={submit}>
-          {busy ? 'Creating…' : 'Create detections'}
-        </button>
-      </div>
-      {error && <p className="sc-err">{error}</p>}
-    </>
   );
 }
 
@@ -187,10 +153,15 @@ export default function SoundscapeTab({ isActive }) {
   if (listState !== 'ready') return <EmptyState title="Soundscape review"><p className="sc-muted">Loading recordings…</p></EmptyState>;
   if (items.length === 0) {
     return (
-      <EmptyState title="No recordings with detections">
-        {deploymentId === null ? <CreateDetections onCreated={loadList} /> : (
+      <EmptyState title="No putative detections yet">
+        {deploymentId === null ? (
+          <p className="sc-muted">
+            This view shows the clips of the project's annotation tasks, for any species. Create an annotation task in the
+            Annotation Tasks tab; for everything a model found, select all clips scoring at least a threshold, for all species.
+          </p>
+        ) : (
           <>
-            <p className="sc-muted">This deployment has no detections.</p>
+            <p className="sc-muted">No annotation task has clips in this deployment.</p>
             {navigation.filter}
           </>
         )}
