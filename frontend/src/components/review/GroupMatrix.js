@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef } from 'react';
 import { STATE_LABEL } from '../../utils/reviewTask';
 
 /**
- * Bins of the selected species: sites are columns and dates are rows, so the date bins of one
- * site stack in a column. An axis the task does not use collapses to a single row or column.
+ * Bins of the selected species: sites are rows and dates are columns, so the date bins of one
+ * site run along a row. An axis the task does not use collapses to a single row or column.
  */
 function GroupMatrix({ sites, dates, cellAt, current, onSelect, siteName }) {
   const hasSite = !(sites.length === 1 && sites[0] === '');
   const hasDate = !(dates.length === 1 && dates[0] === '');
   const wrapRef = useRef(null);
-  // Keep the current bin visible, clear of the pinned site header and date labels
+  // Keep the current bin visible, clear of the pinned date header and site labels
   useLayoutEffect(() => {
     const wrap = wrapRef.current, cell = wrap && wrap.querySelector('.rv-cell.cur');
     if (!cell) return;
@@ -24,24 +24,24 @@ function GroupMatrix({ sites, dates, cellAt, current, onSelect, siteName }) {
   return (
     <div className="rv-matrix" ref={wrapRef}>
       <table>
-        {hasSite && (
+        {hasDate && (
           <thead>
             <tr>
-              {hasDate && <th />}
-              {sites.map(site => <th key={site} title={site}>{siteName(site)}</th>)}
+              {hasSite && <th />}
+              {dates.map(date => <th key={date}>{date}</th>)}
             </tr>
           </thead>
         )}
         <tbody>
-          {dates.map(date => (
-            <tr key={date}>
-              {hasDate && <th className="row">{date}</th>}
-              {sites.map(site => {
+          {sites.map(site => (
+            <tr key={site}>
+              {hasSite && <th className="row" title={site}>{siteName(site)}</th>}
+              {dates.map(date => {
                 const { state, text } = cellAt(site, date);
                 const label = [siteName(site), date].filter(Boolean).join(' · ');
                 const isCurrent = site === current.site && date === current.date;
                 return (
-                  <td key={site}>
+                  <td key={date}>
                     <button
                       className={`rv-cell ${state}${isCurrent ? ' cur' : ''}`}
                       title={`${label}: ${STATE_LABEL[state]}`}
