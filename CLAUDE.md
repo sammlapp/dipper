@@ -138,6 +138,7 @@ dipper/
 - `POST /project/tasks/create`, `POST /project/tasks/load`, `POST /project/annotations/set` - Annotation tasks and annotations
 - `GET /clip` - Get audio clip/spectrogram (supports arbitrary start/end for context windows)
 - `POST /clips/batch` - Get multiple clips in one request
+- `GET /system/usage` - System-wide CPU / GPU load plus the share of Dipper's job processes (`backend/system_usage.py`; shown by `SystemUsageCard` in Settings, polled every 2 s). NVIDIA GPUs via `nvidia-smi` (utilization, memory, memory per Dipper process); Apple silicon via `ioreg` (system-wide only: macOS has no per-process GPU counter without root, so Dipper's GPU share is reported as unavailable). Tests: `tests/test_system_usage.py`.
 - `POST /review/load-task` - Load a plain annotation CSV (ReviewTab, legacy path)
 
 ## Important Patterns

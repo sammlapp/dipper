@@ -41,6 +41,7 @@ from io import BytesIO
 from scripts import scan_folder
 from scripts import load_scores
 from project_api import ProjectApi
+from system_usage import UsageMonitor
 
 import birdnames  # for taxonomy and naming conversions
 
@@ -1755,6 +1756,7 @@ class DipperServer:
         self._env_install_state = {"stage": "idle", "message": "", "error": None}
         # The open project (see project_db.py); owns the project database connection
         self.project_api = ProjectApi()
+        self.usage_monitor = UsageMonitor()
         self.app.on_shutdown.append(lambda app: self.project_api.close_current())
         # SongSpace worker processes, one per SongSpace folder (see _call_worker)
         self._ss_workers = {}
@@ -1885,6 +1887,7 @@ class DipperServer:
         self.app.router.add_get("/xeno-canto/search", self.xeno_canto_search)
         self.app.router.add_get("/xeno-canto/clip", self.xeno_canto_clip)
         self.app.router.add_get("/memory", self.memory_stats)
+        self.app.router.add_get("/system/usage", self.system_usage)
         self.app.router.add_get("/debug/log", self.download_debug_log)
 
     async def xeno_canto_search(self, request):
@@ -2438,6 +2441,23 @@ class DipperServer:
                 {"error": "psutil not installed; run: cd backend && uv sync"}, status=501
             )
         except Exception as e:
+            return web.json_response({"error": str(e)}, status=500)
+
+    def _dipper_root_pids(self):
+        """PIDs of the ML job scripts and SongSpace workers that are still running."""
+        processes = [job["process"] for job in self.running_jobs.values()]
+        processes += list(self._ss_workers.values())
+        return [p.pid for p in processes if p.poll() is None]
+
+    async def system_usage(self, request):
+        """System-wide CPU / GPU load and the share used by Dipper's processes."""
+        try:
+            pids = self._dipper_root_pids()
+            loop = asyncio.get_running_loop()
+            usage = await loop.run_in_executor(None, self.usage_monitor.sample, pids)
+            return web.json_response(usage)
+        except Exception as e:
+            logger.error(f"Error sampling system usage: {e}")
             return web.json_response({"error": str(e)}, status=500)
 
     # Config Management Routes
@@ -3560,7 +3580,7 @@ class DipperServer:
     async def start_server(self):
         """Start the HTTP server"""
         # Suppress access log noise from high-frequency polling endpoints
-        _SILENT_PATHS = {"/env/install/status", "/memory", "/health"}
+        _SILENT_PATHS = {"/env/install/status", "/memory", "/health", "/system/usage"}
 
         class _QuietAccessLogger(logging.Logger):
             def info(self, msg, *args, **kwargs):

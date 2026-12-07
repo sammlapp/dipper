@@ -28,6 +28,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { useBackendUrl } from '../hooks/useBackendUrl';
+import SystemUsageCard from './SystemUsageCard';
 
 function SettingsTab({ onEnvReady }) {
   const [maxConcurrentTasks, setMaxConcurrentTasks] = useState(1);
@@ -328,6 +329,8 @@ function SettingsTab({ onEnvReady }) {
           </FormGroup>
         </CardContent>
       </Card>
+
+      <SystemUsageCard />
 
       <Card sx={{ mb: 3 }}>
         <CardContent>
