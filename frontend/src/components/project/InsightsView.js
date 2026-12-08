@@ -194,7 +194,7 @@ function ThresholdField({ detection }) {
   );
 }
 
-export default function InsightsView({ userIdField, detection, isActive, dashboard, species, classes, onCreateTask, onAddLocations }) {
+export default function InsightsView({ userIdField, detection, isActive, dashboard, species, classes, onCreateTask, onOpenRecording, onAddLocations }) {
   const threshold = detection.threshold;
   const [selectedSpecies, setSelectedSpecies] = useState(null);
   const [selectedSiteId, setSelectedSiteId] = useState(null);
@@ -217,7 +217,7 @@ export default function InsightsView({ userIdField, detection, isActive, dashboa
       </div>
       <SpeciesSidePanel isActive={isActive} threshold={threshold} classes={classes} summaries={summaries} headshots={headshots} requestHeadshots={requestHeadshots}
         selected={selectedSpecies} onSelect={setSelectedSpecies} selectedSiteId={selectedSiteId} onSelectSite={setSelectedSiteId}
-        deployments={dashboard.deployments} onCreateTask={onCreateTask} />
+        deployments={dashboard.deployments} onCreateTask={onCreateTask} onOpenRecording={onOpenRecording} />
     </div>
   );
 }

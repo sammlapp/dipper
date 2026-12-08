@@ -172,12 +172,12 @@ function OpenProjectPanel() {
   );
 }
 
-function ProjectTab({ isActive, onCreateTask, onNewAnnotationTask, mlEnvReady, onTaskCreate, onTaskCreateAndRun }) {
+function ProjectTab({ isActive, onCreateTask, onNewAnnotationTask, onOpenRecording, mlEnvReady, onTaskCreate, onTaskCreateAndRun }) {
   const { project, ready } = useProjectContext();
   const [mode, setMode] = useState('open'); // 'open' | 'create' (only used when no project is open)
 
   if (!ready) return <div className="loading-message">Connecting to the backend…</div>;
-  if (project) return <ProjectOverview isActive={isActive} onCreateTask={onCreateTask} onNewAnnotationTask={onNewAnnotationTask}
+  if (project) return <ProjectOverview isActive={isActive} onCreateTask={onCreateTask} onNewAnnotationTask={onNewAnnotationTask} onOpenRecording={onOpenRecording}
     mlEnvReady={mlEnvReady} onTaskCreate={onTaskCreate} onTaskCreateAndRun={onTaskCreateAndRun} />;
 
   return (

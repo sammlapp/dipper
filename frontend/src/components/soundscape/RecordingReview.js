@@ -211,9 +211,17 @@ function Workspace({
     if (task) return;
     if (enteredRef.current) return;
     enteredRef.current = true;
+    if (entry.time !== undefined) {
+      // Opened at a time: the event there (the closest start if several), else just show that time
+      const here = navList.filter(e => e.t0 <= entry.time && entry.time < e.t1);
+      const nearest = here.sort((a, b) => Math.abs(a.t0 - entry.time) - Math.abs(b.t0 - entry.time))[0];
+      if (nearest) select(nearest.key);
+      else { select(null); setView(entry.time); setCursorT(entry.time); }
+      return;
+    }
     const first = entry === 'last' ? navList[navList.length - 1] : navList[0];
     select(first ? first.key : null);
-  }, [entry, navList, select]);
+  }, [entry, navList, select, setView]);
   // A task shows the event of its current clip
   useEffect(() => {
     if (!task) return;
@@ -434,8 +442,8 @@ function Workspace({
           <button title="Zoom in" onClick={() => { const c = view.t + view.len / 2, len = [...zoomSteps].reverse().find(z => z < view.len - 0.01) ?? Math.min(MIN_VIEW_SECONDS, duration); setView(c - len / 2, len); }}>+</button>
           <div className="sc-sep" />
           <span className="sc-segctl" title="How events are drawn on the spectrogram">
-            <button className={prefs.mode === 'time' ? 'sc-on' : ''} onClick={() => setPrefs(p => ({ ...p, mode: 'time' }))}>Time only</button>
-            <button className={prefs.mode === 'box' ? 'sc-on' : ''} onClick={() => setPrefs(p => ({ ...p, mode: 'box' }))}>Time–frequency</button>
+            <button className={prefs.mode === 'time' ? 'sc-on' : ''} onClick={() => setPrefs(p => ({ ...p, mode: 'time' }))}>Time</button>
+            <button className={prefs.mode === 'box' ? 'sc-on' : ''} onClick={() => setPrefs(p => ({ ...p, mode: 'box' }))}>Bbox</button>
           </span>
           <label><input type="checkbox" checked={prefs.showTags} onChange={(e) => setPrefs(p => ({ ...p, showTags: e.target.checked }))} /> Tags</label>
           <label><input type="checkbox" checked={prefs.autoAdvance} onChange={(e) => setPrefs(p => ({ ...p, autoAdvance: e.target.checked }))} /> Auto-advance</label>

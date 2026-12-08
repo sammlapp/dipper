@@ -109,6 +109,7 @@ function App() {
   const projectState = useProject();
   const [activeTab, setActiveTab] = useState('project');
   const [reviewTaskRequest, setReviewTaskRequest] = useState(null); // {path, ts}
+  const [soundscapeRequest, setSoundscapeRequest] = useState(null); // {recordingId, time, item, ts}
   const [taskClassRequest, setTaskClassRequest] = useState(null); // {classes, ts}
   const [currentTask, setCurrentTask] = useState(null);
   const [runningTasks, setRunningTasks] = useState([]);
@@ -213,6 +214,12 @@ function App() {
   const handleOpenTask = (taskPath) => {
     setReviewTaskRequest({ path: taskPath, ts: Date.now() });
     setActiveTab('review');
+  };
+
+  // Open a recording of the project in the Soundscape tab at a time ({recordingId, time, item})
+  const handleOpenRecording = (request) => {
+    setSoundscapeRequest({ ...request, ts: Date.now() });
+    setActiveTab('soundscape');
   };
 
   // Open the New Annotation Task wizard, with the class chosen on the Project page (null: none)
@@ -346,7 +353,7 @@ function App() {
       }}>
         {/* Keep all tabs mounted to preserve state - only hide/show with CSS */}
         <div className="tab-content" style={{ display: activeTab === 'project' ? 'block' : 'none' }}>
-          <ProjectTab isActive={activeTab === 'project'} onCreateTask={handleCreateTaskFor} onNewAnnotationTask={() => handleCreateTaskFor(null)}
+          <ProjectTab isActive={activeTab === 'project'} onCreateTask={handleCreateTaskFor} onNewAnnotationTask={() => handleCreateTaskFor(null)} onOpenRecording={handleOpenRecording}
             mlEnvReady={envReady} onTaskCreate={handleTaskCreate} onTaskCreateAndRun={handleTaskCreateAndRun} />
         </div>
 
@@ -378,7 +385,7 @@ function App() {
         </div>
 
         <div style={{ display: activeTab === 'soundscape' ? 'block' : 'none' }}>
-          <SoundscapeTab isActive={activeTab === 'soundscape'} />
+          <SoundscapeTab isActive={activeTab === 'soundscape'} openRequest={soundscapeRequest} />
         </div>
 
         {ENABLE_SONGSPACE && (

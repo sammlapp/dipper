@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AnnotationCard from '../AnnotationCard';
 import { SpeciesShot, StateChip, Tile } from './common';
 import { fetchClip, fetchSpeciesDetail } from '../../utils/projectApi';
 import { formatCount } from '../../utils/format';
@@ -10,7 +11,7 @@ const BEST_CLIP_COUNT = 5;
 const stateOf = (summary) => (summary ? summary.state : 'none');
 
 /** The class list (default: detected classes) or, once one is chosen, its detail. */
-export default function SpeciesSidePanel({ isActive, threshold, classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
+export default function SpeciesSidePanel({ isActive, threshold, classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask, onOpenRecording }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('detected');
   const [cursor, setCursor] = useState(0);
@@ -49,12 +50,17 @@ export default function SpeciesSidePanel({ isActive, threshold, classes, summari
     return () => document.removeEventListener('keydown', onKey);
   }, [isActive, selected, onSelect]);
 
-  if (selected) {
+  const summary = summaries.find(s => s.name === selected);
+  const loaded = useSpeciesDetail(selected, threshold, summary);
+
+  // The list stays up until the species' detail (including its first clip) is ready, so the panel appears complete.
+  if (selected && loaded) {
     return (
       <SpeciesDetail
-        threshold={threshold} name={selected} summary={summaries.find(s => s.name === selected)} headshotUrl={headshots[selected]}
+        detail={loaded.detail} error={loaded.error}
+        threshold={threshold} name={selected} summary={summary} headshotUrl={headshots[selected]}
         onBack={() => onSelect(null)} onSelectSite={onSelectSite} selectedSiteId={selectedSiteId}
-        deployments={deployments} onCreateTask={onCreateTask}
+        deployments={deployments} onCreateTask={onCreateTask} onOpenRecording={onOpenRecording}
       />
     );
   }
@@ -98,20 +104,32 @@ export default function SpeciesSidePanel({ isActive, threshold, classes, summari
   );
 }
 
-function SpeciesDetail({ threshold, name, summary, headshotUrl, onBack, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState('');
-  const [log, setLog] = useState(true);
+/** Detail of the selected class plus its first best clip. `null` until that class has loaded (or failed). */
+function useSpeciesDetail(name, threshold, summary) {
+  const [loaded, setLoaded] = useState(null);
 
   useEffect(() => {
+    if (!name) { setLoaded(null); return undefined; }
     let cancelled = false;
-    setDetail(null); setError('');
-    if (threshold === null) { setError('Enter a detection threshold on the Insights page to see this species.'); return undefined; }
+    if (threshold === null) {
+      setLoaded({ name, detail: null, error: 'Enter a detection threshold on the Insights page to see this species.' });
+      return undefined;
+    }
     fetchSpeciesDetail(name, threshold)
-      .then(data => { if (!cancelled) setDetail(data); })
-      .catch(err => { if (!cancelled) setError(err.message); });
+      .then(async data => {
+        const first = data.best_clips[0];
+        const firstClip = first ? await fetchClip(first.filename, first.start_time, first.end_time) : null;
+        if (!cancelled) setLoaded({ name, detail: { ...data, firstClip }, error: '' });
+      })
+      .catch(err => { if (!cancelled) setLoaded({ name, detail: null, error: err.message }); });
     return () => { cancelled = true; };
   }, [name, threshold, summary?.annotated, summary?.clips_above]);
+
+  return loaded?.name === name ? loaded : null;
+}
+
+function SpeciesDetail({ detail, error, threshold, name, summary, headshotUrl, onBack, onSelectSite, selectedSiteId, deployments, onCreateTask, onOpenRecording }) {
+  const [log, setLog] = useState(true);
 
   const state = stateOf(summary);
   const deploymentName = (id) => deployments.find(d => d.id === id)?.name ?? String(id);
@@ -133,8 +151,7 @@ function SpeciesDetail({ threshold, name, summary, headshotUrl, onBack, onSelect
               : `No clip scored ≥ ${threshold}`}</div></div>
         </div>
         {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
-        {!detail && !error && <div className="pj-muted" style={{ marginTop: 16 }}>Loading…</div>}
-        {detail && <BestClips clips={detail.best_clips} />}
+        {detail && <BestClips clips={detail.best_clips} firstClip={detail.firstClip} onOpenRecording={onOpenRecording} />}
         {summary && <div className="pj-stats">
           <Tile value={formatCount(summary.clips_above)} label={`clips ≥ ${threshold}`} />
           <Tile value={<>{summary.sites_confirmed}<span className="pj-muted" style={{ fontSize: 14 }}> / {summary.sites_detected}</span></>} label="sites confirmed / detected" />
@@ -166,48 +183,48 @@ function SpeciesDetail({ threshold, name, summary, headshotUrl, onBack, onSelect
   );
 }
 
-/** The best clips of a class (labeled-yes first): spectrogram, play button, details. */
-function BestClips({ clips }) {
+/** The best clips of a class (labeled-yes first): the Review tab's click-to-play card, with a button to open the recording in the Soundscape tab. */
+function BestClips({ clips, firstClip, onOpenRecording }) {
   const [k, setK] = useState(0);
-  const [clip, setClip] = useState(null);
+  const [clip, setClip] = useState(firstClip);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const audioRef = useRef(null);
-  const [playing, setPlaying] = useState(false);
   const current = clips[k % Math.max(1, clips.length)];
 
   useEffect(() => {
     if (!current) return undefined;
+    if (k === 0 && firstClip) return undefined;  // already fetched with the species detail
     let cancelled = false;
     // The previous clip stays on screen until the next one arrives, so the panel does not collapse and re-expand.
-    setLoading(true); setError(''); setPlaying(false);
+    setError('');
     fetchClip(current.filename, current.start_time, current.end_time)
-      .then(result => { if (!cancelled) { setClip(result); setLoading(false); } })
-      .catch(err => { if (!cancelled) { setError(err.message); setLoading(false); } });
-    return () => { cancelled = true; audioRef.current?.pause(); };
+      .then(result => { if (!cancelled) setClip(result); })
+      .catch(err => { if (!cancelled) setError(err.message); });
+    return () => { cancelled = true; };
   }, [current?.recording_id, current?.start_time]);
 
   if (!current) return <div className="pj-muted" style={{ margin: '16px 0', padding: 14, border: '1px dashed var(--pj-line)', borderRadius: 8 }}>Nothing detected above the display threshold. Run inference on more audio, or create a task from lower-scoring clips.</div>;
 
-  const play = () => {
-    audioRef.current?.pause();
-    audioRef.current = new Audio(`data:audio/wav;base64,${clip.audio_base64}`);
-    audioRef.current.onended = () => setPlaying(false);
-    audioRef.current.play();
-    setPlaying(true);
-  };
   const shown = Math.min(clips.length, BEST_CLIP_COUNT);
+  const clipData = { ...clip, file: current.filename, start_time: current.start_time, end_time: current.end_time, annotation: current.label };
   return (
     <>
       <div className="pj-h4">{current.label === 'yes' ? 'Highest-scoring confirmed detection' : 'Highest-scoring detection (not yet confirmed)'}<div className="pj-grow" />
         {shown > 1 && <button className="pj-link" style={{ textTransform: 'none', letterSpacing: 0 }} onClick={() => setK(k + 1)}>next › {(k % shown) + 1}/{shown}</button>}</div>
-      <div className="pj-spec">
-        {clip?.spectrogram_base64 && <img alt="" style={{ opacity: loading ? 0.5 : 1 }} src={`data:image/png;base64,${clip.spectrogram_base64}`} />}
-        {!clip && !error && <div className="pj-muted" style={{ padding: 20 }}>Loading clip…</div>}
-        {error && <div className="error-message" style={{ margin: 8 }}>{error}</div>}
+      <div className="rv-root" style={{ background: 'none' }}>
+        <AnnotationCard
+          key={k}
+          clipData={clipData}
+          annotationColumn="annotation"
+          showFileName={false}
+          showBinaryControls={false}
+          onOpenFocus={() => onOpenRecording({
+            recordingId: current.recording_id, time: current.start_time,
+            item: { id: current.recording_id, filename: current.filename, datetime: current.datetime, deployment: current.deployment, detections: 0, annotations: 0 },
+          })}
+        />
       </div>
+      {error && <div className="error-message" style={{ marginTop: 8 }}>{error}</div>}
       <div className="pj-row" style={{ marginTop: 8, fontSize: 12.5 }}>
-        <button onClick={play} disabled={!clip?.audio_base64 || playing || loading} style={{ whiteSpace: 'nowrap' }}>▶ Play</button>
         <span className="pj-mono">score <b>{current.score.toFixed(2)}</b></span>
         <span className="pj-muted pj-grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.deployment}{current.datetime && ` · ${current.datetime.slice(0, 16).replace('T', ' ')}`}</span>
       </div>

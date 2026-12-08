@@ -10,7 +10,7 @@ import ModelRunDialog from '../ModelRunDialog';
 import './project.css';
 
 /** The open project: description, species and site insights, and imports. */
-export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotationTask, mlEnvReady, onTaskCreate, onTaskCreateAndRun }) {
+export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotationTask, onOpenRecording, mlEnvReady, onTaskCreate, onTaskCreateAndRun }) {
   const { project, closeProject } = useProjectContext();
   const [userId, setUserIdState] = useState(getUserId);
   const [view, setView] = useState('insights');
@@ -36,7 +36,7 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
   else if (!dashboard) body = <div className="loading-message">Loading project summary…</div>;
   else if (view === 'insights') {
     userIdInInsights = true;
-    body = <InsightsView userIdField={userIdField} detection={detection} isActive={isActive} dashboard={dashboard} species={species} classes={project.class_labels} onCreateTask={onCreateTask}
+    body = <InsightsView userIdField={userIdField} detection={detection} isActive={isActive} dashboard={dashboard} species={species} classes={project.class_labels} onCreateTask={onCreateTask} onOpenRecording={onOpenRecording}
       onAddLocations={() => { setImportKind('site_metadata'); setView('import'); }} />;
   }
 

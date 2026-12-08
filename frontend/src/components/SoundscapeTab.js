@@ -36,7 +36,11 @@ function EmptyState({ title, children }) {
   );
 }
 
-export default function SoundscapeTab({ isActive }) {
+/**
+ * `openRequest` ({recordingId, time, item, ts}) opens one recording at a time. A recording without
+ * clips in any task is not in the list: the request's `item` is put at the front of it.
+ */
+export default function SoundscapeTab({ isActive, openRequest }) {
   const { project } = useProjectContext();
   const [userId, setUserIdState] = useState(getUserId);
   const [draftUser, setDraftUser] = useState('');
@@ -59,6 +63,8 @@ export default function SoundscapeTab({ isActive }) {
     mode: 'time', viewLen: 10, bottomH: 240, showTags: true, autoAdvance: true, onlyUnreviewed: false, focusCls: null,
   });
   const flushRef = useRef(null);
+  const pendingRequest = useRef(null); // the list is loaded on activation; it opens this recording
+  useEffect(() => { if (openRequest) pendingRequest.current = openRequest; }, [openRequest]);
 
   // The grid view shares the spectrogram settings: pick up changes made there
   useEffect(() => { if (isActive) setSpecState(toSpec(readSpectrogramSettings())); }, [isActive]);
@@ -73,10 +79,14 @@ export default function SoundscapeTab({ isActive }) {
     setListState('loading');
     try {
       const data = await listRecordings({ userId, deploymentId, offset: 0, limit: LIST_LIMIT });
-      setItems(data.recordings);
-      setTotal(data.total);
-      setIndex(0);
-      setEntry('first');
+      const request = pendingRequest.current;
+      pendingRequest.current = null;
+      let recordings = data.recordings, at = recordings.findIndex(r => request && r.id === request.recordingId);
+      if (request && at < 0) { recordings = [request.item, ...recordings]; at = 0; }
+      setItems(recordings);
+      setTotal(data.total + (recordings.length - data.recordings.length));
+      setIndex(Math.max(at, 0));
+      setEntry(request ? { time: request.time } : 'first');
       setListState('ready');
     } catch (err) {
       setListError(err.message);
