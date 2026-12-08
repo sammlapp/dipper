@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Divider, Drawer, IconButton, ListSubheader, Menu, MenuItem } from '@mui/material';
+import { Divider, Drawer, IconButton, ListSubheader, Menu, MenuItem, Tooltip } from '@mui/material';
 import {
   BarChart as BarChartIcon,
   Cancel as CancelIcon,
@@ -13,6 +13,7 @@ import {
   FolderOpen as FolderOpenIcon,
   Comment as CommentIcon,
   HelpOutline as HelpOutlineIcon,
+  InfoOutlined as InfoOutlinedIcon,
   Keyboard as KeyboardIcon,
   LightMode as LightModeIcon,
   Menu as MenuIcon,
@@ -1275,10 +1276,18 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
               autoSaveEnabled ? <SyncIcon fontSize="small" /> : <SyncDisabledIcon fontSize="small" />, { active: autoSaveEnabled, disabled: !hasData })}
             {hasData && !usesDb && (
               <div className="save-status-indicator">
-                <span title={store.dirty ? 'Unsaved changes' : 'All changes saved'}>
+                <span className="save-status-icon" title={store.dirty ? 'Unsaved changes' : 'All changes saved'}>
                   {store.dirty ? <EditIcon fontSize="small" className="unsaved" /> : <CheckCircleIcon fontSize="small" className="saved" />}
                 </span>
                 {store.dirty && <span className="unsaved-label">Unsaved changes</span>}
+                <Tooltip
+                  arrow
+                  title={`Annotations are being saved to ${store.savePath ? basename(store.savePath) : 'a CSV file'}, not to a project database. They do not appear in the project's progress or exports until the CSV is imported into the project.`}
+                >
+                  <span className="csv-mode-alert" tabIndex={0} aria-label="Annotations are saved to a CSV file, not the project database">
+                    <InfoOutlinedIcon fontSize="small" />
+                  </span>
+                </Tooltip>
               </div>
             )}
           </div>

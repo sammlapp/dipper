@@ -4311,6 +4311,17 @@ body.dark-mode .react-select__placeholder {
   white-space: nowrap;
 }
 
+.save-status-indicator .save-status-icon {
+  display: inline-flex;
+}
+
+.save-status-indicator .csv-mode-alert {
+  display: inline-flex;
+  margin-left: 0.35rem;
+  color: #f59e0b;
+  cursor: help;
+}
+
 /* Bulk Annotation Controls in Toolbar */
 .toolbar-bulk-controls {
   display: flex;
