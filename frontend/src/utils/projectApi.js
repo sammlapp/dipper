@@ -2,9 +2,6 @@
 import { getBackendUrl } from './backendConfig';
 import { readSpectrogramSettings } from './reviewSettings';
 
-/** Clips scoring at least this count as detections on the Project page. */
-export const DETECTION_THRESHOLD = 0.5;
-
 const CLIP_IMAGE_WIDTH = 600;
 const CLIP_IMAGE_HEIGHT = 240;
 

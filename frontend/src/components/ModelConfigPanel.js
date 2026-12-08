@@ -7,6 +7,7 @@ import L from 'leaflet';
 import HelpIcon from './HelpIcon';
 import { selectFolder, selectTextFiles, selectModelFiles, saveFile, writeFile, readFile } from '../utils/fileOperations';
 import { getBackendUrl } from '../utils/backendConfig';
+import { SCORE_SCALE_LABELS, classColumn, useSupportedModels } from '../utils/supportedModels';
 
 // Fix leaflet default marker icon (broken by webpack)
 delete L.Icon.Default.prototype._getIconUrl;
@@ -22,22 +23,9 @@ function MapClickHandler({ onMapClick }) {
   return null;
 }
 
-// Which field in a species object is the class label string for each classifier (mirrors geomodel.MODEL_CLASS_COL)
-const MODEL_CLASS_COL = {
-    "BirdNET": "composite",  
-    "Perch": "ebird_code",
-    "Perch2": "scientific_name",
-    "Perch2LiteRT": "scientific_name",
-    "Perch2ONNX": "scientific_name",
-    "BirdSetConvNeXT": "ebird_code",
-    "BirdSetEfficientNetB1": "ebird_code",
-    "HawkEars": "common_name",
-    "HawkEars_Low_Band": "common_name",
-}
-
 // Flatten a selected_species object array to a string[] of class labels for the given model
-export function flattenSpeciesForConfig(selected_species, model) {
-  const col = MODEL_CLASS_COL[model] || 'scientific_name';
+export function flattenSpeciesForConfig(models, selected_species, model) {
+  const col = classColumn(models, model);
   return selected_species.map(s => s[col] || s.scientific_name);
 }
 
@@ -64,6 +52,7 @@ const RUGR_CWT_DEFAULTS = {
 export const DEFAULT_MODEL_CONFIG = {
   model_source: 'bmz',
   model: 'Perch2',
+  score_scale: null, // only chosen for a local model file; the other sources are in the supported models table
   species_filter: {
     selected_species: [], // [{ebird_code, scientific_name, common_name, probability}]
   },
@@ -100,6 +89,7 @@ export const DEFAULT_MODEL_CONFIG = {
  * DEFAULT_MODEL_CONFIG and `setConfig` is a React state setter for it.
  */
 function ModelConfigPanel({ config, setConfig }) {
+  const { models, error: modelsError } = useSupportedModels();
   // Species filter UI state (not persisted to config)
   const [geoLat, setGeoLat] = useState('');
   const [geoLon, setGeoLon] = useState('');
@@ -175,7 +165,7 @@ function ModelConfigPanel({ config, setConfig }) {
   };
 
   // The canonical identity key for a species object is the model's native label field.
-  const modelKeyField = MODEL_CLASS_COL[config.model] || 'scientific_name';
+  const modelKeyField = models && config.model_source === 'bmz' ? classColumn(models, config.model) : null;
 
   const getSpeciesKey = (sp) => sp[modelKeyField] || sp.scientific_name || sp.common_name || sp.ebird_code || '';
 
@@ -258,6 +248,9 @@ function ModelConfigPanel({ config, setConfig }) {
   };
 
 
+  if (modelsError) return <div className="error-message">Could not load the supported models: {modelsError}</div>;
+  if (!models) return <div className="loading-message">Loading models…</div>;
+
   return (
           <div className="form-grid inference-tab-grid">
             {/* Model Source Selection */}
@@ -267,28 +260,28 @@ function ModelConfigPanel({ config, setConfig }) {
                 <button
                   type="button"
                   className={`segment ${config.model_source === 'bmz' ? 'active' : ''}`}
-                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'bmz', model: 'Perch2' }))}
+                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'bmz', model: 'Perch2', score_scale: null }))}
                 >
                   Bioacoustics Model Zoo
                 </button>
                 <button
                   type="button"
                   className={`segment ${config.model_source === 'local_file' ? 'active' : ''}`}
-                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'local_file', model: '' }))}
+                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'local_file', model: '', score_scale: null }))}
                 >
                   Local Model File
                 </button>
                 <button
                   type="button"
                   className={`segment ${config.model_source === 'ribbit' ? 'active' : ''}`}
-                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'ribbit', model: 'ribbit' }))}
+                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'ribbit', model: 'ribbit', score_scale: null }))}
                 >
                   RIBBIT
                 </button>
                 <button
                   type="button"
                   className={`segment ${config.model_source === 'cwt_detector' ? 'active' : ''}`}
-                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'cwt_detector', model: 'cwt_detector' }))}
+                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'cwt_detector', model: 'cwt_detector', score_scale: null }))}
                 >
                   CWT Detector
                 </button>
@@ -730,6 +723,14 @@ function ModelConfigPanel({ config, setConfig }) {
                   </div>
                   {config.model && <span className="selected-path">{basename(config.model)}</span>}
                 </div>
+                <label style={{ marginTop: 8 }}>Model scores</label>
+                <select value={config.score_scale || ''} onChange={(e) => setConfig(prev => ({ ...prev, score_scale: e.target.value || null }))}>
+                  <option value="">Select the scale of the model's scores…</option>
+                  {Object.entries(SCORE_SCALE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                <small style={{ display: 'block', color: 'var(--medium-gray)' }}>
+                  Used to suggest a score threshold (for example when creating annotation tasks). It cannot be changed after the project is created.
+                </small>
               </div>
             )}
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getUserId, setUserId } from '../../utils/userId';
 import { useProjectContext } from '../../hooks/useProject';
 import { useProjectSummary } from '../../hooks/useProjectSummary';
+import { useDetectionThreshold } from '../../hooks/useDetectionThreshold';
 import HelpIcon from '../HelpIcon';
 import InsightsView from './InsightsView';
 import ImportView from './ImportView';
@@ -15,7 +16,8 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
   const [view, setView] = useState('insights');
   const [importKind, setImportKind] = useState(null);
   const [modelRun, setModelRun] = useState(false);
-  const { dashboard, species, error, refresh } = useProjectSummary({ isActive, userId });
+  const detection = useDetectionThreshold(project);
+  const { dashboard, species, error, refresh } = useProjectSummary({ isActive, userId, threshold: detection.ready ? detection.threshold : undefined });
   const modelName = project.model_config.model_source === 'bmz' || project.model_config.model_source === 'local_file'
     ? project.model_config.model
     : project.model_config.model_source;
@@ -34,7 +36,7 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
   else if (!dashboard) body = <div className="loading-message">Loading project summary…</div>;
   else if (view === 'insights') {
     userIdInInsights = true;
-    body = <InsightsView userIdField={userIdField} isActive={isActive} dashboard={dashboard} species={species} classes={project.class_labels} onCreateTask={onCreateTask}
+    body = <InsightsView userIdField={userIdField} detection={detection} isActive={isActive} dashboard={dashboard} species={species} classes={project.class_labels} onCreateTask={onCreateTask}
       onAddLocations={() => { setImportKind('site_metadata'); setView('import'); }} />;
   }
 

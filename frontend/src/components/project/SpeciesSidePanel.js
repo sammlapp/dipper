@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SpeciesShot, StateChip, Tile } from './common';
-import { DETECTION_THRESHOLD, fetchClip, fetchSpeciesDetail } from '../../utils/projectApi';
+import { fetchClip, fetchSpeciesDetail } from '../../utils/projectApi';
 import { formatCount } from '../../utils/format';
 
 const FILTERS = [['detected', 'Detected'], ['confirmed', 'Confirmed'], ['candidate', 'Unconfirmed'], ['all', 'All classes']];
@@ -10,7 +10,7 @@ const BEST_CLIP_COUNT = 5;
 const stateOf = (summary) => (summary ? summary.state : 'none');
 
 /** The class list (default: detected classes) or, once one is chosen, its detail. */
-export default function SpeciesSidePanel({ isActive, classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
+export default function SpeciesSidePanel({ isActive, threshold, classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('detected');
   const [cursor, setCursor] = useState(0);
@@ -52,7 +52,7 @@ export default function SpeciesSidePanel({ isActive, classes, summaries, headsho
   if (selected) {
     return (
       <SpeciesDetail
-        name={selected} summary={summaries.find(s => s.name === selected)} headshotUrl={headshots[selected]}
+        threshold={threshold} name={selected} summary={summaries.find(s => s.name === selected)} headshotUrl={headshots[selected]}
         onBack={() => onSelect(null)} onSelectSite={onSelectSite} selectedSiteId={selectedSiteId}
         deployments={deployments} onCreateTask={onCreateTask}
       />
@@ -80,7 +80,7 @@ export default function SpeciesSidePanel({ isActive, classes, summaries, headsho
         </div>
       </div>
       <div className="pj-scroll" onScroll={onScroll}>
-        <div className="pj-li th"><span /><span>Species</span><span style={{ textAlign: 'right' }}>Sites</span><span style={{ textAlign: 'right' }}>Clips ≥ {DETECTION_THRESHOLD}</span></div>
+        <div className="pj-li th"><span /><span>Species</span><span style={{ textAlign: 'right' }}>Sites</span><span style={{ textAlign: 'right' }}>Clips ≥ {threshold}</span></div>
         {visible.map(({ name, summary }, i) => (
           <button key={name} className={`pj-li${summary ? '' : ' faded'}${i === cursor ? ' cursor' : ''}`} onClick={() => onSelect(name)}>
             <SpeciesShot name={name} headshotUrl={headshots[name]} />
@@ -92,13 +92,13 @@ export default function SpeciesSidePanel({ isActive, classes, summaries, headsho
           </button>
         ))}
         {rows.length === 0 && <div className="pj-muted" style={{ padding: 16 }}>{summaries.length === 0 && filter !== 'all' ? 'No class has a clip scoring above the threshold yet.' : 'No species match.'}</div>}
-        <div className="pj-muted" style={{ fontSize: 11.5, padding: '10px 16px' }}>Sites = confirmed / detected (a clip scoring ≥ {DETECTION_THRESHOLD}). Showing {visible.length} of {rows.length}.</div>
+        <div className="pj-muted" style={{ fontSize: 11.5, padding: '10px 16px' }}>Sites = confirmed / detected (a clip scoring ≥ {threshold}). Showing {visible.length} of {rows.length}.</div>
       </div>
     </aside>
   );
 }
 
-function SpeciesDetail({ name, summary, headshotUrl, onBack, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
+function SpeciesDetail({ threshold, name, summary, headshotUrl, onBack, onSelectSite, selectedSiteId, deployments, onCreateTask }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [log, setLog] = useState(true);
@@ -106,11 +106,12 @@ function SpeciesDetail({ name, summary, headshotUrl, onBack, onSelectSite, selec
   useEffect(() => {
     let cancelled = false;
     setDetail(null); setError('');
-    fetchSpeciesDetail(name, DETECTION_THRESHOLD)
+    if (threshold === null) { setError('Enter a detection threshold on the Insights page to see this species.'); return undefined; }
+    fetchSpeciesDetail(name, threshold)
       .then(data => { if (!cancelled) setDetail(data); })
       .catch(err => { if (!cancelled) setError(err.message); });
     return () => { cancelled = true; };
-  }, [name, summary?.annotated, summary?.clips_above]);
+  }, [name, threshold, summary?.annotated, summary?.clips_above]);
 
   const state = stateOf(summary);
   const deploymentName = (id) => deployments.find(d => d.id === id)?.name ?? String(id);
@@ -129,13 +130,13 @@ function SpeciesDetail({ name, summary, headshotUrl, onBack, onSelectSite, selec
             <div style={{ marginTop: 6 }}><StateChip state={state} /></div>
             <div className="pj-muted" style={{ fontSize: 12.5, marginTop: 6 }}>{summary
               ? `${summary.sites_confirmed} of ${deployments.length} sites confirmed · ${summary.sites_detected} detected`
-              : `No clip scored ≥ ${DETECTION_THRESHOLD}`}</div></div>
+              : `No clip scored ≥ ${threshold}`}</div></div>
         </div>
         {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
         {!detail && !error && <div className="pj-muted" style={{ marginTop: 16 }}>Loading…</div>}
         {detail && <BestClips clips={detail.best_clips} />}
         {summary && <div className="pj-stats">
-          <Tile value={formatCount(summary.clips_above)} label={`clips ≥ ${DETECTION_THRESHOLD}`} />
+          <Tile value={formatCount(summary.clips_above)} label={`clips ≥ ${threshold}`} />
           <Tile value={<>{summary.sites_confirmed}<span className="pj-muted" style={{ fontSize: 14 }}> / {summary.sites_detected}</span></>} label="sites confirmed / detected" />
           <Tile value={formatCount(summary.annotated)} label="clips annotated" />
         </div>}
@@ -170,6 +171,7 @@ function BestClips({ clips }) {
   const [k, setK] = useState(0);
   const [clip, setClip] = useState(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const current = clips[k % Math.max(1, clips.length)];
@@ -177,10 +179,11 @@ function BestClips({ clips }) {
   useEffect(() => {
     if (!current) return undefined;
     let cancelled = false;
-    setClip(null); setError(''); setPlaying(false);
+    // The previous clip stays on screen until the next one arrives, so the panel does not collapse and re-expand.
+    setLoading(true); setError(''); setPlaying(false);
     fetchClip(current.filename, current.start_time, current.end_time)
-      .then(result => { if (!cancelled) setClip(result); })
-      .catch(err => { if (!cancelled) setError(err.message); });
+      .then(result => { if (!cancelled) { setClip(result); setLoading(false); } })
+      .catch(err => { if (!cancelled) { setError(err.message); setLoading(false); } });
     return () => { cancelled = true; audioRef.current?.pause(); };
   }, [current?.recording_id, current?.start_time]);
 
@@ -199,12 +202,12 @@ function BestClips({ clips }) {
       <div className="pj-h4">{current.label === 'yes' ? 'Highest-scoring confirmed detection' : 'Highest-scoring detection (not yet confirmed)'}<div className="pj-grow" />
         {shown > 1 && <button className="pj-link" style={{ textTransform: 'none', letterSpacing: 0 }} onClick={() => setK(k + 1)}>next › {(k % shown) + 1}/{shown}</button>}</div>
       <div className="pj-spec">
-        {clip?.spectrogram_base64 && <img alt="" src={`data:image/png;base64,${clip.spectrogram_base64}`} />}
+        {clip?.spectrogram_base64 && <img alt="" style={{ opacity: loading ? 0.5 : 1 }} src={`data:image/png;base64,${clip.spectrogram_base64}`} />}
         {!clip && !error && <div className="pj-muted" style={{ padding: 20 }}>Loading clip…</div>}
         {error && <div className="error-message" style={{ margin: 8 }}>{error}</div>}
       </div>
       <div className="pj-row" style={{ marginTop: 8, fontSize: 12.5 }}>
-        <button onClick={play} disabled={!clip?.audio_base64 || playing} style={{ whiteSpace: 'nowrap' }}>▶ Play</button>
+        <button onClick={play} disabled={!clip?.audio_base64 || playing || loading} style={{ whiteSpace: 'nowrap' }}>▶ Play</button>
         <span className="pj-mono">score <b>{current.score.toFixed(2)}</b></span>
         <span className="pj-muted pj-grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.deployment}{current.datetime && ` · ${current.datetime.slice(0, 16).replace('T', ' ')}`}</span>
       </div>

@@ -34,6 +34,9 @@ if os.path.exists(class_names_dir):
         if f.endswith('.csv'):
             class_names_datas.append((os.path.join(class_names_dir, f), 'data/class_names'))
 
+# Table of supported models (scores scale, thresholds, class columns)
+supported_models_datas = [(os.path.join(spec_root, 'data', 'supported_models.json'), 'data')]
+
 # Include species headshots (served by /species/headshot)
 headshots_dir = os.path.join(spec_root, 'data', 'headshots')
 headshots_datas = []
@@ -61,7 +64,7 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=uv_binaries,
-    datas=script_datas + birdnames_datas + certifi_datas + secrets_datas + class_names_datas + headshots_datas + ml_env_datas,
+    datas=script_datas + birdnames_datas + certifi_datas + secrets_datas + class_names_datas + supported_models_datas + headshots_datas + ml_env_datas,
     hiddenimports=[
         'aiohttp',
         'aiohttp_cors',

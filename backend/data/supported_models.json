@@ -1,0 +1,23 @@
+{
+  "_comment": [
+    "The models Dipper supports. Keys are the model names of the project / inference config (Model Zoo names), or the model source for detectors that are not Model Zoo models.",
+    "class_col: which column of data/class_names/<model>.csv is the model's own class label (null: the detector has one class set by the user).",
+    "score_scale: 'probability' (scores 0 to 1) or 'unbounded' (logits: any real number, 0 = 50% confidence).",
+    "default_threshold: the score from which a clip counts as a detection, null where no sensible default exists.",
+    "Not yet supported: BirdNET V3 and HawkEars V2 output scores from 0 to 1 (score_scale 'probability', default_threshold 0.5)."
+  ],
+  "models": {
+    "BirdNET": { "class_col": "composite", "score_scale": "unbounded", "default_threshold": 0 },
+    "BirdNET_V3.0.3": { "class_col": "scientific_name", "score_scale": "probability", "default_threshold": 0.5 },
+    "Perch": { "class_col": "ebird_code", "score_scale": "unbounded", "default_threshold": 0 },
+    "Perch2": { "class_col": "scientific_name", "score_scale": "unbounded", "default_threshold": 0 },
+    "Perch2LiteRT": { "class_col": "scientific_name", "score_scale": "unbounded", "default_threshold": 0 },
+    "Perch2ONNX": { "class_col": "scientific_name", "score_scale": "unbounded", "default_threshold": 0 },
+    "BirdSetConvNeXT": { "class_col": "ebird_code", "score_scale": "unbounded", "default_threshold": 0 },
+    "BirdSetEfficientNetB1": { "class_col": "ebird_code", "score_scale": "unbounded", "default_threshold": 0 },
+    "HawkEars": { "class_col": "common_name", "score_scale": "unbounded", "default_threshold": 0 },
+    "HawkEars_Low_Band": { "class_col": "common_name", "score_scale": "unbounded", "default_threshold": 0 },
+    "ribbit": { "class_col": null, "score_scale": "unbounded", "default_threshold": null },
+    "cwt_detector": { "class_col": null, "score_scale": "unbounded", "default_threshold": 9 }
+  }
+}

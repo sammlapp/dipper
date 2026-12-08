@@ -3,7 +3,8 @@ import EffortGantt from './EffortGantt';
 import SiteMap, { BASEMAPS, DEFAULT_BASEMAP, STATUS_FILL, STATUS_STROKE, resolveBasemap, useAppDarkMode } from './SiteMap';
 import SpeciesSidePanel from './SpeciesSidePanel';
 import { SpeciesHover, SpeciesShot, Tile } from './common';
-import { saveDescription, DETECTION_THRESHOLD } from '../../utils/projectApi';
+import { saveDescription } from '../../utils/projectApi';
+import { SCORE_SCALE_LABELS } from '../../utils/supportedModels';
 import { formatCount, formatDate } from '../../utils/format';
 import { useHeadshots } from '../../hooks/useHeadshots';
 
@@ -51,7 +52,7 @@ function DescriptionCard({ initial }) {
   );
 }
 
-function GlanceCard({ dashboard, summaries, headshots, onSelect }) {
+function GlanceCard({ dashboard, summaries, headshots, threshold, onSelect }) {
   const { totals, annotations } = dashboard;
   const confirmed = summaries.filter(s => s.state === 'confirmed').length;
   return (
@@ -71,7 +72,7 @@ function GlanceCard({ dashboard, summaries, headshots, onSelect }) {
           <div className="pj-eyebrow" style={{ margin: '16px 0 8px' }}>{title} ({group.length})</div>
           <div className="pj-faces">
             {group.map(s => (
-              <SpeciesHover key={s.name} summary={s} headshotUrl={headshots[s.name]} detectionThreshold={DETECTION_THRESHOLD}>
+              <SpeciesHover key={s.name} summary={s} headshotUrl={headshots[s.name]} detectionThreshold={threshold}>
                 <button className={s.state === 'candidate' ? 'unc' : ''} onClick={() => onSelect(s.name)} aria-label={s.name}>
                   <SpeciesShot name={s.name} headshotUrl={headshots[s.name]} untitled />
                 </button>
@@ -174,7 +175,27 @@ function MapCard({ dashboard, summaries, selectedSpecies, selectedSiteId, onSele
   );
 }
 
-export default function InsightsView({ userIdField, isActive, dashboard, species, classes, onCreateTask, onAddLocations }) {
+/** The detection threshold of the species lists: the model's default unless changed (see useDetectionThreshold). */
+function ThresholdField({ detection }) {
+  const { threshold, defaultThreshold, scale, setThreshold } = detection;
+  const [text, setText] = useState(threshold === null ? '' : String(threshold));
+  useEffect(() => { setText(threshold === null ? '' : String(threshold)); }, [threshold]);
+  const commit = (value) => {
+    setText(value);
+    if (value.trim() !== '' && !Number.isNaN(Number(value))) setThreshold(Number(value));
+  };
+  return (
+    <label style={{ fontSize: 12.5 }}>Detection threshold{' '}
+      <input type="number" step="0.1" value={text} placeholder="score" style={{ width: 90 }} onChange={e => commit(e.target.value)} />
+      {' '}<span className="pj-muted">{scale ? SCORE_SCALE_LABELS[scale] : ''}</span>
+      {defaultThreshold !== threshold && defaultThreshold !== null && <button className="pj-link" style={{ marginLeft: 8 }} onClick={() => setThreshold(null)}>Reset to {defaultThreshold}</button>}
+      {threshold === null && <span className="pj-muted"> This model has no default: enter a score to list detected species.</span>}
+    </label>
+  );
+}
+
+export default function InsightsView({ userIdField, detection, isActive, dashboard, species, classes, onCreateTask, onAddLocations }) {
+  const threshold = detection.threshold;
   const [selectedSpecies, setSelectedSpecies] = useState(null);
   const [selectedSiteId, setSelectedSiteId] = useState(null);
   const [requested, setRequested] = useState([]);
@@ -187,14 +208,14 @@ export default function InsightsView({ userIdField, isActive, dashboard, species
     <div className="pj-layout">
       <div className="pj-main">
         <DescriptionCard initial={dashboard.project.description} />
-        <div>{userIdField}</div>
-        <GlanceCard dashboard={dashboard} summaries={summaries} headshots={headshots} onSelect={setSelectedSpecies} />
+        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>{userIdField}<ThresholdField detection={detection} /></div>
+        <GlanceCard dashboard={dashboard} summaries={summaries} headshots={headshots} threshold={threshold} onSelect={setSelectedSpecies} />
         <MapCard dashboard={dashboard} summaries={summaries} selectedSpecies={selectedSpecies} selectedSiteId={selectedSiteId}
           onSelectSite={setSelectedSiteId} onSelectSpecies={setSelectedSpecies} onClearSpecies={() => setSelectedSpecies(null)}
           headshots={headshots} onAddLocations={onAddLocations} />
         <EffortGantt deployments={dashboard.deployments} />
       </div>
-      <SpeciesSidePanel isActive={isActive} classes={classes} summaries={summaries} headshots={headshots} requestHeadshots={requestHeadshots}
+      <SpeciesSidePanel isActive={isActive} threshold={threshold} classes={classes} summaries={summaries} headshots={headshots} requestHeadshots={requestHeadshots}
         selected={selectedSpecies} onSelect={setSelectedSpecies} selectedSiteId={selectedSiteId} onSelectSite={setSelectedSiteId}
         deployments={dashboard.deployments} onCreateTask={onCreateTask} />
     </div>

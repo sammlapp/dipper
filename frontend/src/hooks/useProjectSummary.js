@@ -3,11 +3,12 @@
  * and the per-species summary (reloaded when the scores or annotations change).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { DETECTION_THRESHOLD, fetchDashboard, fetchSpeciesSummary } from '../utils/projectApi';
+import { fetchDashboard, fetchSpeciesSummary } from '../utils/projectApi';
 
 const DASHBOARD_REFRESH_MS = 10000;
 
-export function useProjectSummary({ isActive, userId }) {
+/** `threshold`: the detection threshold of the species summary (null: none yet; undefined: the species summary is not needed). */
+export function useProjectSummary({ isActive, userId, threshold }) {
   const [dashboard, setDashboard] = useState(null);
   const [species, setSpecies] = useState(null);
   const [error, setError] = useState('');
@@ -32,13 +33,14 @@ export function useProjectSummary({ isActive, userId }) {
   const windows = dashboard?.totals.windows;
   const annotations = dashboard?.annotations.total;
   useEffect(() => {
-    if (windows === undefined) return undefined;
+    if (windows === undefined || threshold === undefined) return undefined;
+    if (threshold === null) { setSpecies(null); return undefined; }
     let cancelled = false;
-    fetchSpeciesSummary(DETECTION_THRESHOLD)
+    fetchSpeciesSummary(threshold)
       .then(data => { if (!cancelled) setSpecies(data.species); })
       .catch(err => { if (!cancelled) setError(err.message); });
     return () => { cancelled = true; };
-  }, [windows, annotations]);
+  }, [windows, annotations, threshold]);
 
   return { dashboard, species, error, refresh };
 }

@@ -57,7 +57,7 @@ export function SpeciesHover({ summary, headshotUrl, detectionThreshold, childre
               <span style={{ display: 'block', marginTop: 3 }}><StateChip state={summary.state} /></span>
               <span className="pj-tip-m" style={{ display: 'block' }}>
                 <b style={{ fontSize: 12 }}>{summary.sites_confirmed}</b> of {summary.sites_detected} detected sites confirmed<br />
-                {summary.clips_above.toLocaleString()} clips ≥ {detectionThreshold} · top score {summary.top_score.toFixed(2)}
+                {summary.clips_above.toLocaleString()} clips ≥ {detectionThreshold}{summary.top_score !== null && ` · top score ${summary.top_score.toFixed(2)}`}
               </span>
             </span>
           </span>

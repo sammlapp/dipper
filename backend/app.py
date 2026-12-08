@@ -1838,6 +1838,7 @@ class DipperServer:
         self.app.router.add_post(
             "/geomodel/classifier_labels", self.get_classifier_labels
         )
+        self.app.router.add_get("/models/supported", self.get_supported_models)
 
         # Training routes
         self.app.router.add_post("/training/run", self.run_training)
@@ -2926,6 +2927,12 @@ class DipperServer:
         except Exception as e:
             logger.error(f"Error in get_geomodel_species_list: {e}")
             return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    async def get_supported_models(self, request):
+        """The table of supported models (scripts/supported_models.py): class column, score scale, default threshold."""
+        from scripts.supported_models import SUPPORTED_MODELS
+
+        return web.json_response({"models": SUPPORTED_MODELS})
 
     async def get_classifier_labels(self, request):
         """Return the full class name table for a classifier as a list of records."""

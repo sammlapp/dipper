@@ -12,6 +12,8 @@ import onnxruntime as ort
 import pandas as pd
 import huggingface_hub
 
+from scripts.supported_models import SUPPORTED_MODELS
+
 # In a PyInstaller frozen build sys._MEIPASS is the extraction root;
 # in development __file__ is backend/scripts/geomodel.py so data is one level up.
 _BASE = getattr(sys, "_MEIPASS", os.path.join(os.path.dirname(__file__), ".."))
@@ -47,18 +49,8 @@ def get_classifier_labels(classifier_name):
     return df.iloc[:, 0].tolist()
 
 
-MODEL_CLASS_COL = {
-    "BirdNET_V3.0.3": "scientific_name",
-    "Perch2": "scientific_name",
-    "Perch2LiteRT": "scientific_name",
-    "Perch2ONNX": "scientific_name",
-    "Perch": "ebird_code",
-    "BirdSetConvNeXT": "ebird_code",
-    "BirdSetEfficientNetB1": "ebird_code",
-    "HawkEars_v010": "common_name",
-    "HawkEars": "common_name",
-    "BirdNET": "composite",
-}
+# Which column of a class table is the model's native class label (from the supported models table)
+MODEL_CLASS_COL = {name: entry["class_col"] for name, entry in SUPPORTED_MODELS.items() if entry["class_col"]}
 
 
 def subset_classifier_labels(classifier_name, geo_df):
