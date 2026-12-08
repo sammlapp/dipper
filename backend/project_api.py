@@ -9,6 +9,7 @@ in this process.
 import asyncio
 import base64
 import logging
+from pathlib import Path
 
 import numpy as np
 from aiohttp import web
@@ -123,10 +124,15 @@ class ProjectApi:
     @handle_errors
     async def create_project(self, request):
         data = await request.json()
-        await self._replace_project(
-            lambda: Project.create(
-                data["folder"], data["name"], data["model_config"], data["class_labels"]
+        name = data["name"].strip()
+        if not name or name in (".", "..") or any(sep in name for sep in "/\\"):
+            raise ProjectError(
+                "The project name becomes the name of its folder: it cannot be empty "
+                "or contain / or \\"
             )
+        folder = Path(data["parent_folder"]) / name
+        await self._replace_project(
+            lambda: Project.create(folder, name, data["model_config"], data["class_labels"])
         )
         return web.json_response(self._summary())
 
@@ -185,7 +191,7 @@ class ProjectApi:
             await project.run(
                 project.import_site_metadata,
                 body["csv_path"], body["name_column"], body["latitude_column"],
-                body["longitude_column"], body["columns"],
+                body["longitude_column"], body["columns"], body["create_missing"],
             )
         )
 
@@ -225,13 +231,17 @@ class ProjectApi:
         grouping = data["grouping"]
         if grouping not in GROUPING_FUNCS:
             raise ProjectError(f"Unknown grouping '{grouping}'; options: {sorted(GROUPING_FUNCS)}")
+        project = self._require_project()
         loop = asyncio.get_running_loop()
         files = await loop.run_in_executor(None, resolve_files_from_config, data, logger)
         names = sorted({group_name(f, grouping) for f in files})
+        project_names = set(await project.run(project.deployment_names))
         return web.json_response(
             {
                 "n_files": len(files),
                 "n_deployments": len(names),
+                "n_existing": sum(n in project_names for n in names),
+                "n_project_deployments": len(project_names),
                 "first": names[0],
                 "last": names[-1],
             }

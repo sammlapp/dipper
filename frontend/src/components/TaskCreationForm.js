@@ -817,6 +817,10 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady }) {
                         {deploymentPreview.n_deployments > 1
                           ? <>: first “{deploymentPreview.first}”, last “{deploymentPreview.last}” (alphabetical)</>
                           : <>: “{deploymentPreview.first}”</>}
+                        <br />
+                        {deploymentPreview.n_existing} of {deploymentPreview.n_deployments} match existing deployments in this project
+                        (which has {deploymentPreview.n_project_deployments}).
+                        {' '}{deploymentPreview.n_deployments - deploymentPreview.n_existing} new deployment{deploymentPreview.n_deployments - deploymentPreview.n_existing === 1 ? '' : 's'} will be added.
                       </span>
                     )}
                   </div>

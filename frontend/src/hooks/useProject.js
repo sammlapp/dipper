@@ -82,9 +82,9 @@ export function useProject() {
     return () => { cancelled = true; };
   }, []);
 
-  const createProject = useCallback(async ({ folder, name, modelConfig, classLabels }) => {
+  const createProject = useCallback(async ({ parentFolder, name, modelConfig, classLabels }) => {
     const created = await postJson('/project/create', {
-      folder, name, model_config: modelConfig, class_labels: classLabels,
+      parent_folder: parentFolder, name, model_config: modelConfig, class_labels: classLabels,
     });
     setProject(created);
     remember(created);

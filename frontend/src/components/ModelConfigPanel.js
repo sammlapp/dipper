@@ -41,6 +41,9 @@ export function flattenSpeciesForConfig(selected_species, model) {
   return selected_species.map(s => s[col] || s.scientific_name);
 }
 
+// Class tables render at most this many rows (a model has thousands of classes); filter to narrow.
+const MAX_TABLE_ROWS = 200;
+
 const RUGR_CWT_DEFAULTS = {
   class_name: 'Ruffed Grouse',
   sample_rate: 400,
@@ -578,7 +581,12 @@ function ModelConfigPanel({ config, setConfig }) {
                                     </thead>
                                   )}
                                   <tbody>
-                                    {availableFiltered.map(sp => renderRow(sp, () => handleAddSpecies(sp), availHasExtra, allExtraCols))}
+                                    {availableFiltered.slice(0, MAX_TABLE_ROWS).map(sp => renderRow(sp, () => handleAddSpecies(sp), availHasExtra, allExtraCols))}
+                                    {availableFiltered.length > MAX_TABLE_ROWS && (
+                                      <tr><td colSpan={99} style={{ ...tdStyle, color: 'var(--medium-gray)' }}>
+                                        {availableFiltered.length - MAX_TABLE_ROWS} more: use the filter to narrow the list
+                                      </td></tr>
+                                    )}
                                     {availableFiltered.length === 0 && (
                                       <tr><td colSpan={99} style={{ ...tdStyle, color: 'var(--medium-gray)' }}>
                                         {availablePool.length === 0 ? 'No classes available — select a model or run geo filter' : 'All classes selected'}
@@ -632,7 +640,12 @@ function ModelConfigPanel({ config, setConfig }) {
                                     </thead>
                                   )}
                                   <tbody>
-                                    {selectedFiltered.map(sp => renderRow(sp, () => handleRemoveSpecies(getSpeciesKey(sp)), selHasExtra, allExtraCols))}
+                                    {selectedFiltered.slice(0, MAX_TABLE_ROWS).map(sp => renderRow(sp, () => handleRemoveSpecies(getSpeciesKey(sp)), selHasExtra, allExtraCols))}
+                                    {selectedFiltered.length > MAX_TABLE_ROWS && (
+                                      <tr><td colSpan={99} style={{ ...tdStyle, color: 'var(--medium-gray)' }}>
+                                        {selectedFiltered.length - MAX_TABLE_ROWS} more: use the filter to narrow the list
+                                      </td></tr>
+                                    )}
                                     {selectedFiltered.length === 0 && (
                                       <tr><td colSpan={99} style={{ ...tdStyle, color: 'var(--medium-gray)' }}>
                                         {config.species_filter.selected_species.length === 0 ? 'No classes selected' : 'No matches'}
@@ -1018,4 +1031,5 @@ function ModelConfigPanel({ config, setConfig }) {
   );
 }
 
-export default ModelConfigPanel;
+// Memoized: typing in a sibling field (e.g. the project name) must not re-render the class tables.
+export default React.memo(ModelConfigPanel);

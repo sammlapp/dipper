@@ -31,6 +31,14 @@ async function resolveClassLabels(modelConfig) {
   return data.classes;
 }
 
+/** Whether the form has enough to resolve a non-empty class list (a local model's classes are read on create). */
+function hasClasses(modelConfig) {
+  if (modelConfig.model_source === 'bmz') return modelConfig.species_filter.selected_species.length > 0;
+  if (modelConfig.model_source === 'ribbit') return Boolean(modelConfig.ribbit_settings.class_name);
+  if (modelConfig.model_source === 'cwt_detector') return Boolean(modelConfig.cwt_settings.class_name);
+  return Boolean(modelConfig.model);
+}
+
 /** The part of the model config that is saved in project.dipper (the class list is saved separately). */
 const projectModelConfig = (modelConfig) => ({
   model_source: modelConfig.model_source,
@@ -62,7 +70,7 @@ function CreateProjectForm({ onCreated }) {
     try {
       const classLabels = await resolveClassLabels(modelConfig);
       const created = await createProject({
-        folder: parentFolder,
+        parentFolder,
         name,
         modelConfig: projectModelConfig(modelConfig),
         classLabels,
@@ -80,7 +88,7 @@ function CreateProjectForm({ onCreated }) {
       <h3>Create a project</h3>
       <p style={{ color: 'var(--medium-gray)', marginTop: 0 }}>
         A project is a folder holding the model and class list you choose here, the database of
-        model scores, and your annotations. The folder is created if it does not exist.
+        model scores, and your annotations. Creating a project makes a new folder, named after the project, inside the folder you select.
       </p>
       <div className="form-grid">
         <div className="form-group full-width">
@@ -88,19 +96,19 @@ function CreateProjectForm({ onCreated }) {
           <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Owl survey 2026" />
         </div>
         <div className="form-group full-width">
-          <label>Project folder</label>
+          <label>Create project in</label>
           <div className="file-path-control">
             <button className="select-folder-button" onClick={chooseFolder}>Select folder…</button>
             {parentFolder && <span className="path-input" style={{ marginLeft: 8 }}>{parentFolder}</span>}
           </div>
-          <small style={{ color: 'var(--medium-gray)' }}>Scores are stored in this folder and can be large; choose a drive with enough space.</small>
+          <small style={{ color: 'var(--medium-gray)' }}>Scores are stored in the project's folder and can be large; choose a drive with enough space.</small>
         </div>
       </div>
       <h4 style={{ marginBottom: 4 }}>Model and classes <HelpIcon section="project-model" /></h4>
       <ModelConfigPanel config={modelConfig} setConfig={setModelConfig} />
       {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
       <div style={{ marginTop: 16 }}>
-        <button className="button-primary" onClick={submit} disabled={busy || !name.trim() || !parentFolder}>
+        <button className="button-primary" onClick={submit} disabled={busy || !name.trim() || !parentFolder || !hasClasses(modelConfig)}>
           {busy ? 'Creating…' : 'Create project'}
         </button>
       </div>

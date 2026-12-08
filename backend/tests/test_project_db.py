@@ -283,12 +283,20 @@ class ProjectTest(unittest.TestCase):
         with self.assertRaises(Exception):
             self.project.preview_site_metadata(csv, "Habitat Type")  # not unique
 
-        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"])
+        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"], False)
         self.assertEqual((result["updated"], result["ignored"]), (2, 1))
         self.assertEqual([c["name"] for c in self.project.site_columns()], ["habitat_type", "elev"])
         rows = self.project.db.db.execute(
             "SELECT name, latitude, habitat_type, elev FROM deployments ORDER BY name").fetchall()
         self.assertEqual(rows, [("site1", 45.5, "forest", 100), ("site2", 45.6, "forest", 250), ("site3", None, None, None)])
+
+        # creating the file's unmatched deployments
+        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"], True)
+        self.assertEqual((result["updated"], result["created"], result["ignored"]), (2, 1, 0))
+        self.assertEqual(
+            self.project.db.db.execute("SELECT latitude, habitat_type FROM deployments WHERE name = 'other'").fetchone(),
+            (1.0, "marsh"))
+        self.project.db.db.execute("DELETE FROM deployments WHERE name = 'other'")
 
         created = self.project.create_annotation_task(self.make_spec(by_deployment=False, site_field="habitat_type"))
         loaded = self.project.load_task(created["task_path"], "u")
@@ -361,7 +369,7 @@ class ProjectTest(unittest.TestCase):
         self.ingest("site2", ["/aud/site2/B.wav"], seed=5)
         csv = self.tmp / "sites.csv"
         csv.write_text("name,Group,Order,Habitat\nsite1,north,1,forest\nsite2,south,2,marsh\n")
-        result = self.project.import_site_metadata(csv, "name", None, None, ["Group", "Order", "Habitat"])
+        result = self.project.import_site_metadata(csv, "name", None, None, ["Group", "Order", "Habitat"], False)
         self.assertEqual([c["name"] for c in result["columns"]], ["group_", "order_", "habitat"])
         created = self.project.create_annotation_task(self.make_spec(by_deployment=False, site_field="group_"))
         loaded = self.project.load_task(created["task_path"], "u")
@@ -371,7 +379,7 @@ class ProjectTest(unittest.TestCase):
         self.ingest("site1", ["/aud/site1/A.wav"])
         csv = self.tmp / "sites.csv"
         csv.write_text("name,Group\nsite1,north\n")
-        self.project.import_site_metadata(csv, "name", None, None, ["Group"])
+        self.project.import_site_metadata(csv, "name", None, None, ["Group"], False)
         info = self.project.begin_ingest("site1")
         self.assertEqual(info["scored_files"], ["/aud/site1/A.wav"])
 

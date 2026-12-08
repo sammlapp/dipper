@@ -43,6 +43,7 @@ function SiteMetadataImport({ isActive, onImported }) {
   const [lonColumn, setLonColumn] = useState(NONE);
   const [keptColumns, setKeptColumns] = useState([]);
   const [match, setMatch] = useState(null);
+  const [createMissing, setCreateMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -78,6 +79,7 @@ function SiteMetadataImport({ isActive, onImported }) {
       setLatColumn(NONE);
       setLonColumn(NONE);
       setKeptColumns([]);
+      setCreateMissing(false);
       setResult(null);
       setError('');
     } catch (err) {
@@ -101,6 +103,7 @@ function SiteMetadataImport({ isActive, onImported }) {
         latitude_column: latColumn === NONE ? null : latColumn,
         longitude_column: lonColumn === NONE ? null : lonColumn,
         columns: chosenKept,
+        create_missing: createMissing,
       });
       setResult(data);
       setImported(data.columns);
@@ -113,7 +116,8 @@ function SiteMetadataImport({ isActive, onImported }) {
     }
   };
 
-  const canImport = file && match && match.matched.length > 0 && !busy
+  const nImported = match ? match.matched.length + (createMissing ? match.file_only.length : 0) : 0;
+  const canImport = file && match && nImported > 0 && !busy
     && (latColumn !== NONE || lonColumn !== NONE || chosenKept.length > 0);
 
   return (
@@ -129,6 +133,7 @@ function SiteMetadataImport({ isActive, onImported }) {
       {result && (
         <div className="success-message" style={{ marginTop: 8 }}>
           Updated {result.updated} deployment{result.updated === 1 ? '' : 's'}
+          {result.created > 0 && `; added ${result.created} new deployment${result.created === 1 ? '' : 's'}`}
           {result.ignored > 0 && `; ${result.ignored} row${result.ignored === 1 ? '' : 's'} of the file matched no deployment and were ignored`}.
         </div>
       )}
@@ -151,11 +156,17 @@ function SiteMetadataImport({ isActive, onImported }) {
                   <strong>{match.matched.length}</strong> of the project's {match.matched.length + match.project_only.length} deployments
                   {match.matched.length === 1 ? ' has' : ' have'} a row in the file;
                   {' '}<strong>{match.project_only.length}</strong> project deployment{match.project_only.length === 1 ? '' : 's'} without metadata;
-                  {' '}<strong>{match.file_only.length}</strong> row{match.file_only.length === 1 ? '' : 's'} in the file match no project deployment (ignored).
+                  {' '}<strong>{match.file_only.length}</strong> row{match.file_only.length === 1 ? '' : 's'} in the file match no project deployment{createMissing ? ' (will be added as new deployments)' : ' (ignored unless you add them below)'}.
                 </div>
                 <NameList title="Deployments without metadata" names={match.project_only} />
                 <NameList title="Rows that match no deployment" names={match.file_only} />
-                {match.matched.length === 0 && <div className="error-message">No names match: choose a different column.</div>}
+                {match.file_only.length > 0 && (
+                  <label style={{ display: 'block', fontWeight: 'normal', marginTop: 6 }}>
+                    <input type="checkbox" checked={createMissing} onChange={e => setCreateMissing(e.target.checked)} />
+                    {' '}Add the {match.file_only.length} unmatched row{match.file_only.length === 1 ? '' : 's'} as new deployments (without recordings yet)
+                  </label>
+                )}
+                {match.matched.length === 0 && match.file_only.length === 0 && <div className="error-message">No names match: choose a different column.</div>}
               </div>
             )}
           </div>
@@ -199,7 +210,7 @@ function SiteMetadataImport({ isActive, onImported }) {
 
               <div>
                 <button className="button-primary" onClick={doImport} disabled={!canImport}>
-                  {busy ? 'Importing…' : `Import for ${match.matched.length} deployment${match.matched.length === 1 ? '' : 's'}`}
+                  {busy ? 'Importing…' : `Import for ${nImported} deployment${nImported === 1 ? '' : 's'}`}
                 </button>
                 <button className="button-clear" style={{ marginLeft: 8 }} onClick={() => setFile(null)} disabled={busy}>Cancel</button>
               </div>

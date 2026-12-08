@@ -717,6 +717,10 @@ class Project:
             if name not in site_metadata.BUILTIN_COLUMNS
         ]
 
+    def deployment_names(self):
+        """Names of all deployments in the project."""
+        return [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
+
     def read_site_metadata(self, csv_path):
         """Columns (with inferred types) and row count of a site metadata CSV."""
         table = site_metadata.read_table(csv_path)
@@ -728,19 +732,20 @@ class Project:
         names = [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
         return site_metadata.match_deployments(table, name_column, names)
 
-    def import_site_metadata(self, csv_path, name_column, latitude_column, longitude_column, columns):
+    def import_site_metadata(self, csv_path, name_column, latitude_column, longitude_column, columns, create_missing):
         """Store a site metadata CSV in the deployments table, matching rows by deployment name.
 
         `latitude_column` / `longitude_column` (either may be None) fill the deployments'
         coordinates; `columns` are further columns to keep, each stored under a database
         column name from `site_metadata.database_column_name`. These columns can then be used
         to group deployments in annotation tasks. Rows of deployments that are not in the
-        project are ignored. Empty cells clear the stored value.
+        project are added as new deployments (without recordings) if `create_missing`, else
+        ignored. Empty cells clear the stored value.
         """
         table = site_metadata.read_table(csv_path)
         names = [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
         matches = site_metadata.match_deployments(table, name_column, names)
-        if not matches["matched"]:
+        if not matches["matched"] and not (create_missing and matches["file_only"]):
             raise ProjectError("None of the file's deployment names match a deployment in the project")
 
         values = {}  # database column -> list of values in table row order
@@ -774,6 +779,10 @@ class Project:
             self.db.add_extra_table_column("deployments", db_name, python_type)
         name_values = site_metadata.cells(table, name_column)
         matched = set(matches["matched"])
+        if create_missing:
+            for deployment in matches["file_only"]:
+                self._deployment_id(deployment)
+            matched |= set(matches["file_only"])
         for i, deployment in enumerate(name_values):
             if deployment not in matched:
                 continue
@@ -786,7 +795,13 @@ class Project:
         self.db.commit()
         # see Project.create: DuckDB cannot replay ALTER TABLE ... ADD COLUMN from its write-ahead log
         self.db.db.execute("CHECKPOINT")
-        return {"updated": len(matched), "ignored": len(matches["file_only"]), "columns": self.site_columns()}
+        created = len(matches["file_only"]) if create_missing else 0
+        return {
+            "updated": len(matched) - created,
+            "created": created,
+            "ignored": len(matches["file_only"]) - created,
+            "columns": self.site_columns(),
+        }
 
     # ------------------------------------------------------------------ annotation tasks
     @property
