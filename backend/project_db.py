@@ -401,12 +401,7 @@ class Project:
         """Register a deployment; returns its id and the files that already have scores."""
         if not deployment_name:
             raise ProjectError("A deployment name is required")
-        deployment_id = self.db.insert_deployment(
-            name=deployment_name,
-            project=DB_PROJECT_NAME,
-            latitude=latitude,
-            longitude=longitude,
-        )
+        deployment_id = self._deployment_id(deployment_name, latitude, longitude)
         self.db.commit()
         scored = self.db.db.execute(
             "SELECT filename FROM recordings WHERE deployment_id = ? AND score_chunk_path IS NOT NULL",

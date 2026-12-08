@@ -367,6 +367,14 @@ class ProjectTest(unittest.TestCase):
         loaded = self.project.load_task(created["task_path"], "u")
         self.assertEqual({c["group_"] for c in loaded["clips"]}, {"north", "south"})
 
+    def test_ingest_into_deployment_with_site_metadata(self):
+        self.ingest("site1", ["/aud/site1/A.wav"])
+        csv = self.tmp / "sites.csv"
+        csv.write_text("name,Group\nsite1,north\n")
+        self.project.import_site_metadata(csv, "name", None, None, ["Group"])
+        info = self.project.begin_ingest("site1")
+        self.assertEqual(info["scored_files"], ["/aud/site1/A.wav"])
+
     def test_reopens_after_crash(self):
         """A killed process (no clean close) must not leave an unopenable project."""
         crash_script = (
