@@ -4258,6 +4258,8 @@ body.dark-mode .react-select__placeholder {
   background-color: transparent;
   /* var(--light-bg); */
   width: 100%;
+  min-width: 0;
+  /* a flex item of .review-tab-layout: without this it cannot be narrower than its widest content, so the toolbar overflows instead of wrapping */
   position: relative;
 }
 
@@ -4973,8 +4975,8 @@ body.dark-mode .react-select__placeholder {
 .toolbar-center {
   flex: 1;
   justify-content: center;
-  /* Don't shrink below content size to prevent cramping */
-  min-width: fit-content;
+  /* Shrinkable: its buttons wrap inside it, so a narrow window never pushes the right-hand buttons out of view */
+  min-width: 0;
 }
 
 .toolbar-left,

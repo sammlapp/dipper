@@ -339,6 +339,7 @@ function App() {
         p: activeTab === 'review' || activeTab === 'soundscape' ? 0 : 3,
         marginLeft: isDrawerOpen ? 0 : 0, // Remove any margin conflicts
         width: '100%', // Ensure full width
+        minWidth: 0, // a flex item: without this, wide content (the review grid) makes the page wider than the window
         display: 'flex',
         flexDirection: 'column',
         minHeight: '100vh'

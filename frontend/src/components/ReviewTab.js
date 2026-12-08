@@ -16,7 +16,6 @@ import {
   InfoOutlined as InfoOutlinedIcon,
   Keyboard as KeyboardIcon,
   LightMode as LightModeIcon,
-  Menu as MenuIcon,
   PauseCircle as PauseCircleIcon,
   PlayCircle as PlayCircleIcon,
   RestartAlt as RestartAltIcon,
@@ -149,7 +148,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   const [serverInitializing, setServerInitializing] = useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
 
-  const [panels, setPanels] = useState({ file: false, settings: false, filter: false, help: false, histogram: false, xc: false });
+  const [panels, setPanels] = useState({ settings: false, filter: false, help: false, histogram: false, xc: false });
   const [openMenuAnchor, setOpenMenuAnchor] = useState(null);
   const openButtonRef = useRef(null);
   const setPanel = (name, open) => setPanels(prev => ({ ...prev, [name]: open }));
@@ -711,7 +710,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     const first = failed[0];
     const message = (first.error || '').toLowerCase();
     if (message.includes('no such file') || message.includes('error opening') || message.includes('not found')) {
-      setError(`Audio file not found: ${first.file_path}\nRoot audio folder: ${rootAudioPath || '(not set)'}\n\nSet the root audio folder in the menu (top left); it is prepended to relative paths in the "file" column.`);
+      setError(`Audio file not found: ${first.file_path}\nRoot audio folder: ${rootAudioPath || '(not set)'}\n\nSet the audio root in Review settings > General; it is prepended to relative paths in the "file" column.`);
     } else {
       setError(`Could not render ${first.file_path}${first.error ? `: ${first.error}` : ''}\n\nCheck that start_time and end_time are seconds relative to the start of each audio file.`);
     }
@@ -1151,45 +1150,6 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         </div>
       )}
 
-      {/* File drawer */}
-      <Drawer
-        anchor="left" open={panels.file} onClose={() => setPanel('file', false)} variant="temporary"
-        sx={(theme) => ({ '& .MuiDrawer-paper': { width: 400, boxSizing: 'border-box', fontFamily: 'var(--app-font)', marginLeft: `calc(${theme.spacing(8)} + 1px)` } })}
-      >
-        <div className="drawer-header">
-          <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>Review set</h3>
-          <IconButton onClick={() => setPanel('file', false)}><CloseIcon /></IconButton>
-        </div>
-        <div className="drawer-content">
-          <div className="tray-section">
-            <div className="button-group">
-              <button onClick={openTask} disabled={loading}>Open annotation task…</button>
-              <button onClick={openPackage} disabled={loading}>Open exported task package…</button>
-              <button onClick={openCsv} disabled={loading}>Open annotation CSV…</button>
-              {hasData && !usesDb && <button onClick={() => guardedSave(store.save)} className="primary-button" disabled={!store.dirty}>{store.dirty ? 'Save annotations *' : 'Save annotations'}</button>}
-              {hasData && <button onClick={closeReviewSet} className="secondary-button">Close</button>}
-            </div>
-            {store.sourcePath && <div className="selected-file">Loaded: {basename(store.sourcePath)}</div>}
-            {task && (
-              <div className="path-help-text"><small>
-                Task: {basename(task.taskPath)} · annotation column “{task.annotation_column}” · up to {task.max_clips_per_bin} clips per bin
-              </small></div>
-            )}
-            <div className="audio-path-setting">
-              <label>
-                Root audio folder:
-                <div className="file-path-control">
-                  <input type="text" value={rootAudioPath} onChange={(e) => setRootAudioPath(e.target.value)} placeholder="Leave empty for absolute paths" className="path-input" />
-                  <button onClick={handleSelectRootAudioPath} className="select-folder-button" type="button">Browse</button>
-                </div>
-              </label>
-              <div className="path-help-text"><small>Base folder for relative paths in the “file” column. Defaults to the folder of the review set.</small></div>
-            </div>
-            {errorBanner}
-          </div>
-        </div>
-      </Drawer>
-
       {/* Settings drawer */}
       <Drawer
         anchor="right" open={panels.settings} onClose={() => setPanel('settings', false)} variant="temporary"
@@ -1202,6 +1162,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         <div className="drawer-content">
           <ReviewSettingsPanel
             settings={settings} onChange={changeSettings} taskMode={grouped} hasTask={task !== null} csvColumns={csvColumns}
+            audioRoot={rootAudioPath} onAudioRootChange={setRootAudioPath} onBrowseAudioRoot={handleSelectRootAudioPath} audioRootApplies={!usesDb}
             onCreateColumn={createColumn} onSaveSettings={saveSettingsToFile} onLoadSettings={loadSettingsFromFile}
             onReset={changeSettings}
           />
@@ -1261,12 +1222,13 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         {projectTasks.map(t => (
           <MenuItem key={t.task_id} onClick={() => { setOpenMenuAnchor(null); loadTask(t.path); }}>{t.name}</MenuItem>
         ))}
+        {hasData && <Divider />}
+        {hasData && <MenuItem onClick={() => { setOpenMenuAnchor(null); closeReviewSet(); }}>Close review set</MenuItem>}
       </Menu>
 
       <div className="review-main-content">
         <div className="review-toolbar">
           <div className="toolbar-left">
-            {toolbarButton('Review set and audio folder', () => setPanel('file', true), <MenuIcon fontSize="small" />)}
             <button ref={openButtonRef} className="toolbar-btn" onClick={(e) => setOpenMenuAnchor(e.currentTarget)} title="Open (Ctrl/Cmd+O)" disabled={loading}>
               <FolderOpenIcon fontSize="small" />
             </button>
@@ -1337,7 +1299,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
           </div>
         </div>
 
-        {!panels.file && errorBanner}
+        {errorBanner}
 
         <div className={`review-content ${hasData ? (task ? 'rv-task' : 'grid-mode') : 'placeholder-mode'}`}>
           {!hasData && !loading && !error && (

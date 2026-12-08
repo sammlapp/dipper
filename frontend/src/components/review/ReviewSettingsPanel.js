@@ -13,7 +13,7 @@ const COLORMAPS = [
  * re-renders spectrograms (debounced) only for the keys that change the rendered image.
  */
 function ReviewSettingsPanel({
-  settings, onChange, taskMode, hasTask, csvColumns, onCreateColumn, onSaveSettings, onLoadSettings, onReset,
+  settings, onChange, taskMode, hasTask, csvColumns, audioRoot, onAudioRootChange, onBrowseAudioRoot, audioRootApplies, onCreateColumn, onSaveSettings, onLoadSettings, onReset,
 }) {
   const [tab, setTab] = useState(0);
   const [newColumn, setNewColumn] = useState('');
@@ -21,7 +21,7 @@ function ReviewSettingsPanel({
   return (
     <div className="rv-settings">
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
-        <Tab label="Spectrogram" /><Tab label="Layout" /><Tab label="Behavior" /><Tab label="Annotation" />
+        <Tab label="Spectrogram" /><Tab label="Layout" /><Tab label="General" />
       </Tabs>
 
       {tab === 0 && (
@@ -86,19 +86,27 @@ function ReviewSettingsPanel({
       )}
 
       {tab === 2 && (
-        <SettingsSection title="Behavior">
-          <SwitchField label="Keyboard shortcuts" checked={settings.keyboard_shortcuts_enabled} onChange={(v) => set('keyboard_shortcuts_enabled', v)} hint="Ignored while typing in a text field." />
-          <SwitchField label="Autoplay the next clip after labeling" checked={settings.autoplay_on_advance} onChange={(v) => set('autoplay_on_advance', v)} />
-          {taskMode && <SwitchField label="Go to the next unfinished bin when one is resolved" checked={settings.next_bin_when_complete} onChange={(v) => set('next_bin_when_complete', v)} />}
-        </SettingsSection>
-      )}
+        <>
+          <SettingsSection title="Behavior">
+            <SwitchField label="Keyboard shortcuts" checked={settings.keyboard_shortcuts_enabled} onChange={(v) => set('keyboard_shortcuts_enabled', v)} hint="Ignored while typing in a text field." />
+            <SwitchField label="Autoplay the next clip after labeling" checked={settings.autoplay_on_advance} onChange={(v) => set('autoplay_on_advance', v)} />
+            {taskMode && <SwitchField label="Go to the next unfinished bin when one is resolved" checked={settings.next_bin_when_complete} onChange={(v) => set('next_bin_when_complete', v)} />}
+          </SettingsSection>
 
-      {tab === 3 && (
-        <SettingsSection title="Annotation column">
-          {hasTask ? (
-            <div className="rv-hint">The annotation column and class come from the review task.</div>
-          ) : (
-            <>
+          {audioRootApplies && (
+            <SettingsSection title="Audio root">
+              <div className="rv-row">
+                <div className="rv-row-head">
+                  <input type="text" value={audioRoot} onChange={(e) => onAudioRootChange(e.target.value)} placeholder="Leave empty for absolute paths" className="rv-text" />
+                  <button onClick={onBrowseAudioRoot} type="button">Choose…</button>
+                </div>
+                <div className="rv-hint">Base folder for relative paths in the “file” column of a CSV. Defaults to the CSV's folder.</div>
+              </div>
+            </SettingsSection>
+          )}
+
+          {!hasTask && (
+            <SettingsSection title="Annotation column">
               <div className="rv-row">
                 <div className="rv-row-head">
                   <span className="rv-row-label">Column</span>
@@ -114,9 +122,9 @@ function ReviewSettingsPanel({
                   <button disabled={!newColumn.trim() || csvColumns.includes(newColumn.trim())} onClick={() => { onCreateColumn(newColumn.trim()); setNewColumn(''); }}>Create and use</button>
                 </div>
               </div>
-            </>
+            </SettingsSection>
           )}
-        </SettingsSection>
+        </>
       )}
 
       <SettingsSection title="Settings file">
