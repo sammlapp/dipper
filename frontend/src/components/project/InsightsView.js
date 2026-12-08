@@ -174,7 +174,7 @@ function MapCard({ dashboard, summaries, selectedSpecies, selectedSiteId, onSele
   );
 }
 
-export default function InsightsView({ isActive, dashboard, species, classes, onCreateTask, onAddLocations }) {
+export default function InsightsView({ userIdField, isActive, dashboard, species, classes, onCreateTask, onAddLocations }) {
   const [selectedSpecies, setSelectedSpecies] = useState(null);
   const [selectedSiteId, setSelectedSiteId] = useState(null);
   const [requested, setRequested] = useState([]);
@@ -187,6 +187,7 @@ export default function InsightsView({ isActive, dashboard, species, classes, on
     <div className="pj-layout">
       <div className="pj-main">
         <DescriptionCard initial={dashboard.project.description} />
+        <div>{userIdField}</div>
         <GlanceCard dashboard={dashboard} summaries={summaries} headshots={headshots} onSelect={setSelectedSpecies} />
         <MapCard dashboard={dashboard} summaries={summaries} selectedSpecies={selectedSpecies} selectedSiteId={selectedSiteId}
           onSelectSite={setSelectedSiteId} onSelectSpecies={setSelectedSpecies} onClearSpecies={() => setSelectedSpecies(null)}

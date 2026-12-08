@@ -13,7 +13,6 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Badge from '@mui/material/Badge';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SchoolIcon from '@mui/icons-material/School';
 import RuleIcon from '@mui/icons-material/Rule';
 import HelpIcon from '@mui/icons-material/Help';
@@ -29,9 +28,8 @@ import ReviewTab from './components/ReviewTab';
 import SoundscapeTab from './components/SoundscapeTab';
 import HelpTab from './components/HelpTab';
 import SettingsTab from './components/SettingsTab';
-import TaskCreationForm from './components/TaskCreationForm';
 import TrainingTaskCreationForm from './components/TrainingTaskCreationForm';
-import AnnotationTaskCreationForm from './components/AnnotationTaskCreationForm';
+import AnnotationTasksTab from './components/AnnotationTasksTab';
 import TaskMonitor from './components/TaskMonitor';
 import taskManager from './utils/TaskManager';
 import { useBackendUrl } from './hooks/useBackendUrl';
@@ -130,7 +128,6 @@ function App() {
 
   const tabs = [
     { id: 'project',    name: 'Project',     icon: <FolderSpecialIcon /> },
-    { id: 'inference',  name: 'Inference',   icon: <PlayArrowIcon /> },
     ENABLE_TRAINING  && { id: 'training',  name: 'Training',    icon: <SchoolIcon /> },
     { id: 'annotation', name: 'Annotation Tasks', icon: <ColorizeIcon /> },
     { id: 'tasks',      name: 'Task Queue',  icon: <ListAltIcon /> },
@@ -218,9 +215,9 @@ function App() {
     setActiveTab('review');
   };
 
-  // Start an annotation task for a class chosen on the Project page
+  // Open the New Annotation Task wizard, with the class chosen on the Project page (null: none)
   const handleCreateTaskFor = (className) => {
-    setTaskClassRequest({ classes: [className], ts: Date.now() });
+    setTaskClassRequest({ classes: className === null ? [] : [className], ts: Date.now() });
     setActiveTab('annotation');
   };
 
@@ -348,15 +345,8 @@ function App() {
       }}>
         {/* Keep all tabs mounted to preserve state - only hide/show with CSS */}
         <div className="tab-content" style={{ display: activeTab === 'project' ? 'block' : 'none' }}>
-          <ProjectTab isActive={activeTab === 'project'} onOpenTask={handleOpenTask} onCreateTask={handleCreateTaskFor} />
-        </div>
-
-        <div className="tab-content" style={{ display: activeTab === 'inference' ? 'block' : 'none' }}>
-          <TaskCreationForm
-            onTaskCreate={handleTaskCreate}
-            onTaskCreateAndRun={handleTaskCreateAndRun}
-            mlEnvReady={envReady}
-          />
+          <ProjectTab isActive={activeTab === 'project'} onCreateTask={handleCreateTaskFor} onNewAnnotationTask={() => handleCreateTaskFor(null)}
+            mlEnvReady={envReady} onTaskCreate={handleTaskCreate} onTaskCreateAndRun={handleTaskCreateAndRun} />
         </div>
 
         {ENABLE_TRAINING && (
@@ -370,10 +360,11 @@ function App() {
         )}
 
         <div className="tab-content" style={{ display: activeTab === 'annotation' ? 'block' : 'none' }}>
-          <AnnotationTaskCreationForm
-            onTaskCreateAndRun={handleTaskCreateAndRun}
+          <AnnotationTasksTab
             isActive={activeTab === 'annotation'}
             classRequest={taskClassRequest}
+            onOpenTask={handleOpenTask}
+            onTaskCreateAndRun={handleTaskCreateAndRun}
           />
         </div>
 

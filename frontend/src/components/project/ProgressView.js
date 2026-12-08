@@ -163,7 +163,7 @@ export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
         <div className="pj-eyebrow" style={{ marginBottom: 10 }}>Annotation progress</div>
         <div className="pj-tiles">
           <Tile value={<>{complete}<span className="pj-muted" style={{ fontSize: 16 }}> / {tasks.length}</span></>} label="tasks complete" />
-          <Tile value={formatCount(annotations.total)} label="clips annotated" />
+          <Tile value={<>{formatCount(annotations.task_clips_annotated)}<span className="pj-muted" style={{ fontSize: 16 }}> / {formatCount(annotations.task_clips)}</span></>} label="clips annotated" />
           <Tile value={formatCount(annotations.yes)} label="yes" /><Tile value={formatCount(annotations.no)} label="no" /><Tile value={formatCount(annotations.uncertain)} label="uncertain" />
         </div>
         {annotations.total > 0 && <div style={{ marginTop: 12 }}><LabelBar yes={annotations.yes} no={annotations.no} uncertain={annotations.uncertain} total={annotations.total} /></div>}
@@ -172,7 +172,7 @@ export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
         <div className="pj-row pj-pad" style={{ paddingBottom: 10 }}><h3 style={{ margin: 0, fontSize: 16 }}>Annotation tasks</h3><div className="pj-grow" />
           <button title="Export all annotations and comments of the project as a CSV" onClick={() => setExporting(null)}>Export…</button>
           <button title="Add the labels of a reviewer's annotations.csv from an exported task" onClick={() => setImporting(true)}>Import reviewed annotations…</button></div>
-        {tasks.length === 0 && <p className="pj-muted pj-pad" style={{ margin: 0 }}>No annotation tasks yet. Create one in the Annotation Tasks tab.</p>}
+        {tasks.length === 0 && <p className="pj-muted pj-pad" style={{ margin: 0 }}>No annotation tasks yet. Create one with New Annotation Task.</p>}
         {tasks.map(t => <TaskRow key={t.task_id} task={t} open={openTasks.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpenTask={onOpenTask} onExport={setExporting} onRemove={setRemoving} onRenamed={onRefresh} headshots={headshots} />)}
       </div>
       {exporting !== undefined && <ExportDialog task={exporting} onClose={() => setExporting(undefined)} />}

@@ -39,7 +39,7 @@ const DEFAULT_VALUES = {
   }
 };
 
-function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady }) {
+function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClose }) {
   const [taskName, setTaskName] = useState(DEFAULT_VALUES.taskName);
   const [settingsTab, setSettingsTab] = useState(0);
   const [fileSelectionMode, setFileSelectionMode] = useState(DEFAULT_VALUES.fileSelectionMode);
@@ -501,14 +501,14 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady }) {
 
   return (
     <div className="task-creation-form inference-task-form">
-      <h3>Create Inference Task</h3>
+      <h3>New model run</h3>
       {project ? (
         <p style={{ marginTop: 0, color: 'var(--medium-gray)' }}>
           Scores are added to project <strong>{project.name}</strong> ({project.class_labels.length} classes).
-          To use a different model or class set, or to send outputs to a different folder or database, create a new project in the Project tab.
+          To use a different model or class set, or to send outputs to a different folder or database, close this project and create a new project in the Project tab.
         </p>
       ) : (
-        <div className="error-message">Open or create a project in the Project tab before running inference.</div>
+        <div className="error-message">Open or create a project in the Project tab before running a model.</div>
       )}
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
@@ -984,6 +984,8 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady }) {
             Create and Run Task
           </button>
           <HelpIcon section="inference-tasks" />
+          <span style={{ flex: 1 }} />
+          <button type="button" className="button-clear" onClick={onClose} style={{ fontSize: '0.8rem', padding: '6px 12px' }}>Cancel</button>
 
         </div>
       </div>

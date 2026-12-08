@@ -60,6 +60,7 @@ class ProjectApi:
         router.add_post("/project/description", self.set_description)
         router.add_get("/project/species", self.species_summary)
         router.add_get("/project/species/detail", self.species_detail)
+        router.add_post("/project/scores/summary", self.score_summary)
         router.add_get("/project/tasks", self.list_tasks)
         router.add_get("/project/site-metadata", self.site_metadata_columns)
         router.add_post("/project/site-metadata/read", self.read_site_metadata)
@@ -70,9 +71,11 @@ class ProjectApi:
         router.add_post("/project/ingest/batch", self.ingest_batch)
         router.add_post("/project/ingest/commit", self.ingest_commit)
         router.add_post("/project/tasks/create", self.create_task)
+        router.add_post("/project/tasks/preview", self.preview_task)
         router.add_post("/project/tasks/load", self.load_task)
         router.add_post("/project/tasks/rename", self.rename_task)
         router.add_post("/project/tasks/remove", self.remove_task)
+        router.add_post("/project/tasks/settings", self.task_settings)
         router.add_post("/project/tasks/export", self.export_task)
         router.add_post("/project/annotations/export", self.export_annotations)
         router.add_post("/project/detection-history/summary", self.detection_history_summary)
@@ -209,6 +212,16 @@ class ProjectApi:
         return web.json_response(await project.run(project.species_summary, float(request.query["threshold"])))
 
     @handle_errors
+    async def score_summary(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(
+            await project.run(
+                project.score_summary, body["classes"], body["deployments"], body["start_date"], body["end_date"]
+            )
+        )
+
+    @handle_errors
     async def species_detail(self, request):
         project = self._require_project()
         return web.json_response(
@@ -297,6 +310,13 @@ class ProjectApi:
         return web.json_response(await project.run(project.create_annotation_task, data["spec"]))
 
     @handle_errors
+    async def preview_task(self, request):
+        """Body: spec (as for /project/tasks/create). Counts of what the task would hold; nothing is written."""
+        data = await request.json()
+        project = self._require_project()
+        return web.json_response(await project.run(project.preview_annotation_task, data["spec"]))
+
+    @handle_errors
     async def load_task(self, request):
         data = await request.json()
         project = self._require_project()
@@ -309,6 +329,12 @@ class ProjectApi:
         data = await request.json()
         project = self._require_project()
         return web.json_response(await project.run(project.rename_annotation_task, data["task_path"], data["name"]))
+
+    @handle_errors
+    async def task_settings(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(await project.run(project.task_settings, body["task_path"]))
 
     @handle_errors
     async def remove_task(self, request):

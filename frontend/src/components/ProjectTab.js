@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import { selectFolder } from '../utils/fileOperations';
 import { getBackendUrl } from '../utils/backendConfig';
 import { useProjectContext } from '../hooks/useProject';
+import { useSupportedModels, modelScoring } from '../utils/supportedModels';
 import ModelConfigPanel, { DEFAULT_MODEL_CONFIG, flattenSpeciesForConfig } from './ModelConfigPanel';
 import HelpIcon from './HelpIcon';
 import ProjectOverview from './project/ProjectOverview';
 
 /** Class labels the project will store scores for, from the model configuration. */
-async function resolveClassLabels(modelConfig) {
+async function resolveClassLabels(models, modelConfig) {
   if (modelConfig.model_source === 'bmz') {
-    const labels = flattenSpeciesForConfig(modelConfig.species_filter.selected_species, modelConfig.model);
+    const labels = flattenSpeciesForConfig(models, modelConfig.species_filter.selected_species, modelConfig.model);
     if (labels.length === 0) throw new Error('Select the classes to store (or use all of the model\'s classes).');
     return labels;
   }
@@ -36,19 +37,25 @@ function hasClasses(modelConfig) {
   if (modelConfig.model_source === 'bmz') return modelConfig.species_filter.selected_species.length > 0;
   if (modelConfig.model_source === 'ribbit') return Boolean(modelConfig.ribbit_settings.class_name);
   if (modelConfig.model_source === 'cwt_detector') return Boolean(modelConfig.cwt_settings.class_name);
-  return Boolean(modelConfig.model);
+  return Boolean(modelConfig.model) && Boolean(modelConfig.score_scale);
 }
 
 /** The part of the model config that is saved in project.dipper (the class list is saved separately). */
-const projectModelConfig = (modelConfig) => ({
-  model_source: modelConfig.model_source,
-  model: modelConfig.model,
-  ribbit_settings: modelConfig.model_source === 'ribbit' ? modelConfig.ribbit_settings : null,
-  cwt_settings: modelConfig.model_source === 'cwt_detector' ? modelConfig.cwt_settings : null,
-});
+const projectModelConfig = (models, modelConfig) => {
+  const { scale, threshold } = modelScoring(models, modelConfig);
+  return {
+    model_source: modelConfig.model_source,
+    model: modelConfig.model,
+    score_scale: scale,
+    default_threshold: threshold,
+    ribbit_settings: modelConfig.model_source === 'ribbit' ? modelConfig.ribbit_settings : null,
+    cwt_settings: modelConfig.model_source === 'cwt_detector' ? modelConfig.cwt_settings : null,
+  };
+};
 
 function CreateProjectForm({ onCreated }) {
   const { createProject } = useProjectContext();
+  const { models } = useSupportedModels();
   const [name, setName] = useState('');
   const [parentFolder, setParentFolder] = useState('');
   const [modelConfig, setModelConfig] = useState(DEFAULT_MODEL_CONFIG);
@@ -68,11 +75,11 @@ function CreateProjectForm({ onCreated }) {
     setBusy(true);
     setError('');
     try {
-      const classLabels = await resolveClassLabels(modelConfig);
+      const classLabels = await resolveClassLabels(models, modelConfig);
       const created = await createProject({
         parentFolder,
         name,
-        modelConfig: projectModelConfig(modelConfig),
+        modelConfig: projectModelConfig(models, modelConfig),
         classLabels,
       });
       onCreated(created);
@@ -108,7 +115,7 @@ function CreateProjectForm({ onCreated }) {
       <ModelConfigPanel config={modelConfig} setConfig={setModelConfig} />
       {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
       <div style={{ marginTop: 16 }}>
-        <button className="button-primary" onClick={submit} disabled={busy || !name.trim() || !parentFolder || !hasClasses(modelConfig)}>
+        <button className="button-primary" onClick={submit} disabled={busy || !models || !name.trim() || !parentFolder || !hasClasses(modelConfig)}>
           {busy ? 'Creating…' : 'Create project'}
         </button>
       </div>
@@ -165,12 +172,13 @@ function OpenProjectPanel() {
   );
 }
 
-function ProjectTab({ isActive, onOpenTask, onCreateTask }) {
+function ProjectTab({ isActive, onCreateTask, onNewAnnotationTask, mlEnvReady, onTaskCreate, onTaskCreateAndRun }) {
   const { project, ready } = useProjectContext();
   const [mode, setMode] = useState('open'); // 'open' | 'create' (only used when no project is open)
 
   if (!ready) return <div className="loading-message">Connecting to the backend…</div>;
-  if (project) return <ProjectOverview isActive={isActive} onOpenTask={onOpenTask} onCreateTask={onCreateTask} />;
+  if (project) return <ProjectOverview isActive={isActive} onCreateTask={onCreateTask} onNewAnnotationTask={onNewAnnotationTask}
+    mlEnvReady={mlEnvReady} onTaskCreate={onTaskCreate} onTaskCreateAndRun={onTaskCreateAndRun} />;
 
   return (
     <div>

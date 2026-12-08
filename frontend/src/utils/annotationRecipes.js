@@ -3,7 +3,7 @@
  * selection, stratification and review settings of the Annotation Tasks form; the user still
  * chooses the species and can adjust everything afterwards.
  *
- * `settings` uses the form's state names (see AnnotationTaskCreationForm):
+ * `settings` uses the form's state names (see AnnotationTaskWizard):
  *   selection        'top' | 'random' | 'binned' | 'all' (all: every clip above the minimum score)
  *   nPerStratum      clips per stratum (per score bin when binned)
  *   percentileBins   text, e.g. '0, 50, 100' (binned only)
@@ -12,6 +12,8 @@
  *   dateUnit         '' (not by date) | 'day' | '3days' | 'week' | 'month' | 'year' | 'custom'
  *   sort             order within a review bin
  *   positives/negatives  a bin is finished after this many 'yes' / 'no' labels ('' = never)
+ *   useModelThreshold  optional: the minimum score is the project model's default detection
+ *                    threshold (backend/data/supported_models.json)
  */
 export const DATE_UNITS = [
   { value: '', label: 'Not by date' },
@@ -24,6 +26,16 @@ export const DATE_UNITS = [
 ];
 
 export const RECIPES = [
+  {
+    id: 'all_detections',
+    name: 'All detections',
+    description: 'Every clip scoring above the model\'s default detection threshold (0.5 for scores from 0 to 1, 0 for logits), for the species you choose, reviewed in full. Good for validating or exploring everything the model found.',
+    settings: {
+      selection: 'all', nPerStratum: 50, includeTop: false, byDeployment: false, dateUnit: '',
+      sort: 'score_desc', positives: '', negatives: '',
+      useModelThreshold: true,
+    },
+  },
   {
     id: 'top_per_species',
     name: 'Top clips per species',
@@ -39,7 +51,7 @@ export const RECIPES = [
     description: 'The highest-scoring clips for each species in every deployment and week, reviewed until a first confirmed detection (or a few rejections) settles that deployment-week.',
     settings: {
       selection: 'top', nPerStratum: 10, includeTop: false, byDeployment: true, dateUnit: 'week',
-      sort: 'score_desc', positives: '1', negatives: '3',
+      sort: 'score_desc', positives: '1', negatives: '',
     },
   },
   {

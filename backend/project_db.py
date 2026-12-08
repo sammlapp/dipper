@@ -27,6 +27,7 @@ counted as an annotation by hoplite's label queries.
 """
 
 import asyncio
+from collections import Counter
 import datetime as dt
 import json
 import logging
@@ -487,6 +488,7 @@ class Project:
     def dashboard(self, user_id):
         """Summary of the database and of the project's annotation tasks (progress of `user_id`)."""
         deployments = self.deployments()
+        tasks, task_clips, task_clips_annotated = self._tasks_progress(user_id)
         counts = self.db.db.execute(
             "SELECT label_type, COUNT(*) FROM annotations GROUP BY label_type"
         ).fetchall()
@@ -511,12 +513,14 @@ class Project:
             "deployments": deployments,
             "annotations": {
                 "total": sum(by_type.values()),
+                "task_clips": task_clips,
+                "task_clips_annotated": task_clips_annotated,
                 "yes": by_type.get("yes", 0),
                 "no": by_type.get("no", 0),
                 "uncertain": by_type.get("uncertain", 0),
                 "top_classes": [{"class_name": c, "count": n} for c, n in annotated_classes],
             },
-            "tasks": self.list_tasks(user_id),
+            "tasks": tasks,
         }
 
     # ------------------------------------------------------------------ project page: species
@@ -621,6 +625,49 @@ class Project:
             "SELECT DISTINCT score_chunk_path FROM recordings WHERE score_chunk_path IS NOT NULL ORDER BY 1"
         ).fetchall()
         return [row[0] for row in rows]
+
+    def score_summary(self, classes, deployments, start_date, end_date):
+        """Score distribution of each class in `classes`, to choose a minimum score for selecting
+        all clips above it: per class `clips`, `min`, `median`, `p99` and `max`.
+
+        Only clips of the `deployments` (names; None = all) recorded between `start_date` and
+        `end_date` (ISO strings or None) count, as in `create_annotation_task`. The median and
+        99th percentile are approximate (DuckDB's t-digest), so that no class's scores need to
+        be held in memory.
+        """
+        unknown = [c for c in classes if c not in self.config["class_labels"]]
+        if not classes or unknown:
+            raise ProjectError(f"Select classes from the project class list (unknown: {unknown})")
+        paths = self._score_chunk_paths()
+        if not paths:
+            return {"summaries": [{"name": c, "clips": 0, "min": None, "median": None, "p99": None, "max": None} for c in classes]}
+        conditions, params = [], [paths]
+        if deployments is not None:
+            conditions.append(f"d.name IN ({', '.join('?' * len(deployments))})")
+            params += list(deployments)
+        for column_condition, value in (("r.datetime >= ?", start_date), ("r.datetime <= ?", end_date)):
+            if value is not None:
+                conditions.append(column_condition)
+                params.append(_parse_aware_datetime(value))
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        expressions = ", ".join(
+            f"count({c}), min({c}), approx_quantile({c}, 0.5), approx_quantile({c}, 0.99), max({c})"
+            for c in map(quote_sql_identifier, classes)
+        )
+        row = self.db.db.execute(
+            f"""
+            SELECT {expressions}
+            FROM read_parquet(?) s
+            JOIN recordings r ON r.id = s.recording_id JOIN deployments d ON d.id = r.deployment_id
+            {where}
+            """,
+            params,
+        ).fetchone()
+        summaries = []
+        for k, name in enumerate(classes):
+            n, low, median, p99, high = row[5 * k : 5 * k + 5]
+            summaries.append({"name": name, "clips": n, "min": low, "median": median, "p99": p99, "max": high})
+        return {"summaries": summaries}
 
     def species_detail(self, class_name, threshold):
         """What the Project page shows for one class: `histogram` (score bins with the label counts
@@ -808,25 +855,8 @@ class Project:
     def tasks_dir(self):
         return self.folder / TASKS_DIRNAME
 
-    def create_annotation_task(self, spec):
-        """Select clips from the database and write a task definition (JSON).
-
-        spec keys (all required unless marked optional):
-            name, classes (list), selection ('top' | 'random' | 'binned' | 'all'; 'all' selects
-            every clip scoring at least min_score, which is then required, and ignores
-            n_per_stratum), n_per_stratum, bin_edges (required for 'binned'),
-            by_deployment (bool), by_file (bool; review bins are recording files, not deployments),
-            site_field (None | an imported site metadata column: select and review per value
-            of it, pooling the deployments that share a value; at most one of by_deployment /
-            by_file / site_field),
-            date_bins (None | {"unit": one of DATE_UNITS, "ranges": [{start, end, label}] for
-            "custom" (dates inclusive, label optional)}), include_top (bool; with 'binned':
-            also select the n_top highest-scoring clips of each stratum), n_top (int | None),
-            min_score / max_score / deployments (list of names) / start_date / end_date /
-            random_seed (all may be None),
-            sort ('score_desc' | 'original' | 'random'), max_clips_per_bin (None: no limit),
-            stopping ({positives, negatives}).
-        """
+    def _select_task_clips(self, spec):
+        """Validate `spec` (see `create_annotation_task`) and select the task's clips from the scores."""
         if spec["selection"] not in SELECTION_MODES:
             raise ProjectError(f"selection must be one of {SELECTION_MODES}")
         date_bins = self._date_bins_argument(spec["date_bins"])
@@ -927,6 +957,52 @@ class Project:
             }
             for i, row in enumerate(selected.itertuples(index=False))
         ]
+        return clips
+
+    def preview_annotation_task(self, spec):
+        """What `create_annotation_task(spec)` would create, without writing it: the number of
+        `clips`, `sites` (deployments, values of the site column or recording files, 0 when the
+        task is not stratified by site), `dates` (date bins that have clips), `bins` (class x
+        site x date combinations that have clips: the review's bins) and the `clips_per_bin`
+        `min` / `median` / `max`. Random selections are drawn again when the task is created,
+        so a task made without a random seed holds different clips of the same counts per bin.
+        """
+        clips = self._select_task_clips(spec)
+        site_of = (
+            (lambda c: c["recording_id"]) if spec["by_file"]
+            else (lambda c: c[spec["site_field"]]) if spec["site_field"]
+            else (lambda c: c["deployment"]) if spec["by_deployment"] else (lambda c: None)
+        )
+        per_bin = Counter((c["class_name"], site_of(c), c["date_group"]) for c in clips)
+        counts = sorted(per_bin.values())
+        return {
+            "clips": len(clips),
+            "sites": len({site_of(c) for c in clips}) if (spec["by_file"] or spec["site_field"] or spec["by_deployment"]) else 0,
+            "dates": len({c["date_group"] for c in clips}) if spec["date_bins"] else 0,
+            "bins": len(per_bin),
+            "clips_per_bin": {"min": counts[0], "median": counts[len(counts) // 2], "max": counts[-1]},
+        }
+
+    def create_annotation_task(self, spec):
+        """Select clips from the database and write a task definition (JSON).
+
+        spec keys (all required unless marked optional):
+            name, classes (list), selection ('top' | 'random' | 'binned' | 'all'; 'all' selects
+            every clip scoring at least min_score, which is then required, and ignores
+            n_per_stratum), n_per_stratum, bin_edges (required for 'binned'),
+            by_deployment (bool), by_file (bool; review bins are recording files, not deployments),
+            site_field (None | an imported site metadata column: select and review per value
+            of it, pooling the deployments that share a value; at most one of by_deployment /
+            by_file / site_field),
+            date_bins (None | {"unit": one of DATE_UNITS, "ranges": [{start, end, label}] for
+            "custom" (dates inclusive, label optional)}), include_top (bool; with 'binned':
+            also select the n_top highest-scoring clips of each stratum), n_top (int | None),
+            min_score / max_score / deployments (list of names) / start_date / end_date /
+            random_seed (all may be None),
+            sort ('score_desc' | 'original' | 'random'), max_clips_per_bin (None: no limit),
+            stopping ({positives, negatives}).
+        """
+        clips = self._select_task_clips(spec)
 
         task_id = f"{_safe_filename(spec['name'])}_{_utcnow().strftime('%Y%m%dT%H%M%S')}"
         task = {
@@ -1009,6 +1085,16 @@ class Project:
         _write_json(path, task)
         return {"task_id": task["task_id"], "name": name}
 
+    def task_settings(self, task_path):
+        """The rules a task was created with (the `create_annotation_task` spec keys, as stored in
+        the task file) and its clip count, to start a new task from them."""
+        task = self._read_task(self._task_file(task_path))
+        return {
+            "name": task["name"],
+            "n_clips": len(task["clips"]),
+            "settings": {**task["selection"], "sort": task["sort"], "max_clips_per_bin": task["max_clips_per_bin"], "stopping": task["stopping"]},
+        }
+
     def remove_annotation_task(self, task_path):
         """Delete a task's file. Annotations and comments stay in the database (they belong to clips by overlap, not to the task)."""
         path = self._task_file(task_path)
@@ -1038,9 +1124,18 @@ class Project:
         status: 'unstarted' (nothing annotated), 'complete' (every bin finished, or every clip
         annotated in a task without bins) or 'in_progress'.
         """
+        return self._tasks_progress(user_id)[0]
+
+    def _tasks_progress(self, user_id):
+        """(`list_tasks`, number of unique clips in all tasks, how many of them `user_id` annotated).
+
+        A clip that is in several tasks counts once (same recording, class and window).
+        """
         if not user_id:
             raise ProjectError("A user id is required to show annotation progress")
         tasks = []
+        unique_clips = set()
+        annotated_clips = set()
         for path in sorted(self.tasks_dir.glob("*.json")):
             task = self._read_task(path)
             # annotations of the task's clips, whatever they were saved under (another task, an import)
@@ -1050,6 +1145,9 @@ class Project:
                 [user_id, sorted({c["recording_id"] for c in task["clips"]})],
             ).fetchall()
             labels = _clip_labels(task, rows)
+            for clip in task["clips"]:
+                unique_clips.add(_clip_key(clip))
+            annotated_clips.update(labels)
             filenames = self._task_filenames(task)
             for clip in task["clips"]:  # a task may be stratified by file, which its clip list does not store
                 clip["file"] = filenames[clip["recording_id"]]
@@ -1066,7 +1164,7 @@ class Project:
                     "status": "unstarted" if clips["annotated"] == 0 else "complete" if finished else "in_progress",
                 }
             )
-        return tasks
+        return tasks, len(unique_clips), len(annotated_clips)
 
     def load_task(self, task_path, user_id):
         """Resolve a task's clips against the database for the Review tab.

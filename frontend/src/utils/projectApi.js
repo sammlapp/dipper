@@ -29,6 +29,16 @@ export const fetchSpeciesSummary = (threshold) => request(`/project/species?thre
 export const fetchSpeciesDetail = (className, threshold) =>
   request(`/project/species/detail?${new URLSearchParams({ class_name: className, threshold })}`);
 
+/** {summaries: [{name, clips, min, median, p99, max}]}: score distribution per class, within the filters. */
+export const fetchScoreSummary = (classes, deployments, startDate, endDate) =>
+  request('/project/scores/summary', { classes, deployments, start_date: startDate, end_date: endDate });
+
+/** {clips, sites, dates, bins, clips_per_bin: {min, median, max}}: a dry run of creating a task from `spec`. */
+export const previewTask = (spec) => request('/project/tasks/preview', { spec });
+
+/** {name, n_clips, settings}: the rules a task was created with. */
+export const fetchTaskSettings = (taskPath) => request('/project/tasks/settings', { task_path: taskPath });
+
 export const saveDescription = (description) => request('/project/description', { description });
 
 /** Spectrogram image and WAV (both base64) of a clip, drawn with the Review tab's spectrogram settings. */

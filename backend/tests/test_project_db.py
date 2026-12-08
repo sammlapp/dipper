@@ -106,6 +106,31 @@ class ProjectTest(unittest.TestCase):
         n = self.project.db.db.execute("SELECT COUNT(*) FROM annotations").fetchone()[0]
         self.assertEqual(n, 1)
 
+    def test_task_settings_can_start_a_new_task(self):
+        self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
+        spec = self.make_spec(name="T", classes=["a"], n_per_stratum=2, by_deployment=True, date_bins={"unit": "day"})
+        created = self.project.create_annotation_task(spec)
+        info = self.project.task_settings(created["task_path"])
+        self.assertEqual((info["name"], info["n_clips"]), ("T", created["n_clips"]))
+        settings = info["settings"]
+        self.assertEqual((settings["classes"], settings["n_per_stratum"], settings["date_bins"]), (["a"], 2, {"unit": "day"}))
+        again = self.project.create_annotation_task({**spec, **{k: v for k, v in settings.items() if k in spec}, "name": "T2"})
+        self.assertEqual(again["n_clips"], created["n_clips"])
+
+    def test_preview_annotation_task_counts_without_writing(self):
+        self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
+        self.ingest("site2", ["/aud/site2/C_20240101_060000.wav"], seed=5)
+        spec = self.make_spec(name="T", classes=["a", "b"], n_per_stratum=1, by_deployment=True, date_bins={"unit": "day"})
+        preview = self.project.preview_annotation_task(spec)
+        self.assertEqual((preview["sites"], preview["dates"]), (2, 2))
+        self.assertEqual(preview["clips"], preview["bins"])  # one clip per bin
+        self.assertEqual(preview["clips_per_bin"], {"min": 1, "median": 1, "max": 1})
+        self.assertEqual(list(self.project.tasks_dir.glob("*.json")), [])
+        created = self.project.create_annotation_task(spec)
+        self.assertEqual(created["n_clips"], preview["clips"])
+        unstratified = self.project.preview_annotation_task({**spec, "by_deployment": False, "date_bins": None})
+        self.assertEqual((unstratified["sites"], unstratified["dates"], unstratified["bins"]), (0, 0, 2))
+
     def test_task_annotation_roundtrip(self):
         self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
         spec = self.make_spec(name="First task", classes=["a", "b"], n_per_stratum=2, by_deployment=True,
@@ -352,6 +377,22 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual((a["clips_above"], a["sites_detected"], a["sites_confirmed"]), (0, 1, 1))
         with self.assertRaises(ProjectError):
             self.project.species_detail("nope", 0.5)
+
+    def test_score_summary(self):
+        self.ingest("siteA", ["/aud/siteA/A_20240101_060000.wav", "/aud/siteA/B_20240110_060000.wav"])
+        self.ingest("siteB", ["/aud/siteB/C_20240101_060000.wav"], seed=5)
+        everything = self.project.score_summary(["a"], None, None, None)["summaries"][0]
+        self.assertEqual((everything["name"], everything["clips"]), ("a", 6))
+        self.assertLessEqual(everything["min"], everything["median"])
+        self.assertLessEqual(everything["median"], everything["p99"])
+        self.assertLessEqual(everything["p99"], everything["max"])
+        one_site = self.project.score_summary(["a", "b"], ["siteB"], None, None)["summaries"]
+        self.assertEqual([s["name"] for s in one_site], ["a", "b"])
+        self.assertEqual(one_site[0]["clips"], 2)
+        later = self.project.score_summary(["a"], None, "2024-01-05", None)["summaries"][0]
+        self.assertEqual(later["clips"], 2)
+        with self.assertRaises(ProjectError):
+            self.project.score_summary(["nope"], None, None, None)
 
     def test_task_progress_counts_clips_by_species(self):
         task = {"clips": [
