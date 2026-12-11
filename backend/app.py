@@ -3220,9 +3220,6 @@ class DipperServer:
         try:
             data = await request.json()
             patterns = data.get("patterns", [])
-            extensions = data.get(
-                "extensions", ["wav", "mp3", "flac", "ogg", "m4a", "aac"]
-            )  # Default extensions
 
             if not patterns:
                 return web.json_response(
@@ -3230,14 +3227,6 @@ class DipperServer:
                 )
 
             logger.info(f"Counting files for patterns: {patterns}")
-            logger.info(f"Using extensions: {extensions}")
-
-            # Convert extensions to valid set (both lower and uppercase)
-            valid_extensions = set()
-            for ext in extensions:
-                valid_extensions.add(f".{ext.lower()}")
-                valid_extensions.add(f".{ext.upper()}")
-
             all_files = set()  # Use set to avoid duplicates
 
             for pattern in patterns:
@@ -3245,12 +3234,8 @@ class DipperServer:
                     # Use glob with recursive=True to support ** syntax
                     matches = glob.glob(pattern, recursive=True)
 
-                    # Filter for audio files only
-                    audio_files = [
-                        f
-                        for f in matches
-                        if Path(f).suffix in valid_extensions and os.path.isfile(f)
-                    ]
+                    # The pattern includes the extension: no extension filtering
+                    audio_files = [f for f in matches if os.path.isfile(f)]
                     all_files.update(audio_files)
 
                     logger.info(

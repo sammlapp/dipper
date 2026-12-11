@@ -327,8 +327,10 @@ class TaskManager {
         files: config.files || [],
         file_globbing_patterns: config.file_globbing_patterns || [],
         file_list: config.file_list || '',
-        file_selection_mode: config.file_selection_mode || 'files',
-        selected_extensions: config.selected_extensions || ['wav', 'mp3', 'flac'],
+        file_selection_mode: config.file_selection_mode,
+        selected_extensions: config.selected_extensions,
+        // null, or {file_timezone, filter_timezone, first_date, last_date, earliest_time, latest_time}
+        time_filter: config.time_filter,
         glob_patterns_text: config.glob_patterns_text || '',
         project_folder: config.project_folder,
         class_labels: config.class_labels,

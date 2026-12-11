@@ -20,7 +20,7 @@ from file_selection import resolve_files_from_config
 import opensoundscape as opso
 
 from config_utils import load_config_file
-from filepath_grouping import group_name
+from filepath_grouping import filter_files_by_time, group_name
 from project_client import ProjectClient
 
 # Set up logging
@@ -536,6 +536,12 @@ def main():
             message="Resolving audio files from configuration",
         )
         files = resolve_files_from_config(config_data, logger)
+        if config_data["time_filter"] is not None:
+            n_before = len(files)
+            files = filter_files_by_time(files, config_data["time_filter"])
+            logger.info(f"Date/time filter kept {len(files)} of {n_before} files")
+            if not files:
+                raise ValueError("No audio files match the date/time filter")
 
         # Validate first file exists
         if not os.path.exists(files[0]):

@@ -3,6 +3,7 @@ import { useState, useRef } from 'react';
 const HELP_TOOLTIPS = {
   // Inference
   'inference-file-selection': 'Select audio files, a folder, glob patterns, or a file list to process.',
+  'inference-time-filter': 'Process only files whose start time (read from the file name) falls in a date range and/or time of day. Give the time zone of the file names and of the ranges; they can differ.',
   'inference-overlap': 'How much consecutive analysis windows overlap (0 = none). Overlapping clips can improve detection at window edges.',
   'inference-batch-size': 'Audio segments processed at once. Use 1 for CPU; 64–1024 for GPU. Default auto-selects batch size based on your hardware and the selected model.',
   'inference-workers': 'Parallel CPU threads for data loading. 0 is safest and often best on MacOS; 5-16 is optimal for most servers. Default auto-selects the number of workers based on your hardware and the selected model.',

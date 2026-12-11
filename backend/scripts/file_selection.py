@@ -1,8 +1,7 @@
-from pathlib import Path
 from glob import glob
 import os
 
-# Audio file extensions (case-insensitive)
+# Audio file extensions (case-insensitive) that the folder selection searches for
 AUDIO_EXTENSIONS = {
     ".wav",
     ".mp3",
@@ -13,10 +12,6 @@ AUDIO_EXTENSIONS = {
     ".wma",
     ".aiff",
 }
-
-
-def _is_audio_file(filepath):
-    return Path(filepath).suffix.lower() in AUDIO_EXTENSIONS
 
 
 def resolve_files_from_config(config_data, logger=None):
@@ -76,23 +71,10 @@ def resolve_files_from_config(config_data, logger=None):
 
         for pattern in patterns:
             try:
-                matched_files = glob(pattern, recursive=True)
-
-                # if pattern ends with wildcard, filter to audio files only
-                # to avoid including text/other files for ml inference
-                if pattern.endswith("*") or pattern.endswith("**"):
-                    # Filter by audio file extensions
-                    # this filters out custom user-specified extensions!
-                    filtered_files = [f for f in matched_files if _is_audio_file(f)]
-                    filtered_count = len(matched_files) - len(filtered_files)
-                    if filtered_count > 0:
-                        if logger:
-                            logger.info(
-                                f"Filtered out {filtered_count} non-audio files from pattern '{pattern}'"
-                            )
-                    files.extend(filtered_files)
-                else:
-                    files.extend(matched_files)
+                # The pattern says which files to take, extension included: no extension
+                # filtering is applied. Folders that match (e.g. 'dir/**') are not files.
+                matched_files = [f for f in glob(pattern, recursive=True) if os.path.isfile(f)]
+                files.extend(matched_files)
 
                 if logger:
                     logger.info(

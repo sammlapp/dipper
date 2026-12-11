@@ -5,7 +5,9 @@ creation. Pure Python: importable from both the backend and the ML environment.
 """
 
 import datetime as dt
+import re
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aru_metadata_parser.parse import ARUFileTimestampParser
 
@@ -42,6 +44,51 @@ GROUPING_FUNCS = {
 }
 
 
+def _path_segments(file_path):
+    """(start, end) character spans of the folder / file names in `file_path` (either separator)."""
+    return [m.span() for m in re.finditer(r"[^/\\]+", str(file_path))]
+
+
+def _spans_parent_folder(file_path):
+    return [_path_segments(file_path)[-2]]
+
+
+def _spans_second_parent(file_path):
+    return [_path_segments(file_path)[-3]]
+
+
+def _spans_two_parents(file_path):
+    segments = _path_segments(file_path)
+    return [segments[-3], segments[-2]]
+
+
+def _spans_filename_prefix(file_path):
+    start, _ = _path_segments(file_path)[-1]
+    return [(start, start + len(filename_first_part(file_path)))]
+
+
+# Per grouping option: the character spans of the file path that make up the group name
+# (what the form highlights). Same keys as GROUPING_FUNCS.
+GROUPING_SPANS = {
+    "parent_folder": _spans_parent_folder,
+    "second_parent": _spans_second_parent,
+    "two_parents": _spans_two_parents,
+    "filename_prefix": _spans_filename_prefix,
+}
+
+
+def group_name_spans(file_path, grouping):
+    """Character spans [(start, end), ...] of `file_path` that the group name is made from."""
+    if grouping not in GROUPING_SPANS:
+        raise ValueError(
+            f"Unknown file path grouping '{grouping}'; options: {sorted(GROUPING_SPANS)}"
+        )
+    try:
+        return GROUPING_SPANS[grouping](file_path)
+    except IndexError:
+        raise ValueError(f"File path '{file_path}' has too few folders for grouping '{grouping}'")
+
+
 def group_name(file_path, grouping):
     """Group name of `file_path` under the named grouping option."""
     if grouping not in GROUPING_FUNCS:
@@ -70,3 +117,102 @@ def parse_recording_datetime(file_path):
     if timestamp is None:
         return None
     return timestamp.replace(tzinfo=dt.timezone.utc)
+
+
+# ---------------------------------------------------------------------------- date / time filter
+TIME_FILTER_FIELDS = (
+    "file_timezone",
+    "filter_timezone",
+    "first_date",
+    "last_date",
+    "earliest_time",
+    "latest_time",
+)
+
+
+def _timezone(name, field):
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, TypeError) as e:
+        raise ValueError(f"time_filter.{field}: unknown time zone {name!r}") from e
+
+
+class TimeFilter:
+    """Selects recordings by the date and/or time of day at which they start.
+
+    The start time is the wall-clock time in the file name, which was recorded in
+    `file_timezone`; it is converted to `filter_timezone` and then compared with the
+    inclusive date range (`first_date`..`last_date`, 'YYYY-MM-DD') and/or the inclusive
+    time-of-day range (`earliest_time`..`latest_time`, 'HH:MM' or 'HH:MM:SS'; a range whose
+    end is earlier than its start wraps midnight, e.g. 22:00-04:00). A date range and a
+    time range are each either fully given or null; at least one is required, and a file
+    must satisfy both. Only the recording's start is considered, not its duration.
+
+    A wall-clock time that does not exist (spring-forward gap) is read with the offset in
+    effect before the transition; an ambiguous one (fall-back) is read as its first
+    occurrence.
+    """
+
+    def __init__(self, spec):
+        missing = [k for k in TIME_FILTER_FIELDS if k not in spec]
+        if missing:
+            raise ValueError(f"time_filter is missing {missing}")
+        self.file_timezone = _timezone(spec["file_timezone"], "file_timezone")
+        self.filter_timezone = _timezone(spec["filter_timezone"], "filter_timezone")
+        self.dates = self._pair(spec, "first_date", "last_date", dt.date.fromisoformat)
+        self.times = self._pair(spec, "earliest_time", "latest_time", dt.time.fromisoformat)
+        if self.dates is None and self.times is None:
+            raise ValueError("time_filter needs a date range, a time-of-day range, or both")
+        if self.dates is not None and self.dates[0] > self.dates[1]:
+            raise ValueError("time_filter.first_date must not be after last_date")
+
+    @staticmethod
+    def _pair(spec, first_key, last_key, parse):
+        first, last = spec[first_key], spec[last_key]
+        if first is None and last is None:
+            return None
+        if first is None or last is None:
+            raise ValueError(f"time_filter: give both {first_key} and {last_key}, or neither")
+        try:
+            return parse(first), parse(last)
+        except ValueError as e:
+            raise ValueError(f"time_filter: invalid {first_key} / {last_key}: {e}") from e
+
+    def matches(self, wall_clock):
+        """Whether a recording that starts at the naive `wall_clock` datetime (file name) is selected."""
+        local = wall_clock.replace(tzinfo=self.file_timezone).astimezone(self.filter_timezone)
+        if self.dates is not None and not self.dates[0] <= local.date() <= self.dates[1]:
+            return False
+        if self.times is not None:
+            earliest, latest = self.times
+            time_of_day = local.time()
+            if earliest <= latest:
+                return earliest <= time_of_day <= latest
+            return time_of_day >= earliest or time_of_day <= latest
+        return True
+
+
+def filter_files_by_time(files, spec):
+    """The files whose start time (parsed from the file name) passes the `spec` filter, in order.
+
+    `spec` is a dict with the keys of `TIME_FILTER_FIELDS` (see `TimeFilter`), or None for no
+    filtering. A file whose name has no timestamp cannot be placed, so it raises a ValueError
+    that names such files: restrict the file selection to files with timestamps instead.
+    """
+    if spec is None:
+        return list(files)
+    time_filter = TimeFilter(spec)
+    selected, undated = [], []
+    for file in files:
+        timestamp = parse_recording_datetime(file)
+        if timestamp is None:
+            undated.append(file)
+        elif time_filter.matches(timestamp.replace(tzinfo=None)):
+            selected.append(file)
+    if undated:
+        examples = ", ".join(Path(f).name for f in undated[:3])
+        raise ValueError(
+            f"{len(undated)} of {len(files)} files have no timestamp in their name, so the date/time filter "
+            f"cannot be applied (e.g. {examples})"
+        )
+    return selected

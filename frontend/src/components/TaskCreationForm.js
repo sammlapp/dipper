@@ -1,19 +1,143 @@
 import React, { useState, useEffect } from 'react';
 import { basename } from 'pathe';
-import { Tabs, Tab, Box, Checkbox } from '@mui/material';
+import { Tabs, Tab, Box, Checkbox, Autocomplete, TextField } from '@mui/material';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import HelpIcon from './HelpIcon';
 import { selectFiles, selectFolder, selectTextFiles, saveFile, selectJSONFiles } from '../utils/fileOperations';
 import { getBackendUrl } from '../utils/backendConfig';
 import { useProjectContext } from '../hooks/useProject';
 import { DEPLOYMENT_GROUPINGS } from '../utils/deploymentGroupings';
 
+// Audio file extensions the backend supports (scripts/file_selection.py AUDIO_EXTENSIONS)
+const AUDIO_EXTENSIONS = ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'aac', 'wma', 'aiff'];
+
+// IANA time zone names for the date/time filter's pickers
+const TIME_ZONES = (() => {
+  const names = Intl.supportedValuesOf('timeZone');
+  return names.includes('UTC') ? names : ['UTC', ...names];
+})();
+
+// Default values for the date/time filter fields. Files are filtered by the start time in their name:
+// `file_timezone` is the zone those names were recorded in, `filter_timezone` the zone the ranges are in.
+const DEFAULT_TIME_FILTER = {
+  enabled: false,
+  file_timezone: 'UTC',
+  filter_timezone: 'UTC',
+  use_dates: true,
+  first_date: '',
+  last_date: '',
+  use_times: false,
+  earliest_time: '',
+  latest_time: '',
+};
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isRealDate = (text) => {
+  if (!ISO_DATE.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
+};
+
+// A date as three boxes, yyyy - mm - dd, whatever the user's locale, plus a calendar button: an invisible
+// native date input over an icon, so the browser's own picker opens and closes (its display follows the
+// locale; only its value, yyyy-mm-dd, is used).
+// `value` is 'yyyy-mm-dd' text (parts may be empty or incomplete while typing); month and day are
+// zero-padded when a box loses focus.
+function DateFields({ value, onChange, disabled }) {
+  const parts = value ? value.split('-') : ['', '', ''];
+  const setPart = (index, text, length) => {
+    const next = [...parts];
+    next[index] = text.replace(/\D/g, '').slice(0, length);
+    onChange(next.every(p => p === '') ? '' : next.join('-'));
+  };
+  const pad = (index) => {
+    if (parts[index] === '') return;
+    const next = [...parts];
+    next[index] = next[index].padStart(2, '0');
+    onChange(next.join('-'));
+  };
+  const box = (index, length, placeholder) => (
+    <input
+      type="text"
+      inputMode="numeric"
+      disabled={disabled}
+      value={parts[index]}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      maxLength={length}
+      onChange={(e) => setPart(index, e.target.value, length)}
+      onBlur={index === 0 ? undefined : () => pad(index)}
+      style={{ width: `${length + 3}ch`, textAlign: 'center' }}
+    />
+  );
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      {box(0, 4, 'yyyy')}-{box(1, 2, 'mm')}-{box(2, 2, 'dd')}
+      <span className="date-picker-button" style={{ opacity: disabled ? 0.4 : 1 }}>
+        <CalendarMonthIcon fontSize="small" />
+        <input
+          type="date"
+          disabled={disabled}
+          aria-label="Open calendar"
+          value={isRealDate(value) ? value : ''}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </span>
+    </span>
+  );
+}
+
+// A file path with the character spans that become the deployment name highlighted. A long path is cut at a
+// folder boundary: the start is replaced by "…" and some context before the first highlight is kept.
+const MAX_PATH_CHARS = 70;
+const CONTEXT_BEFORE_HIGHLIGHT = 24;
+function HighlightedPath({ path, spans }) {
+  let cut = 0;
+  if (path.length > MAX_PATH_CHARS) {
+    const separator = path.slice(Math.max(0, spans[0][0] - CONTEXT_BEFORE_HIGHLIGHT)).search(/[/\\]/);
+    if (separator !== -1) cut = Math.max(0, spans[0][0] - CONTEXT_BEFORE_HIGHLIGHT) + separator;
+  }
+  const pieces = cut > 0 ? ['…'] : [];
+  let position = cut;
+  spans.forEach(([start, end], i) => {
+    pieces.push(path.slice(position, start));
+    pieces.push(<mark key={i} className="deployment-name-highlight">{path.slice(start, end)}</mark>);
+    position = end;
+  });
+  pieces.push(path.slice(position));
+  return <span title={path}>{pieces}</span>;
+}
+
+// The time_filter sent to the backend (see filepath_grouping.TimeFilter) from the form's fields:
+// {spec} (null when the filter is off) or {problem} (a message) when the fields are incomplete
+const buildTimeFilter = (f) => {
+  if (!f.enabled) return { spec: null };
+  if (!f.use_dates && !f.use_times) return { problem: 'Choose a date range, a time-of-day range, or both.' };
+  if (f.use_dates && !(isRealDate(f.first_date) && isRealDate(f.last_date))) {
+    return { problem: 'Enter the first and last date as yyyy - mm - dd.' };
+  }
+  if (f.use_dates && f.first_date > f.last_date) return { problem: 'The first date is after the last date.' };
+  if (f.use_times && (!f.earliest_time || !f.latest_time)) return { problem: 'Enter the earliest and latest time of day.' };
+  return {
+    spec: {
+      file_timezone: f.file_timezone,
+      filter_timezone: f.filter_timezone,
+      first_date: f.use_dates ? f.first_date : null,
+      last_date: f.use_dates ? f.last_date : null,
+      earliest_time: f.use_times ? f.earliest_time : null,
+      latest_time: f.use_times ? f.latest_time : null,
+    },
+  };
+};
+
 // Default values for inference form
 const DEFAULT_VALUES = {
   taskName: '',
-  fileSelectionMode: 'files',
+  fileSelectionMode: 'folder',
   globPatterns: '',
   fileCount: 0,
-  selectedExtensions: ['wav', 'mp3', 'flac'],
+  selectedExtensions: AUDIO_EXTENSIONS,
+  timeFilter: DEFAULT_TIME_FILTER,
   config: {
     files: [],
     file_globbing_patterns: [],
@@ -49,39 +173,15 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
   const [isCountingFiles, setIsCountingFiles] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState(null);
 
-  // Available audio extensions with their descriptions
-  const availableExtensions = [
-    { ext: 'wav', label: 'WAV', description: 'Uncompressed audio' },
-    { ext: 'mp3', label: 'MP3', description: 'Compressed audio' },
-    { ext: 'flac', label: 'FLAC', description: 'Lossless compressed' },
-    { ext: 'ogg', label: 'OGG', description: 'Open source compressed' },
-    { ext: 'm4a', label: 'M4A', description: 'Apple audio' },
-    { ext: 'aac', label: 'AAC', description: 'Advanced audio coding' },
-    { ext: 'wma', label: 'WMA', description: 'Windows media audio' },
-    { ext: 'aiff', label: 'AIFF', description: 'Apple interchange' }
-  ];
-
-  // Selected extensions (default to most common)
+  // Extensions of the audio files to include (Advanced settings)
   const [selectedExtensions, setSelectedExtensions] = useState(DEFAULT_VALUES.selectedExtensions);
-  const [otherExtensionsText, setOtherExtensionsText] = useState('');
 
-  const knownExts = availableExtensions.map(e => e.ext);
-  const otherExts = otherExtensionsText
-    .split(',')
-    .map(s => s.trim().toLowerCase().replace(/^\./, ''))
-    .filter(s => s.length > 0);
-  const handleOtherExtensionsChange = (text) => {
-    setOtherExtensionsText(text);
-    const exts = text
-      .split(',')
-      .map(s => s.trim().toLowerCase().replace(/^\./, ''))
-      .filter(s => s.length > 0);
-    setSelectedExtensions(prev => {
-      const next = [...new Set([...prev.filter(e => knownExts.includes(e)), ...exts])];
-      regeneratePatternsIfNeeded(next);
-      return next;
-    });
-  };
+  // Date / time filter of the selected files
+  const [timeFilter, setTimeFilter] = useState(DEFAULT_VALUES.timeFilter);
+  const [timeFilterPreview, setTimeFilterPreview] = useState(null); // {n_files, n_selected} | {error}
+  const { spec: timeFilterSpec, problem: timeFilterProblem } = buildTimeFilter(timeFilter);
+  const timeFilterKey = JSON.stringify(timeFilterSpec);
+  const updateTimeFilter = (changes) => setTimeFilter(prev => ({ ...prev, ...changes }));
 
   const [config, setConfig] = useState(DEFAULT_VALUES.config);
   const { project } = useProjectContext();
@@ -106,6 +206,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
             files: config.files,
             file_globbing_patterns: config.file_globbing_patterns,
             file_list: config.file_list,
+            time_filter: timeFilterSpec,
             grouping: config.deployment.grouping,
           }),
         });
@@ -116,26 +217,59 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
       }
     })();
     return () => { cancelled = true; };
-  }, [config.deployment.mode, config.deployment.grouping, config.files, config.file_globbing_patterns, config.file_list, fileCount, hasFileSelection]);
+  }, [config.deployment.mode, config.deployment.grouping, config.files, config.file_globbing_patterns, config.file_list, fileCount, hasFileSelection, timeFilterKey]);
+
+  // Show how many of the selected files pass the date/time filter
+  useEffect(() => {
+    setTimeFilterPreview(null);
+    if (!timeFilterSpec || !hasFileSelection || typeof fileCount !== 'number' || fileCount === 0) {
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const backendUrl = await getBackendUrl();
+        const response = await fetch(`${backendUrl}/files/time-filter-preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            files: config.files,
+            file_globbing_patterns: config.file_globbing_patterns,
+            file_list: config.file_list,
+            time_filter: timeFilterSpec,
+          }),
+        });
+        const data = await response.json();
+        if (!cancelled) setTimeFilterPreview(response.ok ? data : { error: data.error });
+      } catch (err) {
+        if (!cancelled) setTimeFilterPreview({ error: err.message });
+      }
+    }, 400);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [timeFilterKey, config.files, config.file_globbing_patterns, config.file_list, fileCount, hasFileSelection]);
+
+  // The filter is off, or it is complete and its preview found files
+  const timeFilterReady = !timeFilter.enabled
+    || (!timeFilterProblem && timeFilterPreview !== null && !timeFilterPreview.error && timeFilterPreview.n_selected > 0);
 
   const deploymentValid = config.deployment.mode === 'single'
     ? config.deployment.name.trim() !== ''
     : deploymentPreview !== null && !deploymentPreview.error;
 
-  const regeneratePatternsIfNeeded = (exts) => {
+  // Extensions are lowercase without the dot; changing them re-searches a selected folder
+  const handleExtensionsChange = (values) => {
+    const next = [...new Set(values.map(v => v.trim().toLowerCase().replace(/^\./, '')).filter(v => v !== ''))];
+    setSelectedExtensions(next);
     if (fileSelectionMode === 'folder' && selectedFolder) {
-      const patterns = generatePatternsForExtensions(selectedFolder, exts);
+      const patterns = generatePatternsForExtensions(selectedFolder, next);
       setConfig(prev => ({ ...prev, file_globbing_patterns: patterns }));
-      countFilesFromPatterns(patterns);
+      if (patterns.length > 0) {
+        countFilesFromPatterns(patterns);
+      } else {
+        setFileCount(0);
+        setFirstFile('');
+      }
     }
-  };
-
-  const handleExtensionChange = (ext, checked) => {
-    setSelectedExtensions(prev => {
-      const next = checked ? [...new Set([...prev, ext])] : prev.filter(e => e !== ext);
-      regeneratePatternsIfNeeded(next);
-      return next;
-    });
   };
 
   const generatePatternsForExtensions = (basePath, extensions) => {
@@ -239,8 +373,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          patterns,
-          extensions: selectedExtensions
+          patterns
         })
       });
 
@@ -340,6 +473,10 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
       console.log('Define the deployment first');
       return;
     }
+    if (!timeFilterReady) {
+      console.log('Complete the date/time filter first');
+      return;
+    }
 
     const { model_source, model, ribbit_settings, cwt_settings } = project.model_config;
     const taskConfig = {
@@ -348,6 +485,8 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
       file_selection_mode: fileSelectionMode,
       selected_extensions: selectedExtensions,
       glob_patterns_text: globPatterns,
+      time_filter: timeFilterSpec,
+      time_filter_form: timeFilter,
       // The model and class list come from the project
       project_folder: project.folder,
       class_labels: project.class_labels,
@@ -376,7 +515,8 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
     setFileCount(DEFAULT_VALUES.fileCount);
     setFirstFile('');
     setSelectedExtensions([...DEFAULT_VALUES.selectedExtensions]);
-    setOtherExtensionsText('');
+    setTimeFilter(DEFAULT_VALUES.timeFilter);
+    setSelectedFolder(null);
     setConfig({ ...DEFAULT_VALUES.config, deployment: { ...DEFAULT_VALUES.config.deployment }, db_write: { ...DEFAULT_VALUES.config.db_write } });
   };
 
@@ -391,6 +531,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
           task_name: taskName,
           file_selection_mode: fileSelectionMode,
           selected_extensions: selectedExtensions,
+          time_filter_form: timeFilter,
           files: config.files,
           file_globbing_patterns: config.file_globbing_patterns,
           file_list: config.file_list,
@@ -457,11 +598,10 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
         if (result.status === 'success') {
           const configData = result.config;
           setTaskName(configData.task_name || '');
-          setFileSelectionMode(configData.file_selection_mode || 'files');
+          setFileSelectionMode(configData.file_selection_mode || DEFAULT_VALUES.fileSelectionMode);
           setGlobPatterns(configData.glob_patterns_text || '');
-          setSelectedExtensions(configData.selected_extensions || ['wav', 'mp3', 'flac']);
-          const loadedOther = (configData.selected_extensions || []).filter(e => !knownExts.includes(e));
-          if (loadedOther.length > 0) setOtherExtensionsText(loadedOther.join(', '));
+          setSelectedExtensions(configData.selected_extensions || DEFAULT_VALUES.selectedExtensions);
+          setTimeFilter(configData.time_filter_form || DEFAULT_VALUES.timeFilter);
 
           setConfig(prev => ({
             ...prev,
@@ -501,11 +641,21 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
 
   return (
     <div className="task-creation-form inference-task-form">
-      <h3>New model run</h3>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, margin: '0 0 8px' }}>
+        <h3 style={{ margin: 0, whiteSpace: 'nowrap' }}>New model run</h3>
+        <input
+          type="text"
+          value={taskName}
+          onChange={(e) => setTaskName(e.target.value)}
+          placeholder="Task name (optional; leave empty for an auto-generated name)"
+          aria-label="Task name"
+          style={{ flex: 1, minWidth: 0 }}
+        />
+      </div>
       {project ? (
         <p style={{ marginTop: 0, color: 'var(--medium-gray)' }}>
           Scores are added to project <strong>{project.name}</strong> ({project.class_labels.length} classes).
-          To use a different model or class set, or to send outputs to a different folder or database, close this project and create a new project in the Project tab.
+          To use a different model or class set, or to send outputs to a different folder, create a new project.
         </p>
       ) : (
         <div className="error-message">Open or create a project in the Project tab before running a model.</div>
@@ -525,34 +675,25 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
       <div className="task-settings-outline">
         {settingsTab === 0 && (
           <div className="form-grid inference-tab-grid">
-            {/* Task Name */}
-            <div className="form-group full-width">
-              <label>Task Name (optional)</label>
-              <input
-                type="text"
-                value={taskName}
-                onChange={(e) => setTaskName(e.target.value)}
-                placeholder="Leave empty for auto-generated name"
-              />
-            </div>
-
+            {/* Left column: file selection and deployment */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
             {/* File Selection Mode */}
-            <div className="form-group full-width">
+            <div className="form-group">
               <label>Audio File Selection <HelpIcon section="inference-file-selection" /></label>
               <div className="segmented-control not-too-big">
-                <button
-                  type="button"
-                  className={`segment ${fileSelectionMode === 'files' ? 'active' : ''}`}
-                  onClick={() => setFileSelectionMode('files')}
-                >
-                  Select Files
-                </button>
                 <button
                   type="button"
                   className={`segment ${fileSelectionMode === 'folder' ? 'active' : ''}`}
                   onClick={() => setFileSelectionMode('folder')}
                 >
                   Select Folder
+                </button>
+                <button
+                  type="button"
+                  className={`segment ${fileSelectionMode === 'files' ? 'active' : ''}`}
+                  onClick={() => setFileSelectionMode('files')}
+                >
+                  Select Files
                 </button>
                 <button
                   type="button"
@@ -602,35 +743,6 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
 
                 {fileSelectionMode === 'folder' && (
                   <div className="file-selection">
-                    <div className="extension-selection">
-                      <label>File Extensions to Include:</label>
-                      <div className="extension-checkboxes">
-                        {availableExtensions.map(({ ext, label, description }) => (
-                          <label key={ext} className="extension-checkbox">
-                            <Checkbox
-                              size="small"
-                              checked={selectedExtensions.includes(ext)}
-                              onChange={(e) => handleExtensionChange(ext, e.target.checked)}
-                              sx={{ p: 0.25, mr: 0.5 }}
-                            />
-                            <span className="extension-label">
-                              {label}
-                              <span className="extension-description">({description})</span>
-                            </span>
-                          </label>
-                        ))}
-                        <label className="extension-checkbox" style={{ alignItems: 'center' }}>
-                          <span className="extension-label">Other:</span>
-                          <input
-                            type="text"
-                            value={otherExtensionsText}
-                            onChange={(e) => handleOtherExtensionsChange(e.target.value)}
-                            placeholder="e.g. opus, wv"
-                            style={{ marginLeft: 4, width: 120, fontSize: '0.8rem', padding: '2px 5px', border: '1px solid var(--border-color)', borderRadius: 3, background: 'var(--input-bg)', color: 'var(--text-primary)' }}
-                          />
-                        </label>
-                      </div>
-                    </div>
                     <div className="file-selection-buttons">
                       <button onClick={handleFolderSelection}>
                         Select Folder (Recursive)
@@ -660,35 +772,9 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
 
                 {fileSelectionMode === 'patterns' && (
                   <div className="glob-patterns">
-                    <div className="extension-selection">
-                      <label>File Extensions to Include:</label>
-                      <div className="extension-checkboxes">
-                        {availableExtensions.map(({ ext, label, description }) => (
-                          <label key={ext} className="extension-checkbox">
-                            <Checkbox
-                              size="small"
-                              checked={selectedExtensions.includes(ext)}
-                              onChange={(e) => handleExtensionChange(ext, e.target.checked)}
-                              sx={{ p: 0.25, mr: 0.5 }}
-                            />
-                            <span className="extension-label">
-                              {label}
-                              <span className="extension-description">({description})</span>
-                            </span>
-                          </label>
-                        ))}
-                        <label className="extension-checkbox" style={{ alignItems: 'center' }}>
-                          <span className="extension-label">Other:</span>
-                          <input
-                            type="text"
-                            value={otherExtensionsText}
-                            onChange={(e) => handleOtherExtensionsChange(e.target.value)}
-                            placeholder="e.g. opus, wv"
-                            style={{ marginLeft: 4, width: 120, fontSize: '0.8rem', padding: '2px 5px', border: '1px solid var(--border-color)', borderRadius: 3, background: 'var(--input-bg)', color: 'var(--text-primary)' }}
-                          />
-                        </label>
-                      </div>
-                    </div>
+                    <small style={{ display: 'block', marginBottom: 6, color: 'var(--medium-gray)' }}>
+                      One pattern per line. Every file a pattern matches is used, so include the extension in the pattern (e.g. /data/site1/**/*.wav).
+                    </small>
                     <textarea
                       value={globPatterns}
                       onChange={handlePatternChange}
@@ -771,7 +857,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
             </div>
 
             {/* Deployment */}
-            <div className="form-group full-width">
+            <div className="form-group">
               <label>Deployment <HelpIcon section="inference-deployment" /></label>
               <small style={{ display: 'block', marginBottom: 6, color: 'var(--medium-gray)' }}>
                 Scores are stored per deployment (e.g. a recorder at a site). Choose how each audio file is assigned to one.
@@ -808,6 +894,15 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
                   >
                     {DEPLOYMENT_GROUPINGS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
                   </select>
+                  {deploymentPreview && !deploymentPreview.error && (
+                    <div style={{ marginTop: 8, fontSize: '0.85em' }}>
+                      <div style={{ color: 'var(--medium-gray)' }}>Example, first selected file:</div>
+                      <code style={{ display: 'block', wordBreak: 'break-all', margin: '2px 0' }}>
+                        <HighlightedPath path={deploymentPreview.example.path} spans={deploymentPreview.example.spans} />
+                      </code>
+                      <div>Deployment name: <strong>{deploymentPreview.example.name}</strong></div>
+                    </div>
+                  )}
                   <div style={{ marginTop: 6, fontSize: '0.9em' }}>
                     {deploymentPreview === null && <span style={{ color: 'var(--medium-gray)' }}>Select audio files to preview the deployments.</span>}
                     {deploymentPreview && deploymentPreview.error && <span style={{ color: 'var(--error, #f44336)' }}>{deploymentPreview.error}</span>}
@@ -827,13 +922,130 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
                 </div>
               )}
             </div>
+            </div>
+
+            {/* Date / time filter */}
+            <div className="form-group">
+              <label>
+                <Checkbox
+                  size="small"
+                  checked={timeFilter.enabled}
+                  onChange={(e) => updateTimeFilter({ enabled: e.target.checked })}
+                  sx={{ p: 0.25, mr: 0.5 }}
+                />
+                Only files recorded in a date range or time of day <HelpIcon section="inference-time-filter" />
+              </label>
+              <small style={{ display: 'block', marginTop: 4, color: 'var(--medium-gray)' }}>
+                Uses the recording start time in each file name. Files whose names have no timestamp cannot be filtered.
+              </small>
+              {timeFilter.enabled && (
+                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                    <Autocomplete
+                      size="small"
+                      disableClearable
+                      options={TIME_ZONES}
+                      value={timeFilter.file_timezone}
+                      onChange={(_e, value) => updateTimeFilter({ file_timezone: value })}
+                      sx={{ width: 280 }}
+                      renderInput={(params) => <TextField {...params} label="Time zone of the file names" />}
+                    />
+                    <Autocomplete
+                      size="small"
+                      disableClearable
+                      options={TIME_ZONES}
+                      value={timeFilter.filter_timezone}
+                      onChange={(_e, value) => updateTimeFilter({ filter_timezone: value })}
+                      sx={{ width: 280 }}
+                      renderInput={(params) => <TextField {...params} label="Time zone of the ranges below" />}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Checkbox
+                      size="small"
+                      checked={timeFilter.use_dates}
+                      onChange={(e) => updateTimeFilter({ use_dates: e.target.checked })}
+                      sx={{ p: 0.25 }}
+                    />
+                    <span style={{ minWidth: 80 }}>Dates from</span>
+                    <DateFields
+                      disabled={!timeFilter.use_dates}
+                      value={timeFilter.first_date}
+                      onChange={(first_date) => updateTimeFilter({ first_date })}
+                    />
+                    <span>to</span>
+                    <DateFields
+                      disabled={!timeFilter.use_dates}
+                      value={timeFilter.last_date}
+                      onChange={(last_date) => updateTimeFilter({ last_date })}
+                    />
+                    <small style={{ color: 'var(--medium-gray)' }}>(both inclusive)</small>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Checkbox
+                      size="small"
+                      checked={timeFilter.use_times}
+                      onChange={(e) => updateTimeFilter({ use_times: e.target.checked })}
+                      sx={{ p: 0.25 }}
+                    />
+                    <span style={{ minWidth: 80 }}>Start time from</span>
+                    <input
+                      type="time"
+                      disabled={!timeFilter.use_times}
+                      value={timeFilter.earliest_time}
+                      onChange={(e) => updateTimeFilter({ earliest_time: e.target.value })}
+                    />
+                    <span>to</span>
+                    <input
+                      type="time"
+                      disabled={!timeFilter.use_times}
+                      value={timeFilter.latest_time}
+                      onChange={(e) => updateTimeFilter({ latest_time: e.target.value })}
+                    />
+                    <small style={{ color: 'var(--medium-gray)' }}>(inclusive; an end before the start wraps midnight, e.g. 22:00 to 04:00)</small>
+                  </div>
+                  <div style={{ fontSize: '0.9em' }}>
+                    {timeFilterProblem && <span style={{ color: 'var(--error, #f44336)' }}>{timeFilterProblem}</span>}
+                    {!timeFilterProblem && fileCount === 0 && <span style={{ color: 'var(--medium-gray)' }}>Select audio files to preview the filter.</span>}
+                    {!timeFilterProblem && fileCount !== 0 && timeFilterPreview === null && <span style={{ color: 'var(--medium-gray)' }}>Checking files...</span>}
+                    {timeFilterPreview && timeFilterPreview.error && <span style={{ color: 'var(--error, #f44336)' }}>{timeFilterPreview.error}</span>}
+                    {timeFilterPreview && !timeFilterPreview.error && (
+                      <span>
+                        <strong>{timeFilterPreview.n_selected}</strong> of {timeFilterPreview.n_files} files match the filter.
+                        {timeFilterPreview.n_selected === 0 && <span style={{ color: 'var(--error, #f44336)' }}> Nothing would be processed.</span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
           </div>
         )}
 
         {settingsTab === 1 && (
           <div className="form-grid inference-tab-grid">
-            {/* Database writes */}
+            {/* Audio file extensions */}
             <div className="form-group full-width">
+              <label>Audio file extensions</label>
+              <small style={{ display: 'block', marginBottom: 6, color: 'var(--medium-gray)' }}>
+                Files with these extensions are included when searching a folder (case-insensitive). Glob patterns are not filtered: write the extension in the pattern.
+                Type another extension and press Enter to add it.
+              </small>
+              <Autocomplete
+                multiple
+                freeSolo
+                autoSelect
+                size="small"
+                options={AUDIO_EXTENSIONS}
+                value={selectedExtensions}
+                onChange={(_e, values) => handleExtensionsChange(values)}
+                renderInput={(params) => <TextField {...params} placeholder="e.g. opus" />}
+              />
+            </div>
+
+            {/* Database writes */}
+            <div className="form-group">
               <label>Database writes <HelpIcon section="inference-db-write" /></label>
               <small style={{ display: 'block', marginBottom: 6, color: 'var(--medium-gray)' }}>
                 Scores are added to the project database as each batch of files finishes, and saved to disk every few batches.
@@ -864,7 +1076,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
             </div>
 
             {/* Python Environment */}
-            <div className="form-group full-width">
+            <div className="form-group">
               <label>
                 <Checkbox
                   size="small"
@@ -903,7 +1115,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
             </div>
 
             {/* Testing Mode */}
-            <div className="form-group full-width">
+            <div className="form-group">
               <label>
                 <Checkbox
                   size="small"
@@ -969,7 +1181,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
           <button
             className="button-secondary"
             onClick={() => handleSubmit(false)}
-            disabled={(fileCount === 0) || !project || !deploymentValid}
+            disabled={(fileCount === 0) || !project || !deploymentValid || !timeFilterReady}
             style={{ fontSize: '0.8rem', padding: '6px 12px' }}
           >
             Create Task
@@ -977,7 +1189,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
           <button
             className="button-primary"
             onClick={() => handleSubmit(true)}
-            disabled={(fileCount === 0) || !project || !deploymentValid || !mlEnvReady}
+            disabled={(fileCount === 0) || !project || !deploymentValid || !timeFilterReady || !mlEnvReady}
             title={!project ? 'Open or create a project first' : !mlEnvReady ? 'ML environment not installed — install from Settings tab' : undefined}
             style={{ fontSize: '0.8rem', padding: '6px 12px' }}
           >

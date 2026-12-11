@@ -7083,3 +7083,43 @@ body.dark-mode ::-webkit-scrollbar-thumb:hover {
     transition: none;
   }
 }
+
+/* Calendar button of the inference form's date fields: the native date input is invisible and covers an icon,
+   with its picker indicator stretched over the whole button so a click anywhere opens the native picker. */
+.date-picker-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text-secondary);
+}
+
+.date-picker-button input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.date-picker-button input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* Part of an example file path that becomes the deployment name (inference form) */
+.deployment-name-highlight {
+  background: var(--chip-unc-bg);
+  color: var(--chip-unc);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}

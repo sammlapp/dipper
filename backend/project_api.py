@@ -20,7 +20,7 @@ import recording_view
 import site_metadata
 import task_export
 from scripts.file_selection import resolve_files_from_config
-from scripts.filepath_grouping import GROUPING_FUNCS, group_name
+from scripts.filepath_grouping import GROUPING_FUNCS, filter_files_by_time, group_name, group_name_spans
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,7 @@ class ProjectApi:
         router.add_post("/project/site-metadata/preview", self.preview_site_metadata)
         router.add_post("/project/site-metadata/import", self.import_site_metadata)
         router.add_post("/project/deployment-preview", self.deployment_preview)
+        router.add_post("/files/time-filter-preview", self.time_filter_preview)
         router.add_post("/project/ingest/begin", self.ingest_begin)
         router.add_post("/project/ingest/batch", self.ingest_batch)
         router.add_post("/project/ingest/commit", self.ingest_commit)
@@ -233,12 +234,21 @@ class ProjectApi:
         project = self._require_project()
         return web.json_response({"deployments": await project.run(project.deployments)})
 
+    @staticmethod
+    async def _filter_by_time(files, time_filter):
+        """`filter_files_by_time` off the event loop; an invalid filter or undated file is a request error."""
+        try:
+            return await asyncio.get_running_loop().run_in_executor(None, filter_files_by_time, files, time_filter)
+        except ValueError as e:
+            raise ProjectError(str(e)) from e
+
     @handle_errors
     async def deployment_preview(self, request):
         """Deployment names that a file selection and grouping option would produce.
 
         Body: the file selection fields of an inference config (files |
-        file_globbing_patterns | file_list) and `grouping` (see GROUPING_FUNCS).
+        file_globbing_patterns | file_list), `time_filter` (null or a date/time filter, see
+        `filepath_grouping.TimeFilter`) and `grouping` (see GROUPING_FUNCS).
         """
         data = await request.json()
         grouping = data["grouping"]
@@ -247,16 +257,46 @@ class ProjectApi:
         project = self._require_project()
         loop = asyncio.get_running_loop()
         files = await loop.run_in_executor(None, resolve_files_from_config, data, logger)
+        files = await self._filter_by_time(files, data["time_filter"])
+        if not files:
+            raise ProjectError("No audio files match the date/time filter")
         names = sorted({group_name(f, grouping) for f in files})
         project_names = set(await project.run(project.deployment_names))
+        example = min(files)
         return web.json_response(
             {
+                "example": {
+                    "path": example,
+                    "name": group_name(example, grouping),
+                    "spans": group_name_spans(example, grouping),
+                },
                 "n_files": len(files),
                 "n_deployments": len(names),
                 "n_existing": sum(n in project_names for n in names),
                 "n_project_deployments": len(project_names),
                 "first": names[0],
                 "last": names[-1],
+            }
+        )
+
+    @handle_errors
+    async def time_filter_preview(self, request):
+        """How many of the selected files pass a date/time filter.
+
+        Body: the file selection fields of an inference config (files | file_globbing_patterns |
+        file_list) and `time_filter` (a date/time filter, see `filepath_grouping.TimeFilter`).
+        """
+        data = await request.json()
+        if data["time_filter"] is None:
+            raise ProjectError("time_filter is required")
+        loop = asyncio.get_running_loop()
+        files = await loop.run_in_executor(None, resolve_files_from_config, data, logger)
+        selected = await self._filter_by_time(files, data["time_filter"])
+        return web.json_response(
+            {
+                "n_files": len(files),
+                "n_selected": len(selected),
+                "first_selected": selected[0] if selected else None,
             }
         )
 
