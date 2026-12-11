@@ -75,12 +75,13 @@ function ReviewSettingsPanel({
         <>
           <SettingsSection title="Grid">
             <StepperField label="Columns" value={settings.grid_columns} min={1} max={10} hint="Ctrl/Cmd + and − also change this." onChange={(v) => set('grid_columns', v)} />
-            {!taskMode && <StepperField label="Rows per page" value={settings.grid_rows} min={1} max={10} onChange={(v) => set('grid_rows', v)} />}
+            <StepperField label="Rows per page" value={settings.grid_rows} min={1} max={10} onChange={(v) => set('grid_rows', v)} />
           </SettingsSection>
           <SettingsSection title="Cards">
             <SwitchField label="Comment boxes" checked={settings.show_comments} onChange={(v) => set('show_comments', v)} hint="Ctrl/Cmd + Shift + C toggles." />
             <SwitchField label="File name and time" checked={settings.show_file_name} onChange={(v) => set('show_file_name', v)} />
             <SwitchField label="Yes / no / uncertain buttons" checked={settings.show_binary_controls} onChange={(v) => set('show_binary_controls', v)} />
+            <SwitchField label="Score bar & rank" checked={settings.show_score} onChange={(v) => set('show_score', v)} hint="The clip's #rank in its bin and its model score. Hiding them leaves less space around the spectrogram." />
           </SettingsSection>
         </>
       )}

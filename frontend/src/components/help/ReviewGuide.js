@@ -19,15 +19,15 @@ export function ReviewGuide() {
         </ul>
         <h4>Navigating and annotating many clips</h4>
         <ul>
-          <li><Keys k="J" /> / <Keys k="K" /> move to the previous or next clip, <Keys k="U" /> / <Keys k="I" /> to the previous or next bin, <Keys k="N" /> to the next unfinished bin. The progress bar in the toolbar shows bins resolved.</li>
+          <li><Keys k="J" /> / <Keys k="K" /> move to the previous or next clip, <Keys k="U" /> / <Keys k="I" /> to the previous or next page of the bin (from its last page <Keys k="I" /> continues into the next bin, and <Keys k="U" /> from its first page into the previous one), <Keys k="O" /> / <Keys k="P" /> to the previous or next bin, <Keys k="N" /> to the next unfinished bin. A bin with more clips than fit in the grid is split into pages (columns and rows per page: Settings → Layout), and labeling the last clip of a page moves on to the next page. The progress bar in the toolbar shows bins resolved.</li>
           <li><b>Select several clips</b> by clicking with <Keys k="Ctrl/Cmd" /> or <Keys k="Shift" />; a label then applies to all of them.</li>
-          <li><b>Label the whole page</b> with <Keys k="Shift+A" /> (all unlabeled clips yes), <Keys k="Shift+S" /> (no), <Keys k="Shift+D" /> (uncertain) or the matching toolbar buttons; <Keys k="Shift+F" /> resets every clip of the bin. Clips you already labeled are not changed by the first three.</li>
+          <li><b>Label the whole page</b> with <Keys k="Shift+A" /> (all unlabeled clips yes), <Keys k="Shift+S" /> (no), <Keys k="Shift+D" /> (uncertain) or the matching toolbar buttons; <Keys k="Shift+F" /> resets every clip of the page. Clips you already labeled are not changed by the first three.</li>
           <li><b>Undo</b> with <Keys k="Ctrl/Cmd+Z" /> or the toolbar button.</li>
         </ul>
         <h4>Stratified or all clips</h4>
         <p>
           The <b>layers</b> button (<Keys k="G" />) toggles between the stratified bins and <b>all clips of the task in pages</b>, which is handy for a quick sweep through everything, or for looking at a rare species across sites.
-          In page mode <Keys k="U" /> / <Keys k="I" /> turn pages, and the number of columns and rows per page come from Settings → Layout.
+          
         </p>
         <h4>Saving</h4>
         <p>
@@ -141,7 +141,8 @@ export function ReviewGuide() {
           ['Ctrl/Cmd+Z', 'Undo the last label change'],
           ['Space', 'Play / pause the active clip'],
           ['J K', 'Previous / next clip'],
-          ['U I', 'Previous / next bin (pages in an unstratified view)'],
+          ['U I', 'Previous / next page (continuing into the neighboring bin at the ends of a bin)'],
+          ['O P', 'Previous / next bin'],
           ['Shift+U Shift+I', 'Previous / next species'],
           ['N', 'Next unfinished bin (next page without a task)'],
           ['G', 'Stratify into site / date bins, or page through all clips'],

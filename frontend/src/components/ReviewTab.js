@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { Divider, Drawer, IconButton, ListSubheader, Menu, MenuItem, Tooltip } from '@mui/material';
 import {
   BarChart as BarChartIcon,
@@ -28,6 +28,8 @@ import {
   Undo as UndoIcon,
   Close as CloseIcon,
   CenterFocusStrong as FocusViewIcon,
+  SkipPrevious as SkipPreviousIcon,
+  SkipNext as SkipNextIcon,
 } from '@mui/icons-material';
 import AnnotationCard from './AnnotationCard';
 import XenoCantoPanel from './XenoCantoPanel';
@@ -54,6 +56,7 @@ import { selectCSVFiles, selectFolder, selectJSONFiles, saveFile, writeFile, rea
 import { isLocalMode } from '../utils/mode';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { useBackendUrl } from '../hooks/useBackendUrl';
+import taskManager from '../utils/TaskManager';
 import { dirname, basename, isAbsolute, join } from 'pathe';
 
 const NO_AXIS = [''];
@@ -96,6 +99,7 @@ const isTypingTarget = (target) => target.tagName === 'TEXTAREA'
 
 // goTo's `index` for the last clip of the bin or page that is opening
 const LAST_CLIP = -1;
+const NO_IDS = [];
 
 function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) {
   const backendUrl = useBackendUrl();
@@ -132,7 +136,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   const [columnDialog, setColumnDialog] = useState(null); // {path, headers} while choosing the annotation column
   const [headshotUrls, setHeadshotUrls] = useState({});
 
-  // View position: a bin of the task (species / site / date), or a page of the plain CSV
+  // View position: a bin of the task (species / site / date), and a page of the clips of that bin (all clips of a plain CSV or an unstratified task)
   const [sel, setSel] = useState({ species: '', site: '', date: '' });
   const [page, setPage] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -177,14 +181,14 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     const previous = settingsRef.current;
     const perPage = previous.grid_rows * previous.grid_columns;
     const nextPerPage = next.grid_rows * next.grid_columns;
-    if (!grouped && perPage !== nextPerPage && clipsRef.current.length > 0) {
+    if (perPage !== nextPerPage && clipsRef.current.length > 0) {
       // Keep the active clip in view when the page size changes
       const absolute = page * perPage + activeIndex;
       pendingActiveRef.current = absolute % nextPerPage;
       setPage(Math.floor(absolute / nextPerPage));
     }
     setSettings(next);
-  }, [grouped, page, activeIndex]);
+  }, [page, activeIndex]);
 
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -385,6 +389,11 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   const [projectTasks, setProjectTasks] = useState([]);
   const projectFolder = project ? project.folder : null;
   const userId = getUserId();
+  // A queued job (e.g. annotation task creation) can finish while this tab is already showing
+  const [jobsFinished, setJobsFinished] = useState(0);
+  useEffect(() => taskManager.addListener(event => {
+    if (event === 'taskCompleted') setJobsFinished(n => n + 1);
+  }), []);
   useEffect(() => {
     if (!projectFolder || !userId || !backendUrl || !isActive) {
       setProjectTasks([]);
@@ -399,7 +408,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       })
       .catch(err => { if (!cancelled) setError(`Could not list the project's annotation tasks: ${err.message}`); });
     return () => { cancelled = true; };
-  }, [projectFolder, userId, backendUrl, isActive, task]);
+  }, [projectFolder, userId, backendUrl, isActive, task, jobsFinished]);
 
   const openTask = async () => {
     try {
@@ -468,7 +477,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     changeSettings({ ...settings, annotation_column: name });
   };
 
-  // ---------------------------------------------------------------- views: bins (task) or pages (plain CSV)
+  // ---------------------------------------------------------------- views: bins (task), each paged like a plain CSV
   // Bins and sort order are snapshots taken when a set is loaded or filtered, so clips
   // keep their place while their labels change.
   const visibleClips = useCallback(
@@ -505,14 +514,20 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   }, [grouped, task, hasSpecies, sel.species, store.loadVersion, visibleClips, sort]);
 
   const itemsPerPage = settings.grid_rows * settings.grid_columns;
-  const totalPages = Math.max(1, Math.ceil(plainOrder.length / itemsPerPage));
   const currentBin = task && binning ? binning.bins.get(binKey(sel)) || null : null;
-  const navKey = grouped ? binKey(sel) : `page:${page}:${itemsPerPage}:${sel.species}`;
+  // Every clip of the view (the current bin, or all clips when unstratified), of which one page is on screen
+  const binIds = grouped ? (currentBin ? currentBin.clipIds : NO_IDS) : plainOrder;
+  const totalPages = Math.max(1, Math.ceil(binIds.length / itemsPerPage));
+  const navKey = `${binKey(sel)}|${page}|${itemsPerPage}`;
 
-  const viewIds = useMemo(() => {
-    if (grouped) return currentBin ? currentBin.clipIds : [];
-    return plainOrder.slice(page * itemsPerPage, (page + 1) * itemsPerPage);
-  }, [grouped, currentBin, plainOrder, page, itemsPerPage]);
+  const viewIds = useMemo(
+    () => binIds.slice(page * itemsPerPage, (page + 1) * itemsPerPage),
+    [binIds, page, itemsPerPage],
+  );
+  const binClips = useMemo(
+    () => binIds.map(id => store.clipById.get(id)).filter(Boolean),
+    [binIds, store.clipById],
+  );
   // The clips currently displayed (the target view, once it has loaded)
   const viewClips = useMemo(
     () => shown.ids.map(id => store.clipById.get(id)).filter(Boolean),
@@ -584,13 +599,13 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   useEffect(() => {
     if (!task || !binning || binning.bins.has(binKey(sel))) return;
     const start = firstOpenSelection();
-    if (start) setSel(start);
+    if (start) { setSel(start); setPage(0); }
   }, [task, binning]);
 
   // Keep the page in range when filtering shrinks the set
   useEffect(() => {
-    if (!grouped && page > totalPages - 1) setPage(totalPages - 1);
-  }, [grouped, page, totalPages]);
+    if (page > totalPages - 1) setPage(totalPages - 1);
+  }, [page, totalPages]);
 
   // A new bin/page appeared on screen: reset the active clip (unless a navigation asked for a specific one)
   useEffect(() => {
@@ -601,16 +616,23 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     setSelectedIdx(new Set([index]));
   }, [shown.key]);
 
-  const goTo = useCallback(({ selection = null, toPage = null, index = 0 }) => {
-    const changes = selection ? binKey(selection) !== binKey(sel) : toPage !== page;
+  // `selection`: the bin to open (default: the current one); `toPage`: its page; `index`: the active clip on that page
+  const goTo = useCallback(({ selection = null, toPage = 0, index = 0 }) => {
+    const changes = (selection !== null && binKey(selection) !== binKey(sel)) || toPage !== page;
     if (changes) pendingActiveRef.current = index;
     else { setActiveIndex(index); setSelectedIdx(new Set([index])); }
     if (selection) setSel(selection);
-    else setPage(toPage);
+    setPage(toPage);
   }, [sel, page]);
 
-  // The bin (or page) `delta` away: {selection} or {toPage}, or null at the end. `acrossSpecies`
-  // continues into the next species' bins, as the focus view goes through every clip of the task.
+  const lastPageOf = useCallback(
+    (cell) => Math.max(0, Math.ceil(binning.bins.get(binKey(cell)).clipIds.length / itemsPerPage) - 1),
+    [binning, itemsPerPage],
+  );
+
+  // The bin `delta` away (its first page): {selection}, or null at the end. Without stratification the
+  // "bins" are the pages. `acrossSpecies` continues into the next species' bins, as the focus view goes
+  // through every clip of the task.
   const binTarget = useCallback((delta, acrossSpecies = false) => {
     if (!grouped) {
       return page + delta >= 0 && page + delta < totalPages ? { toPage: page + delta } : null;
@@ -624,10 +646,25 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     return target ? { selection: target } : null;
   }, [grouped, cellsOf, sel, page, totalPages, speciesList]);
 
+  // The page `delta` away: within the bin, else the first page of the next bin or the last page of the previous one
+  const pageTarget = useCallback((delta, acrossSpecies = false) => {
+    if (page + delta >= 0 && page + delta < totalPages) return { toPage: page + delta };
+    if (!grouped) return null;
+    const target = binTarget(delta, acrossSpecies);
+    return target ? { ...target, toPage: delta > 0 ? 0 : lastPageOf(target.selection) } : null;
+  }, [grouped, page, totalPages, binTarget, lastPageOf]);
+
+  // Previous / next bin (its first page); only with stratification
   const navigateBin = useCallback((delta) => {
+    if (!grouped) return;
     const target = binTarget(delta);
     if (target) goTo(target);
-  }, [binTarget, goTo]);
+  }, [grouped, binTarget, goTo]);
+
+  const navigatePage = useCallback((delta) => {
+    const target = pageTarget(delta);
+    if (target) goTo(target);
+  }, [pageTarget, goTo]);
 
   const navigateSpecies = useCallback((delta) => {
     const at = speciesList.indexOf(sel.species);
@@ -660,13 +697,13 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
 
   const jumpToNextOpenBin = useCallback(() => {
     if (!grouped) {
-      navigateBin(1);
+      navigatePage(1);
       return true;
     }
     const target = nextOpenBin();
     if (target) goTo({ selection: target });
     return target !== null;
-  }, [grouped, nextOpenBin, navigateBin, goTo]);
+  }, [grouped, nextOpenBin, navigatePage, goTo]);
 
   // ---------------------------------------------------------------- spectrogram loading
   const resolveAudioPath = (clip) => (rootAudioPath && !isAbsolute(clip.file) ? join(rootAudioPath, clip.file) : clip.file);
@@ -730,20 +767,18 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     return new Map(ids.filter(id => cache.has(id)).map(id => [id, cache.get(id)]));
   }, [fetchMissing]);
 
-  // Bins/pages the reviewer is most likely to open next, as clip id lists
+  // Pages the reviewer is most likely to open next, as clip id lists
   const neighborIds = useRef(null);
   neighborIds.current = () => {
-    if (grouped) {
-      const cells = cellsOf(sel.species);
-      const at = cells.findIndex(cell => binKey(cell) === binKey(sel));
-      const seen = new Set();
-      return [cells[at + 1], nextOpenBin(), cells[at - 1]]
-        .filter(cell => cell && !seen.has(binKey(cell)) && seen.add(binKey(cell)))
-        .map(cell => binning.bins.get(binKey(cell)).clipIds);
-    }
-    return [page + 1, page - 1]
-      .filter(p => p >= 0 && p < totalPages)
-      .map(p => plainOrder.slice(p * itemsPerPage, (p + 1) * itemsPerPage));
+    const idsAt = (target) => {
+      const key = target.selection ? binKey(target.selection) : binKey(sel);
+      const ids = grouped ? binning.bins.get(key).clipIds : plainOrder;
+      const at = target.toPage ?? 0;
+      return ids.slice(at * itemsPerPage, (at + 1) * itemsPerPage);
+    };
+    const targets = [pageTarget(1), pageTarget(-1)];
+    if (grouped) targets.push(nextOpenBin());
+    return targets.filter(target => target !== null).map(idsAt);
   };
 
   const loadView = useCallback(async (ids) => {
@@ -802,8 +837,8 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     if (multi) return;
 
     if (grouped && settings.next_bin_when_complete && currentBin) {
-      const before = binProgress(task, viewClips);
-      const after = binProgress(task, viewClips.map(c => (c.id === targets[0].id ? { ...c, [annotationColumn]: label } : c)));
+      const before = binProgress(task, binClips);
+      const after = binProgress(task, binClips.map(c => (c.id === targets[0].id ? { ...c, [annotationColumn]: label } : c)));
       if (!before.complete && after.complete && after.state !== 'unresolved') {
         showToast(`${[currentBin.values.species, currentBin.values.site, currentBin.values.date].filter(Boolean).join(' · ')}: ${STATE_LABEL[after.state]}  (Ctrl/Cmd+Z to undo)`, UNDO_TOAST_MS);
         if (settings.autoplay_on_advance) autoplayNext.current = true;
@@ -816,10 +851,10 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     if (activeIndex < viewClips.length - 1) {
       setActiveIndex(activeIndex + 1);
       setSelectedIdx(new Set([activeIndex + 1]));
-    } else if (!grouped && page < totalPages - 1) {
+    } else if (page < totalPages - 1) {
       goTo({ toPage: page + 1 });
     }
-  }, [viewClips, selectedIdx, activeIndex, store, task, grouped, settings.next_bin_when_complete, settings.autoplay_on_advance, currentBin, annotationColumn, nextOpenBin, goTo, page, totalPages, showToast]);
+  }, [viewClips, binClips, selectedIdx, activeIndex, store, task, grouped, settings.next_bin_when_complete, settings.autoplay_on_advance, currentBin, annotationColumn, nextOpenBin, goTo, page, totalPages, showToast]);
 
   const bulkLabel = useCallback((label) => {
     // Yes/no/uncertain only touch unlabeled clips; reset clears everything on the page
@@ -830,8 +865,8 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   const focusClip = useCallback((id) => {
     if (grouped) {
       for (const bin of binning.bins.values()) {
-        const index = bin.clipIds.indexOf(id);
-        if (index !== -1) { goTo({ selection: bin.values, index }); return; }
+        const at = bin.clipIds.indexOf(id);
+        if (at !== -1) { goTo({ selection: bin.values, toPage: Math.floor(at / itemsPerPage), index: at % itemsPerPage }); return; }
       }
     } else {
       const at = plainOrder.indexOf(id);
@@ -921,7 +956,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       afterWrites(viewClips[i].recording_id !== viewClips[activeIndex].recording_id, () => { setActiveIndex(i); setSelectedIdx(new Set([i])); });
       return true;
     }
-    const target = binTarget(dir, true);
+    const target = pageTarget(dir, true);
     if (!target) return false;
     afterWrites(true, () => goTo({ ...target, index: dir > 0 ? 0 : LAST_CLIP }));
     return true;
@@ -962,6 +997,38 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   useEffect(() => {
     if (autoSaveEnabled) guardedSave(store.autosave);
   }, [navKey]);
+
+  // The bin progress bar is the first thing to go when the toolbar runs out of room: hide it as soon as
+  // the toolbar would wrap, and show it again once the width has grown by what the bar needs.
+  const toolbarRef = useRef(null);
+  const [progressHidden, setProgressHidden] = useState(false);
+  const progressRoom = useRef({ hiddenAt: 0, needed: 0 });
+  const hasProgress = store.clips.length > 0 && task !== null;
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar || !hasProgress) return undefined;
+    const check = () => {
+      const width = toolbar.clientWidth;
+      if (progressHidden) {
+        if (width >= progressRoom.current.hiddenAt + progressRoom.current.needed) setProgressHidden(false);
+        return;
+      }
+      const left = toolbar.querySelector('.toolbar-left');
+      const center = toolbar.querySelector('.toolbar-center');
+      const right = toolbar.querySelector('.toolbar-right');
+      const bar = toolbar.querySelector('.rv-tprogress');
+      const row = left.offsetHeight;
+      const wrapped = center.offsetHeight > row * 1.5 || right.offsetTop - left.offsetTop > row / 2;
+      if (wrapped && bar) {
+        progressRoom.current = { hiddenAt: width, needed: bar.offsetWidth };
+        setProgressHidden(true);
+      }
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, [hasProgress, progressHidden]);
 
   // ---------------------------------------------------------------- keyboard
   const keyHandler = useRef(null);
@@ -1017,7 +1084,10 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       setSelectedIdx(new Set([next]));
     } else if (key === 'u' || key === 'i') {
       event.preventDefault();
-      if (event.shiftKey && hasSpecies) navigateSpecies(key === 'i' ? 1 : -1); else navigateBin(key === 'i' ? 1 : -1);
+      if (event.shiftKey && hasSpecies) navigateSpecies(key === 'i' ? 1 : -1); else navigatePage(key === 'i' ? 1 : -1);
+    } else if ((key === 'o' || key === 'p') && grouped) {
+      event.preventDefault();
+      navigateBin(key === 'p' ? 1 : -1);
     } else if (key === 'g' && task) {
       event.preventDefault();
       toggleGrouping();
@@ -1060,7 +1130,10 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
   const annotatedCount = store.clips.filter(clip => labelOf(clip) !== '').length;
   const unlabeledOnView = viewClips.filter(clip => labelOf(clip) === '').length;
   const curProgress = currentBin ? progressByKey.get(binKey(sel)) : null;
-  const rankIn = (clip) => (grouped ? viewClips.indexOf(clip) + 1 : null);
+  const rankIn = (clip) => {
+    const at = binIds.indexOf(clip.id);
+    return grouped && at !== -1 ? at + 1 : null;
+  };
   const scoreOf = (clip) => {
     if (!task || task.sort !== 'score_desc') return null;
     const v = parseFloat(clip[task.score_column]);
@@ -1075,9 +1148,9 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         <AnnotationCard
           clipData={{ ...clip, spectrogram_base64: data.spectrogram_base64, audio_base64: data.audio_base64, frequency_range: data.frequency_range, time_range: data.time_range }}
           annotationColumn={annotationColumn}
-          rank={rankIn(clip)}
+          rank={settings.show_score ? rankIn(clip) : null}
           placeholderAspect={settings.resize_images ? `${settings.image_width} / ${settings.image_height}` : undefined}
-          score={scoreOf(clip)}
+          score={settings.show_score ? scoreOf(clip) : null}
           referenceFrequency={settings.show_reference_frequency ? settings.reference_frequency : null}
           referenceLineLight={settings.reference_line_light}
           showComments={settings.show_comments}
@@ -1114,15 +1187,15 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
 
   if (focusView && focusAvailable) {
     const at = Math.min(activeIndex, viewClips.length - 1);
-    const count = (label) => viewClips.filter(clip => labelOf(clip) === label).length;
+    const count = (label) => binClips.filter(clip => labelOf(clip) === label).length;
     return (
       <TaskFocus
         task={{ path: task.taskPath, id: task.task_id }}
         clip={viewClips[at]}
-        position={at}
-        total={viewClips.length}
-        progress={{ yes: count('yes'), no: count('no'), uncertain: count('uncertain'), total: viewClips.length }}
-        binLabel={grouped ? [sel.species, sel.site, sel.date].filter(Boolean).join(' · ') : `Page ${page + 1} of ${totalPages}`}
+        position={page * itemsPerPage + at}
+        total={binClips.length}
+        progress={{ yes: count('yes'), no: count('no'), uncertain: count('uncertain'), total: binClips.length }}
+        binLabel={grouped ? [sel.species, sel.site, sel.date].filter(Boolean).join(' · ') : 'All clips'}
         step={focusStep}
         stepBin={focusStepBin}
         canStepBin={(dir) => binTarget(dir) !== null}
@@ -1183,8 +1256,8 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
           <ReviewFilterPanel
             clips={store.clips} annotationColumn={annotationColumn} taskMode={grouped}
             visibleCount={filtersApplied ? filtersApplied.size : store.clips.length} filterActive={filtersApplied !== null}
-            onApplyFilters={(ids) => { setFiltersApplied(ids); if (!grouped) setPage(0); }}
-            onClearFilters={() => { setFiltersApplied(null); if (!grouped) setPage(0); }}
+            onApplyFilters={(ids) => { setFiltersApplied(ids); setPage(0); }}
+            onClearFilters={() => { setFiltersApplied(null); setPage(0); }}
             sort={sort} onApplySort={applySort}
           />
         </div>
@@ -1227,7 +1300,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       </Menu>
 
       <div className="review-main-content">
-        <div className="review-toolbar">
+        <div className="review-toolbar" ref={toolbarRef}>
           <div className="toolbar-left">
             <button ref={openButtonRef} className="toolbar-btn" onClick={(e) => setOpenMenuAnchor(e.currentTarget)} title="Open (Ctrl/Cmd+O)" disabled={loading}>
               <FolderOpenIcon fontSize="small" />
@@ -1264,19 +1337,21 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
                     ['no', 'No', <CancelIcon fontSize="small" />, 'S'],
                     ['uncertain', 'Uncertain', <HelpOutlineIcon fontSize="small" />, 'D']].map(([label, name, icon, key]) => (
                     <button key={label} className={`toolbar-btn bulk-btn bulk-${label}`} onClick={() => bulkLabel(label)}
-                      title={`Mark ${unlabeledOnView} unlabeled clip${unlabeledOnView !== 1 ? 's' : ''} on this ${grouped ? 'bin' : 'page'} as ${name} (Shift+${key})`}>{icon}</button>
+                      title={`Mark ${unlabeledOnView} unlabeled clip${unlabeledOnView !== 1 ? 's' : ''} on this page as ${name} (Shift+${key})`}>{icon}</button>
                   ))}
                   <button className="toolbar-btn bulk-btn" onClick={() => bulkLabel('')}
-                    title={`Reset all ${viewClips.length} clips on this ${grouped ? 'bin' : 'page'} (Shift+F)`}><RestartAltIcon fontSize="small" /></button>
+                    title={`Reset all ${viewClips.length} clips on this page (Shift+F)`}><RestartAltIcon fontSize="small" /></button>
                 </div>
                 {task && toolbarButton(groupView ? 'Stratified by site and date: click to page through all clips (G)' : 'Showing all clips: click to stratify into bins (G)', toggleGrouping, <LayersIcon fontSize="small" />, { active: groupView })}
                 {toolbarButton('Show comment boxes (Ctrl/Cmd+Shift+C)', () => changeSettings({ ...settings, show_comments: !settings.show_comments }), <CommentIcon fontSize="small" />, { active: settings.show_comments })}
                 {toolbarButton(`Autoplay ${settings.autoplay_on_advance ? 'ON' : 'OFF'}: play the next clip after labeling`, () => changeSettings({ ...settings, autoplay_on_advance: !settings.autoplay_on_advance }),
                   settings.autoplay_on_advance ? <PlayCircleIcon fontSize="small" /> : <PauseCircleIcon fontSize="small" />, { active: settings.autoplay_on_advance })}
                 <div className="page-navigation">
-                  {toolbarButton(grouped ? 'Previous bin (U)' : 'Previous page (U)', () => navigateBin(-1), <ChevronLeftIcon fontSize="small" />, { disabled: !grouped && page === 0 })}
-                  {!grouped && <span style={{ fontSize: '0.85rem' }}>Page {page + 1} of {totalPages}</span>}
-                  {toolbarButton(grouped ? 'Next bin (I)' : 'Next page (I)', () => navigateBin(1), <ChevronRightIcon fontSize="small" />, { disabled: !grouped && page >= totalPages - 1 })}
+                  {grouped && toolbarButton('Previous bin (O)', () => navigateBin(-1), <SkipPreviousIcon fontSize="small" />, { disabled: binTarget(-1) === null })}
+                  {toolbarButton(grouped ? 'Previous page, or the last page of the previous bin (U)' : 'Previous page (U)', () => navigatePage(-1), <ChevronLeftIcon fontSize="small" />, { disabled: pageTarget(-1) === null })}
+                  <span style={{ fontSize: '0.85rem' }}>Page {page + 1} of {totalPages}</span>
+                  {toolbarButton(grouped ? 'Next page, or the first page of the next bin (I)' : 'Next page (I)', () => navigatePage(1), <ChevronRightIcon fontSize="small" />, { disabled: pageTarget(1) === null })}
+                  {grouped && toolbarButton('Next bin (P)', () => navigateBin(1), <SkipNextIcon fontSize="small" />, { disabled: binTarget(1) === null })}
                   {grouped && toolbarButton('Next unfinished bin (N)', jumpToNextOpenBin, <FastForwardIcon fontSize="small" />)}
                 </div>
               </>
@@ -1284,7 +1359,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
           </div>
 
           <div className="toolbar-right">
-            {hasData && task && (
+            {hasData && task && !progressHidden && (
               <div className="rv-tprogress" title={`${overall.complete} of ${overall.total} bins resolved`}>
                 <div className="rv-sbar">{['present', 'absent', 'none', 'unresolved'].map(k => <i key={k} className={k} style={{ width: `${(overall[k] / overall.total) * 100}%` }} />)}</div>
                 <span>{overall.complete}/{overall.total} bins</span>
@@ -1390,7 +1465,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         <div className="review-status-bar" style={{ bottom: 'var(--app-statusbar-height)', left: drawerOpen ? '240px' : '65px' }}>
           <div className="status-section">
             <span className="status-label">{grouped ? 'Bin:' : 'Page:'}</span>
-            <span className="status-value">{grouped ? `${[sel.species, sel.site, sel.date].filter(Boolean).join(' · ')}` : `${page + 1} of ${totalPages}`}</span>
+            <span className="status-value">{grouped ? `${[sel.species, sel.site, sel.date].filter(Boolean).join(' · ')} · page ${page + 1} of ${totalPages}` : `${page + 1} of ${totalPages}`}</span>
           </div>
           <div className="status-section">
             <span className="status-label">{annotationColumn}:</span>

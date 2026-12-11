@@ -42,8 +42,10 @@ function ShortcutsHelp({ open, onClose, taskMode, hasTask }) {
               <div className="shortcuts-list">
                 <Row keys={['J']}>Previous clip</Row>
                 <Row keys={['K']}>Next clip</Row>
-                <Row keys={['U']}>{taskMode ? 'Previous bin' : 'Previous page'}</Row>
-                <Row keys={['I']}>{taskMode ? 'Next bin' : 'Next page'}</Row>
+                <Row keys={['U']}>{taskMode ? 'Previous page (the last page of the previous bin from a bin\'s first page)' : 'Previous page'}</Row>
+                <Row keys={['I']}>{taskMode ? 'Next page (the first page of the next bin from a bin\'s last page)' : 'Next page'}</Row>
+                {taskMode && <Row keys={['O']}>Previous bin</Row>}
+                {taskMode && <Row keys={['P']}>Next bin</Row>}
                 {taskMode && <Row keys={['Shift', 'U/I']}>Previous / next species</Row>}
                 {hasTask && <Row keys={['G']}>Stratify into site/date bins, or page through all clips (review tasks)</Row>}
                 <Row keys={['N']}>{taskMode ? 'Next unfinished bin' : 'Next page'}</Row>

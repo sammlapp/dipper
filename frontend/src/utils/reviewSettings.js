@@ -21,6 +21,7 @@ export const DEFAULT_REVIEW_SETTINGS = {
   show_comments: false,
   show_file_name: false,
   show_binary_controls: true,
+  show_score: true,
   // Behavior
   keyboard_shortcuts_enabled: true,
   autoplay_on_advance: false,
