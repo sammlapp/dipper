@@ -5,14 +5,13 @@ const HELP_TOOLTIPS = {
   'inference-file-selection': 'Select audio files, a folder, glob patterns, or a file list to process.',
   'inference-time-filter': 'Process only files whose start time (read from the file name) falls in a date range and/or time of day. Give the time zone of the file names and of the ranges; they can differ.',
   'inference-overlap': 'How much consecutive analysis windows overlap (0 = none). Overlapping clips can improve detection at window edges.',
-  'inference-batch-size': 'Audio segments processed at once. Use 1 for CPU; 64–1024 for GPU. Default auto-selects batch size based on your hardware and the selected model.',
+  'inference-batch-size': 'Audio segments processed at once. Use 1 for CPU; 8-512 for GPU depending on model and GPU size. Default auto-selects batch size based on your hardware and the selected model.',
   'inference-workers': 'Parallel CPU threads for data loading. 0 is safest and often best on MacOS; 5-16 is optimal for most servers. Default auto-selects the number of workers based on your hardware and the selected model.',
   'inference-python-env': 'Use a custom conda/Python environment instead of the bundled one.',
   'inference-testing-mode': 'Run on a small subset to verify configuration before full processing.',
   'inference-tasks': 'Create a task to queue it, or Create and Run to start immediately.',
 
   'inference-deployment': 'A deployment is a recorder at a place (e.g. one SD card). Scores are stored per deployment, so choose names you can tell apart later. "From file path" uses a folder or file-name part of each audio file path.',
-  'inference-db-write': 'Scores go straight into the project database in batches; nothing is held in memory for the whole run. Larger batches are faster but use more memory.',
 
   // Project
   'project-model': 'The model and class list are fixed for the life of the project: the database stores one score per class for every clip.',

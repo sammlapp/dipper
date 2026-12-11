@@ -467,6 +467,27 @@ def _model_zoo_name(config_data):
     return config_data["model"] if config_data["model_source"] == "bmz" else None
 
 
+# CUDA batch sizes were tuned for a GPU with this much memory; they are deliberately
+# conservative (headroom for activations, other processes and long clips) and scaled down
+# linearly for GPUs with less free memory
+CUDA_REFERENCE_MEMORY_GIB = 24
+
+
+def _cuda_free_memory_gib():
+    """Free memory (GiB) of the current CUDA device."""
+    free_bytes, _total_bytes = torch.cuda.mem_get_info()
+    return free_bytes / 1024**3
+
+
+def _scale_batch_size_to_memory(batch_size, free_memory_gib):
+    """Scale a batch size tuned for CUDA_REFERENCE_MEMORY_GIB to the free GPU memory.
+
+    Rounded down to a power of two (at least 1); never larger than the reference batch size.
+    """
+    scaled = batch_size * min(1.0, free_memory_gib / CUDA_REFERENCE_MEMORY_GIB)
+    return max(1, 2 ** int(np.floor(np.log2(max(scaled, 1)))))
+
+
 def get_default_batch_size(config_data):
     """select reasonable or empirically determined default parameters for inference based on the model name and available device"""
     # defaults for cpu: 1 batch size and 0 workers
@@ -475,16 +496,18 @@ def get_default_batch_size(config_data):
     device = _get_available_device()
     model_name = _model_zoo_name(config_data)
     if device == "cuda":
-        # defaults for 24 GB CUDA GPU without model-specific tuning
-        batch_size = 128
+        # conservative defaults for a 24 GB CUDA GPU without model-specific tuning,
+        # scaled to the free memory of the GPU in use
+        batch_size = 64
         if model_name in ("HawkEars", "HawkEars2"):
             batch_size = 256
-        elif model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX"):
+        if model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX"):
             # larger model, stick to smaller batch size
-            batch_size = 32
+            batch_size = 16
+        batch_size = _scale_batch_size_to_memory(batch_size, _cuda_free_memory_gib())
     elif device == "mps":
         # defaults for MPS (Apple Silicon GPU) without model-specific tuning
-        batch_size = 64
+        batch_size = 32
         if model_name in ("HawkEars", "HawkEars2"):
             batch_size = 32
         elif model_name in ("Perch", "Perch2", "Perch2LiteRT", "Perch2ONNX", "BirdCODE", "BirdNET_V3"):

@@ -311,7 +311,7 @@ function ModelConfigPanel({ config, setConfig }) {
               </div>
             )}
 
-            {/* Clip Overlap / Batch Size / Workers — compact row */}
+            {/* Clip Overlap */}
             {(config.model_source === 'bmz' || config.model_source === 'local_file') && (
               <div className="form-group full-width">
                 <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -322,38 +322,6 @@ function ModelConfigPanel({ config, setConfig }) {
                       onChange={(e) => setConfig(prev => ({ ...prev, overlap: parseFloat(e.target.value) }))}
                       style={{ width: 70 }}
                     />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.8rem' }}>Batch Size <HelpIcon section="inference-batch-size" /></label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input type="checkbox"
-                        checked={config.batch_size === null}
-                        onChange={(e) => setConfig(prev => ({ ...prev, batch_size: e.target.checked ? null : 1 }))}
-                      />
-                      <span style={{ fontSize: '0.8rem' }}>Auto</span>
-                      <input className="compact-input" type="number" min="1" max="32"
-                        value={config.batch_size ?? ''}
-                        disabled={config.batch_size === null}
-                        onChange={(e) => setConfig(prev => ({ ...prev, batch_size: parseInt(e.target.value) || 1 }))}
-                        style={{ width: 60 }}
-                      />
-                    </div>
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.8rem' }}>Workers <HelpIcon section="inference-workers" /></label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input type="checkbox"
-                        checked={config.worker_count === null}
-                        onChange={(e) => setConfig(prev => ({ ...prev, worker_count: e.target.checked ? null : 0 }))}
-                      />
-                      <span style={{ fontSize: '0.8rem' }}>Auto</span>
-                      <input className="compact-input" type="number" min="0" max="8"
-                        value={config.worker_count ?? ''}
-                        disabled={config.worker_count === null}
-                        onChange={(e) => setConfig(prev => ({ ...prev, worker_count: parseInt(e.target.value) || 0 }))}
-                        style={{ width: 60 }}
-                      />
-                    </div>
                   </div>
                 </div>
               </div>

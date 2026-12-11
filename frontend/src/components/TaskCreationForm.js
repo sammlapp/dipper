@@ -155,7 +155,7 @@ const DEFAULT_VALUES = {
       name: '',
     },
     // Scores are sent to the project database in batches of files; every `batches_per_commit`
-    // batches they are written to disk
+    // batches they are written to disk. Not exposed in the form: inference.py requires them.
     db_write: {
       files_per_batch: 20,
       batches_per_commit: 5,
@@ -1044,34 +1044,41 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
               />
             </div>
 
-            {/* Database writes */}
+            {/* Batch size / workers */}
             <div className="form-group">
-              <label>Database writes <HelpIcon section="inference-db-write" /></label>
-              <small style={{ display: 'block', marginBottom: 6, color: 'var(--medium-gray)' }}>
-                Scores are added to the project database as each batch of files finishes, and saved to disk every few batches.
-                A cancelled or crashed run keeps everything saved so far, and running the task again skips files that already have scores.
-              </small>
-              <div style={{ display: 'flex', gap: 16 }}>
-                <div>
-                  <label style={{ fontWeight: 'normal' }}>Files per batch</label>
-                  <input
-                    className="compact-input"
-                    type="number"
-                    min="1"
-                    value={config.db_write.files_per_batch}
-                    onChange={(e) => setConfig(prev => ({ ...prev, db_write: { ...prev.db_write, files_per_batch: parseInt(e.target.value) } }))}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontWeight: 'normal' }}>Batches per save</label>
-                  <input
-                    className="compact-input"
-                    type="number"
-                    min="1"
-                    value={config.db_write.batches_per_commit}
-                    onChange={(e) => setConfig(prev => ({ ...prev, db_write: { ...prev.db_write, batches_per_commit: parseInt(e.target.value) } }))}
-                  />
-                </div>
+              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.8rem' }}>Batch Size <HelpIcon section="inference-batch-size" /></label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <input type="checkbox"
+                        checked={config.batch_size === null}
+                        onChange={(e) => setConfig(prev => ({ ...prev, batch_size: e.target.checked ? null : 1 }))}
+                      />
+                      <span style={{ fontSize: '0.8rem' }}>Auto</span>
+                      <input className="compact-input" type="number" min="1" max="32"
+                        value={config.batch_size ?? ''}
+                        disabled={config.batch_size === null}
+                        onChange={(e) => setConfig(prev => ({ ...prev, batch_size: parseInt(e.target.value) || 1 }))}
+                        style={{ width: 60 }}
+                      />
+                    </div>
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.8rem' }}>Workers <HelpIcon section="inference-workers" /></label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <input type="checkbox"
+                        checked={config.worker_count === null}
+                        onChange={(e) => setConfig(prev => ({ ...prev, worker_count: e.target.checked ? null : 0 }))}
+                      />
+                      <span style={{ fontSize: '0.8rem' }}>Auto</span>
+                      <input className="compact-input" type="number" min="0" max="8"
+                        value={config.worker_count ?? ''}
+                        disabled={config.worker_count === null}
+                        onChange={(e) => setConfig(prev => ({ ...prev, worker_count: parseInt(e.target.value) || 0 }))}
+                        style={{ width: 60 }}
+                      />
+                    </div>
+                  </div>
               </div>
             </div>
 

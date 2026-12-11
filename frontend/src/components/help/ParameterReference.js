@@ -61,7 +61,7 @@ export function ModelRunReference() {
           <p><em>Recommendation:</em> Start with 0 overlap for general use, increase to 50% or more for critical surveys where missing detections is costly. Take note of the clip duration of the selected model (eg 3 sec for BirdNET, 5 sec for Perch)</p>
 
           <h4 id="inference-batch-size">Batch Size Setting</h4>
-          <p><strong>Batch Size:</strong> Number of audio segments processed simultaneously in GPU memory. When using CPU, set to 1. GPUs can typically handle batch sizes of 512 or 1024, depending on the size of the model and spectrogram.</p>
+          <p><strong>Batch Size:</strong> Number of audio segments processed simultaneously in GPU memory. When using CPU, set to 1. With Auto, a conservative size is chosen for the model and scaled down to the free memory of the GPU (for example 8 GB GPUs get a quarter to a half of the 24 GB defaults). Larger values can be faster if your GPU has memory to spare, depending on the size of the model and spectrogram.</p>
           <ul>
             <li><strong>Small batch (1-4):</strong> Safe for limited CPU inference, slower but stable</li>
             <li><strong>Medium batch (32-128):</strong>If you experience issues with GPU CUDA memory errors</li>
