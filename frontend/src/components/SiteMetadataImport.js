@@ -140,7 +140,7 @@ function SiteMetadataImport({ isActive, onImported }) {
 
       {file && (
         <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640 }}>
-          <div><span className="path-input">{csvPath}</span> · {file.n_rows} rows</div>
+          <div style={{ overflowWrap: 'anywhere' }}><strong>{csvPath}</strong> · {file.n_rows} rows</div>
 
           <div>
             <label style={{ fontWeight: 600 }}>Deployment name column</label>

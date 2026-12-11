@@ -291,7 +291,7 @@ export default function XenoCantoPanel({ open, onClose }) {
             </FormControl>
 
             <button
-              className="toolbar-btn xc-search-btn"
+              className="xc-search-btn"
               onClick={handleSearch}
               disabled={loading || (!genus.trim() && !species.trim() && !englishName.trim()) || (!!englishName.trim() && !!(genus.trim() || species.trim()))}
             >
