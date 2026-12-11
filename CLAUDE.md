@@ -186,6 +186,9 @@ A project is a folder (see `backend/project_db.py`, the only module that touches
 - **Inference and annotation tasks need the open project.** Inference is the **New Model Run** pop-up (`ModelRunDialog.js` wrapping `TaskCreationForm.js`) on the Project page, next to **New Annotation Task**, which jumps to the Annotation Tasks tab and opens its wizard (there is no Inference tab). The forms say so and point to the Project tab: a different model, class set or output folder means a new project, and a task from other predictions means opening (or importing into) that project. `/inference/run` returns 409 if the job's `project_folder` is not the open project (scores are ingested into the open project).
 - A project folder can be moved or copied: `Project.open` rewrites stored chunk paths. The same project cannot be open in two backends at once (DuckDB lock). `Project.create` checkpoints the database because DuckDB cannot replay ALTER TABLE ADD COLUMN from its write-ahead log (regression test: `tests/test_project_db.py::test_reopens_after_crash`).
 
+### Debug log
+`dipper-backend.log` (rotating, in the user log dir) is downloaded from Settings > Debugging via `GET /debug/log?app_version=`, which prepends a system header (Dipper version, OS, CPU, RAM, GPU, ML environment; `backend/debug_info.py`); the same machine description is also logged at each backend start. Access logging (`debug_info.AccessLogger`) skips successful GET/OPTIONS polling and read-only POSTs (`READ_ONLY_POSTS`), logs errors with backoff for repeats (1st, 2nd, 4th... occurrence), and logs other requests in one short line. Put per-poll messages at `logger.debug`, not `info`.
+
 ### Job Folder Structure
 ```
 <project>/inference_jobs/<task_name>_<timestamp>/

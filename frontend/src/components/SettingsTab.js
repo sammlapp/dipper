@@ -16,7 +16,8 @@ import {
   Select,
   Switch,
   Tooltip,
-  CircularProgress
+  CircularProgress,
+  Snackbar
 } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import RestoreIcon from '@mui/icons-material/Restore';
@@ -34,6 +35,7 @@ function SettingsTab({ onEnvReady }) {
   const [maxConcurrentTasks, setMaxConcurrentTasks] = useState(1);
   const [exemptExtractionTasks, setExemptExtractionTasks] = useState(false);
   const [saveMessage, setSaveMessage] = useState(null);
+  const [logDownloadStarted, setLogDownloadStarted] = useState(false);
   const { darkMode, set: setDarkMode } = useDarkMode();
   const backendUrl = useBackendUrl();
 
@@ -470,12 +472,19 @@ function SettingsTab({ onEnvReady }) {
             startIcon={<DownloadIcon />}
             onClick={() => {
               const a = document.createElement('a');
-              a.href = `${backendUrl}/debug/log`;
+              a.href = `${backendUrl}/debug/log?app_version=${encodeURIComponent(process.env.REACT_APP_VERSION || require('../../package.json').version)}`;
               a.click();
+              setLogDownloadStarted(true);
             }}
           >
             Download Debug Log
           </Button>
+          <Snackbar
+            open={logDownloadStarted}
+            autoHideDuration={4000}
+            onClose={() => setLogDownloadStarted(false)}
+            message="Debug log download started (saved to your Downloads folder)"
+          />
         </CardContent>
       </Card>
 

@@ -42,6 +42,7 @@ from scripts import scan_folder
 from scripts import load_scores
 from project_api import ProjectApi
 from system_usage import UsageMonitor
+import debug_info
 
 import birdnames  # for taxonomy and naming conversions
 
@@ -78,6 +79,7 @@ _stream_handler.setFormatter(
 # has already added handlers, so we add ours explicitly.
 _root = logging.getLogger()
 _root.setLevel(logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # one INFO line per request
 _root.addHandler(_file_handler)
 _root.addHandler(_stream_handler)
 logger = logging.getLogger(__name__)
@@ -536,6 +538,28 @@ def probe_torch_runtime(python_path):
     if result.returncode != 0:
         raise RuntimeError(f"torch probe failed: {result.stderr[-500:]}")
     return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def hardware_gpu_lines():
+    """GPU hardware as the OS reports it, without starting the ML environment."""
+    if platform.system() == "Darwin":
+        if platform.machine() == "arm64":
+            return ["GPU: Apple silicon integrated GPU (Metal / MPS)"]
+        return ["GPU: none (Intel Mac)"]
+    gpus, driver, problem = query_nvidia_gpus()
+    if problem:
+        return [f"GPU: {problem}"]
+    return [f"GPU: {', '.join(gpus)} (NVIDIA driver {driver})"]
+
+
+def log_system_info():
+    """Write the machine description to the log at startup (each session starts with it)."""
+    try:
+        lines = debug_info.system_info_lines(gpu_lines=hardware_gpu_lines())
+    except Exception as e:
+        logger.warning(f"Could not describe this machine: {e}")
+        return
+    logger.info("System information:\n  " + "\n  ".join(lines))
 
 
 def get_gpu_status():
@@ -1239,14 +1263,14 @@ def check_inference_status(process, job_info=None):
             # Try to read detailed status from .status file
             if job_info and "job_folder" in job_info:
                 status_file = os.path.join(job_info["job_folder"], ".status")
-                logger.info(
+                logger.debug(
                     f"[check_inference_status] Checking for status file: {status_file}"
                 )
                 if os.path.exists(status_file):
                     try:
                         with open(status_file, "r") as f:
                             status_data = json.load(f)
-                            logger.info(
+                            logger.debug(
                                 f"[check_inference_status] Read status file data: {status_data}"
                             )
                             # Merge status file data into response
@@ -1258,7 +1282,7 @@ def check_inference_status(process, job_info=None):
                                 status_response["message"] = status_data["message"]
                             if "metadata" in status_data:
                                 status_response["metadata"] = status_data["metadata"]
-                            logger.info(
+                            logger.debug(
                                 f"[check_inference_status] Merged status response: {status_response}"
                             )
                     except Exception as e:
@@ -2405,14 +2429,54 @@ class DipperServer:
             return web.json_response({"error": str(e)}, status=500)
 
     async def download_debug_log(self, request):
-        """Stream the backend log file as a download (GET /debug/log)."""
+        """Download the backend log with a system information header (GET /debug/log?app_version=)."""
         if not os.path.exists(LOG_FILE_PATH):
             return web.Response(text="Log file not found", status=404)
         from datetime import datetime
 
+        app_version = request.query.get("app_version")
+        loop = asyncio.get_running_loop()
+
+        def build():
+            env_check = check_environment(get_default_env_path())
+            gpu = get_gpu_status()
+            env_lines = [
+                f"ML environment: {env_check['status']}"
+                + (
+                    f", {env_check['version']}"
+                    if env_check.get("version")
+                    else ""
+                )
+                + (
+                    f" ({env_check['torch_variant']} build)"
+                    if env_check.get("torch_variant")
+                    else ""
+                ),
+                f"GPU for ML tasks: {gpu['summary']}. {gpu['detail']}",
+            ]
+            disk_lines = [debug_info.disk_space_line("ML environment", get_default_env_path())]
+            if self.project_api.project is not None:
+                disk_lines.append(
+                    debug_info.disk_space_line(
+                        "open project", str(self.project_api.project.folder)
+                    )
+                )
+            header = debug_info.debug_log_header(
+                debug_info.system_info_lines(
+                    app_version=app_version,
+                    gpu_lines=hardware_gpu_lines(),
+                    env_lines=env_lines + disk_lines,
+                )
+            )
+            with open(LOG_FILE_PATH, encoding="utf-8", errors="replace") as f:
+                return header + f.read()
+
+        text = await loop.run_in_executor(None, build)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        return web.FileResponse(
-            LOG_FILE_PATH,
+        # not text/plain: the desktop webview would show that inline in the app window
+        return web.Response(
+            body=text.encode("utf-8"),
+            content_type="application/octet-stream",
             headers={
                 "Content-Disposition": f'attachment; filename="dipper-backend_{timestamp}.log"'
             },
@@ -2523,7 +2587,7 @@ class DipperServer:
             # Use default cache directory if not provided
             if env_path is None:
                 env_path = get_default_env_path()
-                logger.info(f"Using default env path for check: {env_path}")
+                logger.debug(f"Using default env path for check: {env_path}")
             else:
                 logger.info(f"Using custom env path for check: {env_path}")
 
@@ -3212,7 +3276,6 @@ class DipperServer:
                     "count": total_count,
                     "first_file": first_file,
                     "patterns_processed": len(patterns),
-                    "extensions_used": extensions,
                 }
             )
 
@@ -3586,23 +3649,7 @@ class DipperServer:
 
     async def start_server(self):
         """Start the HTTP server"""
-        # Suppress access log noise from high-frequency polling endpoints
-        _SILENT_PATHS = {"/env/install/status", "/memory", "/health", "/system/usage"}
-
-        class _QuietAccessLogger(logging.Logger):
-            def info(self, msg, *args, **kwargs):
-                # aiohttp formats the access log line as the message string
-                line = msg % args if args else str(msg)
-                if any(p in line for p in _SILENT_PATHS):
-                    return
-                super().info(msg, *args, **kwargs)
-
-        access_logger = _QuietAccessLogger("aiohttp.access")
-        access_logger.setLevel(logging.INFO)
-        for h in logging.getLogger().handlers:
-            access_logger.addHandler(h)
-
-        runner = web.AppRunner(self.app, access_log=access_logger)
+        runner = web.AppRunner(self.app, access_log_class=debug_info.AccessLogger)
         await runner.setup()
 
         site = web.TCPSite(runner, self.host, self.port)
@@ -4068,6 +4115,7 @@ def main():
                 logger.info(f"Using port from config file: {port}")
 
     logger.info(f"Server will start on {host}:{port}")
+    log_system_info()
 
     if args.test:
         print("[OK] Backend test successful!")
