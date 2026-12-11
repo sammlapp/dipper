@@ -228,12 +228,18 @@ jobs:
         shell: bash
         # Use tauri build directly (not tauri:build:all) — PyInstaller was already
         # built in the build-pyinstaller job and placed in src-tauri/bin/.
-        run: npx tauri build --verbose $BUNDLE_ARGS ${WINDOWS_SIGN_CONFIG:+--config "$WINDOWS_SIGN_CONFIG"}
+        run: |
+          # Tauri imports a certificate and notarizes whenever these variables are set, even
+          # empty, so an unsigned build must not have them at all
+          if [ "$SIGN_MACOS" != "true" ]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
+          npx tauri build --verbose $BUNDLE_ARGS ${WINDOWS_SIGN_CONFIG:+--config "$WINDOWS_SIGN_CONFIG"}
         env:
           # Only the NSIS installer is released; the MSI target rejects pre-release versions such as 0.4.0-rc0
           BUNDLE_ARGS: ${{ matrix.platform == 'windows-x64' && '--bundles nsis' || '' }}
-          # Without SIGN_MACOS the certificate and notarization credentials stay empty and
-          # the identity "-" makes Tauri ad-hoc sign (no notarization)
+          # Without SIGN_MACOS the run script unsets the credentials and the identity "-"
+          # makes Tauri ad-hoc sign (no notarization)
           APPLE_CERTIFICATE: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_SIGNING_IDENTITY || '-' }}
