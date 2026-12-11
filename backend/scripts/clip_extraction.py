@@ -120,6 +120,8 @@ def load_prediction_files(file_paths: List[str]) -> pd.DataFrame:
         Combined DataFrame with all predictions
     """
     dfs = []
+    empty_files = 0
+    first_load_error = None
 
     for file_path in file_paths:
         file_path = Path(file_path)
@@ -135,15 +137,31 @@ def load_prediction_files(file_paths: List[str]) -> pd.DataFrame:
                 logging.warning(f"Unsupported file format: {file_path}")
                 continue
 
+            # Zero-row files can turn numeric scores into object columns when
+            # concatenated with non-empty predictions.
+            if len(df) == 0:
+                empty_files += 1
+                continue
+
             # Add source file column for tracking
             df["source_file"] = str(file_path)
             dfs.append(df)
 
         except Exception as e:
             logging.error(f"Failed to load {file_path}: {e}")
+            if first_load_error is None:
+                first_load_error = (file_path, e)
             continue
 
     if not dfs:
+        if empty_files:
+            if first_load_error is not None:
+                failed_path, error = first_load_error
+                raise ValueError(
+                    f"Failed to load {failed_path.name}: {error}. "
+                    "Other prediction files contained no rows"
+                ) from error
+            raise ValueError("No predictions found in prediction files")
         # Re-raise with detail about what went wrong for the first file
         if file_paths:
             try:
