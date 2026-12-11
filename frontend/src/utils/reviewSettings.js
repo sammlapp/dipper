@@ -3,7 +3,7 @@
 export const DEFAULT_REVIEW_SETTINGS = {
   // Spectrogram rendering (these change the images the backend renders)
   spec_window_size: 512,
-  spectrogram_colormap: 'greys_r',
+  spectrogram_colormap: 'paper_forest',
   dB_range: [-110, -30],
   use_bandpass: false,
   bandpass_range: [500, 8000],

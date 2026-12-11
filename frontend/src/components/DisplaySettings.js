@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { FormControl, Select, MenuItem } from '@mui/material';
+import { COLORMAP_LABELS } from '../utils/spectrogramTiles';
 
 function DisplaySettings({ onSettingsChange }) {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [settings, setSettings] = useState({
     spec_window_size: 512,
-    spectrogram_colormap: 'greys_r',
+    spectrogram_colormap: 'paper_forest',
     dB_range: [-110, -30],
     use_bandpass: false,
     bandpass_range: [500, 8000],
@@ -13,17 +14,7 @@ function DisplaySettings({ onSettingsChange }) {
     reference_frequency: 1000,
   });
 
-  const colormapOptions = [
-    { value: 'greys_r', label: 'Inverse Grayscale (Default)' },
-    { value: 'greys', label: 'Grayscale' },
-    { value: 'viridis', label: 'Viridis' },
-    { value: 'plasma', label: 'Plasma' },
-    { value: 'inferno', label: 'Inferno' },
-    { value: 'magma', label: 'Magma' },
-    { value: 'cividis', label: 'Cividis' },
-    { value: 'hot', label: 'Hot' },
-    { value: 'cool', label: 'Cool' },
-  ];
+  const colormapOptions = Object.entries(COLORMAP_LABELS).map(([value, label]) => ({ value, label }));
 
   // Load settings on mount
   useEffect(() => {

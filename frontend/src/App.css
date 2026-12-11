@@ -137,6 +137,13 @@ body.dark-mode {
   --classlabel-hover-bg: #6379a3;
 }
 
+/* Species headshots have white backgrounds: dim them so they do not glare on dark pages */
+body.dark-mode .pj-hs img,
+body.dark-mode .rv-shot img,
+body.dark-mode .sc-shot img {
+  filter: brightness(0.7);
+}
+
 /* Dark mode: MUI component overrides */
 /* Cards and other Paper take their colors from the MUI theme (theme.js); only floating surfaces need this */
 body.dark-mode .MuiMenu-paper,
@@ -1739,10 +1746,6 @@ body.dark-mode .primary-button:hover:not(:disabled) {
   transition: opacity 0.2s ease;
 }
 
-.spectrogram-container:hover .spectrogram-image {
-  opacity: 0.9;
-}
-
 .spectrogram-placeholder {
   display: flex;
   flex-direction: column;
@@ -2564,11 +2567,6 @@ body.dark-mode .primary-button:hover:not(:disabled) {
 
 .annotation-spectrogram-container.clickable {
   cursor: pointer;
-  transition: filter 0.2s ease;
-}
-
-.annotation-spectrogram-container.clickable:hover {
-  filter: brightness(1.1);
 }
 
 .annotation-spectrogram {

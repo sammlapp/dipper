@@ -67,7 +67,7 @@ export const useHttpAudioLoader = (serverUrl) => {
       start_time: start_time.toString(),
       end_time: (end_time || start_time + 3).toString(),
       spec_window_size: (settings.spec_window_size || 512).toString(),
-      spectrogram_colormap: settings.spectrogram_colormap || 'greys_r',
+      spectrogram_colormap: settings.spectrogram_colormap || 'paper_forest',
       dB_range: JSON.stringify(settings.dB_range || [-110, -30]),
       use_bandpass: (settings.use_bandpass || false).toString(),
       bandpass_range: JSON.stringify(settings.bandpass_range || [500, 8000]),
@@ -148,7 +148,7 @@ export const useHttpAudioLoader = (serverUrl) => {
       // Default settings optimized for HTTP
       const defaultSettings = {
         spec_window_size: 512,
-        spectrogram_colormap: 'greys_r',
+        spectrogram_colormap: 'paper_forest',
         dB_range: [-110, -30],
         use_bandpass: false,
         bandpass_range: [500, 8000],

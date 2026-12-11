@@ -69,7 +69,7 @@ function AudioClipCard({
       const savedSettings = localStorage.getItem('visualization_settings');
       const settings = savedSettings ? JSON.parse(savedSettings) : {
         spec_window_size: 512,
-        spectrogram_colormap: 'greys_r',
+        spectrogram_colormap: 'paper_forest',
         dB_range: [-110, -30],
         use_bandpass: false,
         bandpass_range: [500, 8000],

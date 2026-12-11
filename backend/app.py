@@ -42,6 +42,7 @@ from scripts import scan_folder
 from scripts import load_scores
 from project_api import ProjectApi
 from system_usage import UsageMonitor
+from custom_colormaps import get_custom_colormap
 import debug_info
 
 import birdnames  # for taxonomy and naming conversions
@@ -1583,7 +1584,7 @@ def spec_to_image(spectrogram, range=None, colormap=None, channels=3, shape=None
             # apply matplotlib colormap
             import matplotlib.pyplot as plt
 
-            cmap = plt.get_cmap(colormap)
+            cmap = get_custom_colormap(colormap) or plt.get_cmap(colormap)
             img_array = cmap(spectrogram)[:, :, :3]  # Drop alpha channel
 
     # Resize if shape is specified

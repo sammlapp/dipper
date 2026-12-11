@@ -24,10 +24,17 @@ export const COLORMAPS = {
   cividis: ['#00204d', '#00336f', '#39486b', '#575c6e', '#707173', '#8a8779', '#a69d75', '#c4b56a', '#e4cf5b', '#ffea46'],
   hot: ['#0b0000', '#550000', '#aa0000', '#ff0000', '#ff5500', '#ffaa00', '#ffff00', '#ffff80', '#ffffff'],
   cool: ['#00ffff', '#ff00ff'],
+  // Dipper's own; the same stops are in backend/custom_colormaps.py (grid view): keep identical
+  paper_forest: ['#f8f7f3', '#0d1816'],
+  moss_umber: ['#f8f7f3', '#cfd8cc', '#7f9a8b', '#4a4a3a', '#17110c'],
+  night_mist: ['#10121a', '#e6ebf2'],
+  ember: ['#10121a', '#2a2640', '#7a4a52', '#c98a5e', '#f6e6c4'],
+  dusk: ['#10121a', '#1d2a4a', '#3f6b68', '#c6ac8f', '#fbf3df'],
 };
 export const COLORMAP_LABELS = {
   greys_r: 'Inverse grayscale', greys: 'Grayscale', viridis: 'Viridis', plasma: 'Plasma', inferno: 'Inferno',
   magma: 'Magma', cividis: 'Cividis', hot: 'Hot', cool: 'Cool',
+  paper_forest: 'Paper & forest', moss_umber: 'Moss to umber', night_mist: 'Night & mist', ember: 'Ember', dusk: 'Dusk',
 };
 
 /** 256 RGB triplets interpolated between hex color stops. */

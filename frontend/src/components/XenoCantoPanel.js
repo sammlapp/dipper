@@ -40,7 +40,7 @@ function XCClipCard({ recording, backendUrl }) {
     const params = new URLSearchParams({
       url: audioUrl,
       spec_window_size: viz?.spec_window_size || 512,
-      spectrogram_colormap: viz?.spectrogram_colormap || 'greys_r',
+      spectrogram_colormap: viz?.spectrogram_colormap || 'paper_forest',
       dB_range: JSON.stringify(viz?.dB_range || [-110, -30]),
       use_bandpass: 'false',
       resize_images: 'true',

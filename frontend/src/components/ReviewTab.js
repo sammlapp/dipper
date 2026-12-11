@@ -210,7 +210,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
 
   // Spectrogram colormap follows dark/light mode unless the user picked a custom one
   useEffect(() => {
-    const lightDefault = 'greys_r', darkDefault = 'magma';
+    const lightDefault = 'paper_forest', darkDefault = 'ember';
     setSettings(prev => {
       const opposite = darkMode ? lightDefault : darkDefault;
       return prev.spectrogram_colormap === opposite ? { ...prev, spectrogram_colormap: darkMode ? darkDefault : lightDefault } : prev;

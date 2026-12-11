@@ -2,11 +2,8 @@ import { useState } from 'react';
 import { Tabs, Tab, FormControl, Select, MenuItem } from '@mui/material';
 import { SwitchField, SliderField, RangeField, StepperField, SettingsSection } from './SettingControls';
 import { DEFAULT_REVIEW_SETTINGS } from '../../utils/reviewSettings';
+import { COLORMAP_LABELS } from '../../utils/spectrogramTiles';
 
-const COLORMAPS = [
-  ['greys_r', 'Inverse grayscale'], ['greys', 'Grayscale'], ['viridis', 'Viridis'], ['plasma', 'Plasma'],
-  ['inferno', 'Inferno'], ['magma', 'Magma'], ['cividis', 'Cividis'], ['hot', 'Hot'], ['cool', 'Cool'],
-];
 
 /**
  * Review settings, grouped by what they affect. Changes apply immediately; the Review tab
@@ -39,7 +36,7 @@ function ReviewSettingsPanel({
               <div className="rv-row-head">
                 <span className="rv-row-label">Colormap</span>
                 <FormControl size="small"><Select value={settings.spectrogram_colormap} onChange={(e) => set('spectrogram_colormap', e.target.value)}>
-                  {COLORMAPS.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+                  {Object.entries(COLORMAP_LABELS).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
                 </Select></FormControl>
               </div>
             </div>
