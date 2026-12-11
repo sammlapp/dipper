@@ -202,12 +202,11 @@ function TaskMonitor({ taskManager, onOpenTask }) {
 
       {/* All Tasks */}
       <div className="all-tasks">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="all-tasks-header">
           <h4>All Tasks ({tasks.length})</h4>
           <button
             className="task-action clear-history"
             onClick={handleClearHistory}
-            style={{ fontSize: '0.8rem', padding: '4px 8px' }}
           >
             Clear History
           </button>

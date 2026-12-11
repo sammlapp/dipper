@@ -5640,6 +5640,22 @@ body.dark-mode .react-select__placeholder {
   min-height: 0;
 }
 
+.all-tasks-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.all-tasks .all-tasks-header h4 {
+  margin-bottom: 0;
+}
+
+.task-action.clear-history {
+  font-size: 0.8rem;
+  padding: 4px 8px;
+}
+
 .current-task h4,
 .queue-preview h4,
 .all-tasks h4 {
