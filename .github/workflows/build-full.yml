@@ -8,6 +8,11 @@ on:
   # pull_request:
   #   branches: [ main ]
   workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: 'Sign the Windows build with Azure Artifact Signing'
+        type: boolean
+        default: false
 
 jobs:
   build-pyinstaller:
@@ -101,6 +106,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Run even if some PyInstaller builds failed (but not if they were cancelled/skipped)
     if: success() || failure()
+    env:
+      # Runs on a version tag publish a release, so they are always signed
+      SIGN_WINDOWS: ${{ matrix.platform == 'windows-x64' && (startsWith(github.ref, 'refs/tags/v') || inputs.sign_windows) }}
     strategy:
       fail-fast: false
       matrix:
@@ -200,11 +208,21 @@ jobs:
         if: startsWith(matrix.platform, 'macos')
         run: df -h
 
+      - name: Set up Windows code signing
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        run: scripts/setup-windows-signing.ps1
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_SIGNING_CERTIFICATE_PROFILE }}
+
       - name: Build Tauri app
         working-directory: frontend
+        shell: bash
         # Use tauri build directly (not tauri:build:all) — PyInstaller was already
         # built in the build-pyinstaller job and placed in src-tauri/bin/.
-        run: npx tauri build --verbose
+        run: npx tauri build --verbose ${WINDOWS_SIGN_CONFIG:+--config "$WINDOWS_SIGN_CONFIG"}
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -212,6 +230,20 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_CLIENT_ID: ${{ env.SIGN_WINDOWS == 'true' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_TENANT_ID: ${{ env.SIGN_WINDOWS == 'true' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ env.SIGN_WINDOWS == 'true' && secrets.AZURE_CLIENT_SECRET || '' }}
+
+      - name: Verify Windows signatures
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        run: |
+          # Tauri signs the backend in src-tauri/bin; the copy in target/release is not bundled
+          $bundled = Get-ChildItem frontend/src-tauri/bin/*.exe, frontend/src-tauri/target/release/dipper.exe, frontend/src-tauri/target/release/bundle/nsis/*.exe
+          foreach ($file in $bundled) {
+            signtool verify /pa $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "$($file.Name) is not validly signed" }
+          }
 
       - name: Remove host-provided libraries from AppImage
         if: matrix.platform == 'linux-x64'

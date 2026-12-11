@@ -346,6 +346,8 @@ Managed through Settings tab, saved/loaded via HTTP endpoints.
 8. **Testing PyInstaller backend standalone is insufficient for Windows DLL issues**: Some multiprocessing/DLL conflicts only manifest in the full built app, not when running `dipper-backend.exe` directly.
 9. **num_workers defaults to 0**: DataLoader `num_workers > 0` spawns subprocesses on Windows which is fragile. Default is 0 (main-process loading).
 10. **soundfile handles mp3/ogg natively** (as of 2026) — no ffmpeg conversion needed for XC audio clips.
+11. **Backend lifetime**: the desktop app passes `--parent-pid` and the backend exits when the app does; in server mode (no `--parent-pid`) it runs until stopped. Job subprocesses are independent of the backend and keep running if it exits. The Windows installer runs `taskkill` on `dipper-backend.exe` first (`frontend/src-tauri/windows/installer-hooks.nsh`) because Windows locks running exes. See "Backend lifetime" in DEVELOPMENT.md.
+12. **Debug log**: each backend start logs the Dipper version (passed by Tauri as `--app-version`), OS/CPU/RAM/disk, NVIDIA driver and, in the background, the ML env and GPU status (`log_system_info` / `log_ml_env_info` in `app.py`). Ask users for `GET /debug/log`.
 
 ## Dependencies
 
@@ -357,6 +359,10 @@ Managed through Settings tab, saved/loaded via HTTP endpoints.
 
 **Build:**
 - Tauri CLI, PyInstaller, uv
+
+## Windows Code Signing
+
+Azure Artifact Signing, in `build-full.yml` only: always on for version tags, a checkbox (default off) for manual runs. `scripts/setup-windows-signing.ps1` generates a Tauri config overlay with a `signCommand` (signtool + Microsoft's dlib), passed with `tauri build --config`. Setup is in RELEASE.md.
 
 ## Version Management
 

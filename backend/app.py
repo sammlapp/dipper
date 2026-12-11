@@ -116,16 +116,27 @@ def is_process_alive(pid):
 
     try:
         if system == "Windows":
-            # On Windows, use tasklist command to check if process exists
             import ctypes
+            from ctypes import wintypes
 
-            kernel32 = ctypes.windll.kernel32
-            PROCESS_QUERY_INFORMATION = 0x0400
-            handle = kernel32.OpenProcess(PROCESS_QUERY_INFORMATION, 0, pid)
-            if handle:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            ERROR_ACCESS_DENIED = 5
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                # a process we may not query still exists; no such PID means it is gone
+                return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+            try:
+                # OpenProcess also succeeds for an exited process while any handle to
+                # it is open, so ask for its exit code instead
+                exit_code = wintypes.DWORD()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                return exit_code.value == STILL_ACTIVE
+            finally:
                 kernel32.CloseHandle(handle)
-                return True
-            return False
         else:
             # On Unix-like systems (Linux, macOS), use os.kill with signal 0
             # Signal 0 doesn't actually send a signal, just checks if process exists
@@ -509,6 +520,23 @@ def resolve_torch_variant(requested, env_check=None):
 
 TORCH_PROBE_SCRIPT = """
 import json, torch
+
+
+def arch_supported(major, minor, arch_list):
+    # arch_list holds the builds' kernels, e.g. ['sm_80', 'sm_86', 'sm_90', 'compute_90'].
+    # A GPU runs a binary (sm_XY) built for the same major architecture and a minor
+    # version no higher than its own (an sm_86 binary runs on an sm_89 Ada GPU), or PTX
+    # (compute_XY) for any capability up to its own, which the driver compiles at load.
+    for entry in arch_list:
+        kind, _, version = entry.partition("_")
+        entry_major, entry_minor = int(version[:-1]), int(version[-1])
+        if kind == "sm" and entry_major == major and entry_minor <= minor:
+            return True
+        if kind == "compute" and (entry_major, entry_minor) <= (major, minor):
+            return True
+    return False
+
+
 available = torch.cuda.is_available()
 arch_list = torch.cuda.get_arch_list() if available else []
 devices = []
@@ -518,8 +546,7 @@ for i in range(torch.cuda.device_count() if available else 0):
     devices.append({
         "name": torch.cuda.get_device_name(i),
         "arch": arch,
-        # the build must contain kernels for this GPU's architecture
-        "arch_supported": arch in arch_list,
+        "arch_supported": arch_supported(major, minor, arch_list),
     })
 print(json.dumps({
     "torch_version": torch.__version__,
@@ -558,10 +585,12 @@ def hardware_gpu_lines():
     return [f"GPU: {', '.join(gpus)} (NVIDIA driver {driver})"]
 
 
-def log_system_info():
+def log_system_info(app_version):
     """Write the machine description to the log at startup (each session starts with it)."""
     try:
-        lines = debug_info.system_info_lines(gpu_lines=hardware_gpu_lines())
+        lines = debug_info.system_info_lines(
+            app_version=app_version, gpu_lines=hardware_gpu_lines()
+        )
     except Exception as e:
         logger.warning(f"Could not describe this machine: {e}")
         return
@@ -4057,6 +4086,17 @@ print(json.dumps(result))
         return handler
 
 
+def log_ml_env_info():
+    """Log the installed ML environment and what its torch can use (imports torch, so slow)."""
+    try:
+        env_check = check_environment(get_default_env_path())
+        logger.info(f"ML environment: {env_check}")
+        gpu = get_gpu_status()
+        logger.info(f"GPU status: {gpu['level']}: {gpu['summary']}. {gpu['detail']}")
+    except Exception:
+        logger.exception("Could not check the ML environment's GPU support")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Lightweight bioacoustics server")
     parser.add_argument(
@@ -4083,9 +4123,19 @@ def main():
         default=None,
         help="Parent process PID for heartbeat monitoring",
     )
+    parser.add_argument(
+        "--app-version",
+        type=str,
+        default=None,
+        help="Version of the Dipper app that started this backend (for the debug log)",
+    )
     parser.add_argument("--test", action="store_true", help="Run quick test and exit")
 
     args = parser.parse_args()
+
+    log_system_info(args.app_version)
+    # torch import can take a while; don't delay server startup
+    threading.Thread(target=log_ml_env_info, daemon=True).start()
 
     # Read config file if provided
     config = {}
@@ -4112,7 +4162,6 @@ def main():
                 logger.info(f"Using port from config file: {port}")
 
     logger.info(f"Server will start on {host}:{port}")
-    log_system_info()
 
     if args.test:
         print("[OK] Backend test successful!")
@@ -4126,12 +4175,6 @@ def main():
         server = DipperServer(port=port, host=host)
         runner = await server.start_server()
 
-        # Get parent process ID for heartbeat monitoring
-        # Use provided parent PID if available, otherwise use getppid()
-        parent_pid = args.parent_pid if args.parent_pid else os.getppid()
-        logger.info(
-            f"Server started with parent process PID: {parent_pid} (provided={args.parent_pid is not None})"
-        )
         logger.info(f"Server process PID: {os.getpid()}")
 
         # Create shutdown event for graceful termination
@@ -4148,10 +4191,19 @@ def main():
             except Exception as e:
                 logger.error(f"Error during runner cleanup: {e}")
 
-        # Start parent process monitoring task
-        monitor_task = asyncio.create_task(
-            monitor_parent_process(parent_pid, graceful_shutdown, check_interval=2.0)
-        )
+        # The desktop app passes its PID so the backend exits with it. In server mode
+        # the backend runs independently of whichever shell started it, so it is not
+        # monitored. Jobs are separate processes and keep running either way.
+        monitor_task = None
+        if args.parent_pid:
+            logger.info(f"Exiting when the desktop app (PID {args.parent_pid}) exits")
+            monitor_task = asyncio.create_task(
+                monitor_parent_process(
+                    args.parent_pid, graceful_shutdown, check_interval=2.0
+                )
+            )
+        else:
+            logger.info("No parent PID provided (server mode): running until stopped")
 
         async def cleanup_completed_jobs():
             """Periodically remove completed/failed jobs older than 5 minutes."""
@@ -4184,7 +4236,7 @@ def main():
             await runner.cleanup()
         finally:
             # Cancel monitoring task if still running
-            if not monitor_task.done():
+            if monitor_task is not None and not monitor_task.done():
                 monitor_task.cancel()
                 try:
                     await monitor_task

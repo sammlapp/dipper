@@ -357,3 +357,9 @@ Then update `Cargo.lock` (`cd frontend/src-tauri && cargo check`), commit, and t
 2. Make your changes, following the practices above, and update the documentation.
 3. Check that the relevant tests and CI jobs pass.
 4. Open a pull request against `main`.
+
+## Backend lifetime
+
+- **Desktop app:** Tauri starts the backend sidecar with `--parent-pid`, and the backend exits when that process does (`monitor_parent_process` in `backend/app.py`). Inference/training/extraction jobs are separate processes that write to their job folder, so they keep running if the backend exits.
+- **Server mode:** no `--parent-pid`, so the backend runs until it is stopped.
+- **Windows installer:** `frontend/src-tauri/windows/installer-hooks.nsh` runs `taskkill /F /T /IM dipper-backend.exe` before install and uninstall. Windows locks a running exe, and Tauri's installer only closes `dipper.exe`, so without the hook an update fails with "Error opening file for writing" and can leave a new app on an old backend. The `/T` also kills the backend's running jobs.

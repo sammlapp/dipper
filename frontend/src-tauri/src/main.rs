@@ -365,8 +365,10 @@ fn start_backend_server(
     // Get current process PID to pass to backend for heartbeat monitoring
     let parent_pid = std::process::id();
     println!(
-        "  Spawning with args: --port {} --parent-pid {}",
-        port, parent_pid
+        "  Spawning with args: --port {} --parent-pid {} --app-version {}",
+        port,
+        parent_pid,
+        env!("CARGO_PKG_VERSION")
     );
 
     match sidecar
@@ -375,6 +377,8 @@ fn start_backend_server(
             &port.to_string(),
             "--parent-pid",
             &parent_pid.to_string(),
+            "--app-version",
+            env!("CARGO_PKG_VERSION"),
         ])
         .spawn()
     {
