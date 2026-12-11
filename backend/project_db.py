@@ -933,6 +933,9 @@ class Project:
         selected = pd.concat(frames, ignore_index=True)
         if spec["date_bins"] is not None and spec["date_bins"]["unit"] == "custom":
             selected = selected[selected["date_bin_label"] != OUTSIDE_RANGES_LABEL].reset_index(drop=True)
+        elif "date_bin_label" in selected.columns:
+            # recordings without a datetime fall in no calendar bin (NaT)
+            selected = selected[selected["date_bin_label"].notna()].reset_index(drop=True)
         if len(selected) == 0:
             raise ProjectError("No clips match the selection criteria")
 
@@ -1367,7 +1370,7 @@ class Project:
                 pd.to_datetime(effort["date_bin_label"]).dt.strftime("%Y-%m-%d")
                 if isinstance(date_bins, str) else effort["date_bin_label"]
             )
-            effort = effort[effort["period"] != OUTSIDE_RANGES_LABEL]
+            effort = effort[effort["period"].notna() & (effort["period"] != OUTSIDE_RANGES_LABEL)]
             periods = sorted(effort["period"].unique()) if isinstance(date_bins, str) else [label for _, label in date_bins if label != OUTSIDE_RANGES_LABEL]
         if site_column != "deployment":
             values = dict(self.db.db.execute(f"SELECT id, {quote_sql_identifier(site_column)} FROM deployments").fetchall())

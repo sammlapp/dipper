@@ -81,6 +81,16 @@ class DetectionHistoryTest(unittest.TestCase):
         self.assertEqual((summary["bins"]["unresolved"], summary["bins"]["open"], summary["bins"]["total"]), (1, 1, 3))
         self.assertFalse(summary["site_metadata"])
 
+    def test_recordings_without_a_datetime_are_left_out_of_date_bins(self):
+        self.ingest("site2", ["undated"])
+        for unit in ("week", "3days"):
+            path, clips = self.make_task(date_bins={"unit": unit})
+            self.assertFalse([c for c in clips if "undated" in c["file"]])
+            self.assertFalse([c for c in clips if str(c["date_group"]) in ("nan", "NaT", "")])
+            tables = self.project._detection_history_tables(path)
+            self.assertFalse(tables["effort"].isna().any().any())
+            self.assertFalse(any(str(p) in ("nan", "NaT") for p in tables["effort"].columns))
+
     def test_no_dates_gives_one_column_and_site_metadata_follows_deployments(self):
         csv = self.tmp / "sites.csv"
         csv.write_text("Site,Lat,Lon,Habitat\nsite1,45.5,-120.1,forest\nsite2,45.6,-120.2,bog\n")
