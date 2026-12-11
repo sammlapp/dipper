@@ -30,6 +30,8 @@ function subscribe(notify) {
 /** Tooltip text for a headshot URL (`.../species/headshot/<stem>.svg`); undefined until the credits have loaded. */
 export function useHeadshotCredit(url) {
   const all = useSyncExternalStore(subscribe, () => credits);
-  const credit = url && all && all[url.split('/').pop().replace(/\.svg$/, '')];
+  const file = url && url.split('/').pop();
+  // Only the stylized photos (.svg) have a credit; the illustrations (.jpg) are our own.
+  const credit = file && file.endsWith('.svg') && all && all[file.replace(/\.svg$/, '')];
   return credit ? `Photo: ${credit.photographer} (${credit.license}), via Avicommons. Stylized.` : undefined;
 }

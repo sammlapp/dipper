@@ -45,6 +45,14 @@ if os.path.exists(headshots_dir):
         if f.endswith(('.svg', '.json')):
             headshots_datas.append((os.path.join(headshots_dir, f), 'data/headshots'))
 
+# Include species illustrations (preferred over the headshots)
+art_dir = os.path.join(spec_root, 'data', 'art')
+art_datas = []
+if os.path.exists(art_dir):
+    for f in os.listdir(art_dir):
+        if f.endswith('.jpg'):
+            art_datas.append((os.path.join(art_dir, f), 'data/art'))
+
 # Include _secrets.py if present (generated from .env at build time, never committed)
 secrets_datas = []
 secrets_path = os.path.join(spec_root, '_secrets.py')
@@ -64,7 +72,7 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=uv_binaries,
-    datas=script_datas + birdnames_datas + certifi_datas + secrets_datas + class_names_datas + supported_models_datas + headshots_datas + ml_env_datas,
+    datas=script_datas + birdnames_datas + certifi_datas + secrets_datas + class_names_datas + supported_models_datas + headshots_datas + art_datas + ml_env_datas,
     hiddenimports=[
         'aiohttp',
         'aiohttp_cors',

@@ -235,7 +235,7 @@ The lockfile is what gets built into releases, so every release uses exactly the
 
 ### Review tab
 
-Component map and the review-task JSON schema are in [CLAUDE.md](CLAUDE.md) and `frontend/src/utils/reviewTask.js`. Species headshots live in `backend/data/headshots/` (bundled by `http_server.spec`; names are the English common name, lower-case, hyphenated). To try the tab without real data, write a CSV of clips (`file,start_time,end_time,annotation,class,audio_file_group,date_group,score`) and a `review_task.json` next to it, then open the task from the Review tab.
+Component map and the review-task JSON schema are in [CLAUDE.md](CLAUDE.md) and `frontend/src/utils/reviewTask.js`. Species illustrations (`backend/data/art/<slug>.jpg`, preferred) and headshots live in `backend/data/headshots/` (both bundled by `http_server.spec`; names are the English common name, lower-case, hyphenated). To try the tab without real data, write a CSV of clips (`file,start_time,end_time,annotation,class,audio_file_group,date_group,score`) and a `review_task.json` next to it, then open the task from the Review tab.
 
 ### Change an ML script
 

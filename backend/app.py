@@ -344,6 +344,11 @@ def get_headshot_dir():
     return os.path.join(_bundle_dir(), "data", "headshots")
 
 
+def get_art_dir():
+    """Directory of bundled species illustrations (<slug>.jpg); preferred over the headshots."""
+    return os.path.join(_bundle_dir(), "data", "art")
+
+
 def headshot_slug(common_name):
     """Headshot file stem: lower-case, apostrophes removed, other non-alphanumerics -> '-'."""
     name = re.sub(r"['\u2019]", "", common_name.lower())
@@ -2258,7 +2263,7 @@ class DipperServer:
     async def species_headshots(self, request):
         """Map class names (any name type birdnames understands) to bundled headshots.
 
-        Request: {"names": [...]}. Response: {"headshots": {name: "<slug>.svg" | null}};
+        Request: {"names": [...]}. Response: {"headshots": {name: "<slug>.jpg" (illustration, preferred) | "<slug>.svg" | null}};
         the image itself is served by /species/headshot/{filename}.
         """
         try:
@@ -2269,12 +2274,18 @@ class DipperServer:
             if not names:
                 return web.json_response({"headshots": {}})
 
+            art = set(os.listdir(get_art_dir()))
             available = set(os.listdir(get_headshot_dir()))
             common_names = birdnames.common(names, unmatched_names_behavior="ignore")
             headshots = {}
             for name, common_name in zip(names, common_names):
-                filename = f"{headshot_slug(common_name)}.svg" if common_name else None
-                headshots[name] = filename if filename in available else None
+                slug = headshot_slug(common_name) if common_name else None
+                if f"{slug}.jpg" in art:
+                    headshots[name] = f"{slug}.jpg"
+                elif f"{slug}.svg" in available:
+                    headshots[name] = f"{slug}.svg"
+                else:
+                    headshots[name] = None
             return web.json_response({"headshots": headshots})
         except Exception as e:
             logger.error(f"Error resolving headshots: {e}")
@@ -2285,9 +2296,9 @@ class DipperServer:
         return web.FileResponse(os.path.join(get_headshot_dir(), "attribution.json"))
 
     async def species_headshot_image(self, request):
-        """Serve one bundled headshot image."""
+        """Serve one bundled species image: an illustration (.jpg) or a headshot (.svg)."""
         filename = request.match_info["filename"]
-        directory = get_headshot_dir()
+        directory = get_art_dir() if filename.endswith(".jpg") else get_headshot_dir()
         # Only plain file names inside the headshot directory
         if os.path.basename(filename) != filename or filename not in os.listdir(directory):
             return web.json_response({"error": "Headshot not found"}, status=404)
