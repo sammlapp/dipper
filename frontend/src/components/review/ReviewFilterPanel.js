@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { FormControl, Select, MenuItem, Slider } from '@mui/material';
+import { FormControl, Select, MenuItem, Slider, Switch } from '@mui/material';
+import { SettingsSection } from './SettingControls';
 
 const INTERNAL = new Set(['id', 'spectrogram_base64', 'audio_base64', 'clip_id', 'frequency_range', 'time_range']);
 const LABELS = ['yes', 'no', 'uncertain', 'unlabeled'];
@@ -94,100 +95,104 @@ function ReviewFilterPanel({ clips, annotationColumn, taskMode, visibleCount, fi
   const apply = () => onApplyFilters(isActive(filters) ? new Set(clips.filter(c => matches(c, filters, annotationColumn)).map(c => c.id)) : null);
   const clear = () => { setFilters(EMPTY_FILTERS); onClearFilters(); };
 
-  return (
-    <div className="tray-section">
-      <div className="filter-group">
-        <label className="filter-checkbox">
-          <input type="checkbox" checked={filters.annotation.enabled} onChange={(e) => patch('annotation', { enabled: e.target.checked })} />
-          Filter by annotation
-        </label>
-        {filters.annotation.enabled && (
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <Select multiple value={filters.annotation.values} onChange={(e) => patch('annotation', { values: e.target.value })} renderValue={(v) => v.join(', ')}>
-              {LABELS.map(l => <MenuItem key={l} value={l}>{l}</MenuItem>)}
-            </Select>
-          </FormControl>
-        )}
-      </div>
+  const select = (props, children) => <FormControl size="small" className="rv-select"><Select {...props}>{children}</Select></FormControl>;
+  const colOptions = (cols) => [<MenuItem key="" value=""><em>Select column</em></MenuItem>, ...cols.map(col => <MenuItem key={col} value={col}>{col}</MenuItem>)];
 
-      {numericColumns.length > 0 && (
-        <div className="filter-group">
-          <label className="filter-checkbox">
-            <input type="checkbox" checked={filters.numeric_range.enabled} onChange={(e) => patch('numeric_range', { enabled: e.target.checked })} />
-            Filter by numeric range
-          </label>
-          {filters.numeric_range.enabled && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <FormControl size="small" sx={{ minWidth: 150 }}>
-                <Select value={numCol || ''} displayEmpty onChange={(e) => patch('numeric_range', { column: e.target.value || null, min: null, max: null })}>
-                  <MenuItem value=""><em>Select column</em></MenuItem>
-                  {numericColumns.map(col => <MenuItem key={col} value={col}>{col}</MenuItem>)}
-                </Select>
-              </FormControl>
-              {numCol && (
-                <>
-                  <Histogram clips={clips} column={numCol} annotationColumn={annotationColumn} min={bounds.min} max={bounds.max} range={range} />
-                  <Slider size="small" min={bounds.min} max={bounds.max} step={(bounds.max - bounds.min) / 200 || 0.01} value={range} disableSwap sx={{ mx: 0.5, width: 'calc(100% - 8px)' }}
-                    onChange={(_, v) => patch('numeric_range', { min: v[0], max: v[1] })} />
-                  <small>{range[0].toFixed(3)} – {range[1].toFixed(3)}</small>
-                </>
-              )}
+  return (
+    <div className="rv-settings">
+      <SettingsSection title="Filter">
+        <div className="rv-row">
+          <div className="rv-row-head">
+            <span className="rv-row-label">By annotation</span>
+            <Switch size="small" checked={filters.annotation.enabled} onChange={(e) => patch('annotation', { enabled: e.target.checked })} />
+          </div>
+          {filters.annotation.enabled && (
+            <div className="rv-row-body">
+              {select({ multiple: true, displayEmpty: true, value: filters.annotation.values, onChange: (e) => patch('annotation', { values: e.target.value }),
+                renderValue: (v) => (v.length ? v.join(', ') : 'Any label') }, LABELS.map(l => <MenuItem key={l} value={l}>{l}</MenuItem>))}
             </div>
           )}
         </div>
-      )}
 
-      <div className="filter-group">
-        <label className="filter-checkbox">
-          <input type="checkbox" checked={filters.categorical.enabled} onChange={(e) => patch('categorical', { enabled: e.target.checked })} />
-          Filter by column values
-        </label>
-        {filters.categorical.enabled && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={catCol || ''} displayEmpty onChange={(e) => patch('categorical', { column: e.target.value || null, values: [] })}>
-                <MenuItem value=""><em>Select column</em></MenuItem>
-                {columns.map(col => <MenuItem key={col} value={col}>{col}</MenuItem>)}
-              </Select>
-            </FormControl>
-            {catCol && (
-              <FormControl size="small" sx={{ minWidth: 150 }}>
-                <Select multiple value={filters.categorical.values} displayEmpty renderValue={(v) => v.join(', ')} onChange={(e) => patch('categorical', { values: e.target.value })}>
-                  {catValues.map(v => <MenuItem key={v} value={v}>{v === '' ? '(empty)' : v}</MenuItem>)}
-                </Select>
-              </FormControl>
+        {numericColumns.length > 0 && (
+          <div className="rv-row">
+            <div className="rv-row-head">
+              <span className="rv-row-label">By numeric range</span>
+              <Switch size="small" checked={filters.numeric_range.enabled} onChange={(e) => patch('numeric_range', { enabled: e.target.checked })} />
+            </div>
+            {filters.numeric_range.enabled && (
+              <div className="rv-row-body">
+                {select({ value: numCol || '', displayEmpty: true, onChange: (e) => patch('numeric_range', { column: e.target.value || null, min: null, max: null }) }, colOptions(numericColumns))}
+                {numCol && (
+                  <>
+                    <Histogram clips={clips} column={numCol} annotationColumn={annotationColumn} min={bounds.min} max={bounds.max} range={range} />
+                    <Slider size="small" className="rv-slider" min={bounds.min} max={bounds.max} step={(bounds.max - bounds.min) / 200 || 0.01} value={range} disableSwap
+                      onChange={(_, v) => patch('numeric_range', { min: v[0], max: v[1] })} />
+                    <div className="rv-hint">{range[0].toFixed(3)} to {range[1].toFixed(3)}</div>
+                  </>
+                )}
+              </div>
             )}
           </div>
         )}
-      </div>
 
-      <div className="filter-actions">
-        <button onClick={apply} className="apply-filters-button">{filterActive ? 'Refresh filters' : 'Apply filters'}</button>
-        <button onClick={clear} className="clear-filters-button">Clear all</button>
-      </div>
-      <div className="filter-status"><small>Showing {visibleCount} of {clips.length} clips</small></div>
+        <div className="rv-row">
+          <div className="rv-row-head">
+            <span className="rv-row-label">By column values</span>
+            <Switch size="small" checked={filters.categorical.enabled} onChange={(e) => patch('categorical', { enabled: e.target.checked })} />
+          </div>
+          {filters.categorical.enabled && (
+            <div className="rv-row-body">
+              {select({ value: catCol || '', displayEmpty: true, onChange: (e) => patch('categorical', { column: e.target.value || null, values: [] }) }, colOptions(columns))}
+              {catCol && select({ multiple: true, displayEmpty: true, value: filters.categorical.values, onChange: (e) => patch('categorical', { values: e.target.value }),
+                renderValue: (v) => (v.length ? v.join(', ') : 'Any value') }, catValues.map(v => <MenuItem key={v} value={v}>{v === '' ? '(empty)' : v}</MenuItem>))}
+            </div>
+          )}
+        </div>
+
+        <div className="rv-row">
+          <div className="rv-row-head">
+            <span className="rv-count">Showing {visibleCount} of {clips.length} clips</span>
+            <span className="rv-actions">
+              <button type="button" onClick={clear}>Clear all</button>
+              <button type="button" className="rv-primary" onClick={apply}>{filterActive ? 'Refresh filters' : 'Apply filters'}</button>
+            </span>
+          </div>
+          <div className="rv-hint">Filtering keeps the matching clips visible while their labels change, until you refresh.</div>
+        </div>
+      </SettingsSection>
 
       {!taskMode && (
-        <div className="filter-group" style={{ marginTop: 24 }}>
-          <label className="filter-checkbox"><b>Sort clips</b></label>
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <Select value={draftSort.random ? '__random__' : (draftSort.column || '')} displayEmpty
-              onChange={(e) => setDraftSort(e.target.value === '__random__' ? { ...EMPTY_SORT, random: true } : { ...draftSort, random: false, column: e.target.value || null })}>
-              <MenuItem value=""><em>File order</em></MenuItem>
-              <MenuItem value="__random__">Random</MenuItem>
-              {columns.map(col => <MenuItem key={col} value={col}>{col}</MenuItem>)}
-            </Select>
-          </FormControl>
+        <SettingsSection title="Sort">
+          <div className="rv-row">
+            <div className="rv-row-head">
+              <span className="rv-row-label">Order by</span>
+              {select({ value: draftSort.random ? '__random__' : (draftSort.column || ''), displayEmpty: true,
+                onChange: (e) => setDraftSort(e.target.value === '__random__' ? { ...EMPTY_SORT, random: true } : { ...draftSort, random: false, column: e.target.value || null }) }, [
+                <MenuItem key="" value=""><em>File order</em></MenuItem>,
+                <MenuItem key="__random__" value="__random__">Random</MenuItem>,
+                ...columns.map(col => <MenuItem key={col} value={col}>{col}</MenuItem>),
+              ])}
+            </div>
+          </div>
           {draftSort.column && (
-            <FormControl size="small" sx={{ minWidth: 150, ml: 1 }}>
-              <Select value={draftSort.direction} onChange={(e) => setDraftSort({ ...draftSort, direction: e.target.value })}>
-                <MenuItem value="desc">Descending</MenuItem>
-                <MenuItem value="asc">Ascending</MenuItem>
-              </Select>
-            </FormControl>
+            <div className="rv-row">
+              <div className="rv-row-head">
+                <span className="rv-row-label">Direction</span>
+                {select({ value: draftSort.direction, onChange: (e) => setDraftSort({ ...draftSort, direction: e.target.value }) }, [
+                  <MenuItem key="desc" value="desc">Descending</MenuItem>,
+                  <MenuItem key="asc" value="asc">Ascending</MenuItem>,
+                ])}
+              </div>
+            </div>
           )}
-          <div className="filter-actions"><button onClick={() => onApplySort(draftSort)} className="apply-filters-button">Apply sort</button></div>
-        </div>
+          <div className="rv-row">
+            <div className="rv-row-head">
+              <span />
+              <button type="button" className="rv-primary" onClick={() => onApplySort(draftSort)}>Apply sort</button>
+            </div>
+          </div>
+        </SettingsSection>
       )}
     </div>
   );

@@ -202,6 +202,15 @@ body.dark-mode .rv-sp .conf { color: #8fd3a3; }
 .rv-settings .rv-buttons { display: flex; gap: 8px; padding: 10px 0; flex-wrap: wrap; }
 .rv-settings .rv-buttons button, .rv-settings .rv-row-head > button { font: inherit; border: 1px solid var(--rv-line); background: var(--rv-card); color: var(--rv-ink); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 .rv-settings .rv-buttons button:hover { background: var(--rv-open); }
+.rv-settings .rv-row-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rv-settings .rv-select { min-width: 150px; max-width: 100%; }
+.rv-settings .rv-row-body .rv-select { width: 100%; }
+.rv-settings .rv-count { font-size: 12px; color: var(--rv-muted); }
+.rv-settings .rv-actions { display: inline-flex; gap: 8px; }
+.rv-settings .rv-actions button, .rv-settings .rv-row-head > button { font: inherit; border: 1px solid var(--rv-line); background: var(--rv-card); color: var(--rv-ink); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.rv-settings .rv-actions button:hover, .rv-settings .rv-row-head > button:hover { background: var(--rv-open); }
+.rv-settings button.rv-primary { background: var(--primary-button-bg); border-color: var(--primary-button-bg); color: #fff; }
+.rv-settings button.rv-primary:hover { background: var(--primary-button-bg-hover); }
 
 .rv-toast { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); background: var(--text-primary); color: var(--panel-bg); padding: 7px 14px; border-radius: 8px; font-weight: 600; z-index: 1300; pointer-events: none; }
 
