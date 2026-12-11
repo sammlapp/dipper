@@ -13,6 +13,10 @@ on:
         description: 'Sign the Windows build with Azure Artifact Signing'
         type: boolean
         default: false
+      sign_macos:
+        description: 'Sign and notarize the macOS build with the Apple secrets (untick when the Apple certificate or membership has lapsed: the build is then ad-hoc signed)'
+        type: boolean
+        default: true
 
 jobs:
   build-pyinstaller:
@@ -109,6 +113,8 @@ jobs:
     env:
       # Runs on a version tag publish a release, so they are always signed
       SIGN_WINDOWS: ${{ matrix.platform == 'windows-x64' && (startsWith(github.ref, 'refs/tags/v') || inputs.sign_windows) }}
+      # Tag runs and scheduled/other triggers (inputs.sign_macos is unset) always sign
+      SIGN_MACOS: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.sign_macos != false }}
     strategy:
       fail-fast: false
       matrix:
@@ -224,12 +230,14 @@ jobs:
         # built in the build-pyinstaller job and placed in src-tauri/bin/.
         run: npx tauri build --verbose ${WINDOWS_SIGN_CONFIG:+--config "$WINDOWS_SIGN_CONFIG"}
         env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Without SIGN_MACOS the certificate and notarization credentials stay empty and
+          # the identity "-" makes Tauri ad-hoc sign (no notarization)
+          APPLE_CERTIFICATE: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_ID: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_TEAM_ID || '' }}
           AZURE_CLIENT_ID: ${{ env.SIGN_WINDOWS == 'true' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_TENANT_ID: ${{ env.SIGN_WINDOWS == 'true' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ env.SIGN_WINDOWS == 'true' && secrets.AZURE_CLIENT_SECRET || '' }}

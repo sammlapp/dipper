@@ -44,6 +44,8 @@ This directory contains automated build workflows for Dipper across multiple pla
 - App installers for each platform (~100-200MB); only these are attached to the release (the PyInstaller backend artifacts are build inputs)
 - The ML environment is not included: the app installs it on first use from `backend/ml_env/uv.lock` (bundled with the backend, along with the `uv` executable)
 
+**macOS code signing:** On for version tags; a checkbox (on by default) for manual runs. Unticked, the build is ad-hoc signed and not notarized. See RELEASE.md.
+
 **Windows code signing:** Always on for version tags; a checkbox (off by default) for manual runs. See [Windows Code Signing](../../RELEASE.md#windows-code-signing) in RELEASE.md.
 
 **Use this for:** Full production releases with ML capabilities

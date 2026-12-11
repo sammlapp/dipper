@@ -83,7 +83,7 @@ Windows builds are signed with Azure Artifact Signing:
 
 `scripts/setup-windows-signing.ps1` installs Microsoft's signing client on the runner and gives `tauri build` a config overlay with a `signCommand`. Tauri then signs the app, the backend executable, the NSIS plugins, the uninstaller and the installer, and the workflow checks the signatures. Local builds are unsigned.
 
-Macs are signed separately with the Apple secrets, on every build.
+Macs are signed separately with the Apple secrets. Version tag builds always sign and notarize. Manual builds do too unless **Sign and notarize the macOS build** is unticked in the **Run workflow** dialog (use this when the Apple certificate or developer membership has lapsed): the app is then ad-hoc signed and not notarized, so users get a Gatekeeper warning (right-click > Open, or `xattr -cr /Applications/Dipper.app`).
 
 ### One-time setup
 
