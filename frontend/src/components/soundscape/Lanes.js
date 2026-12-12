@@ -3,16 +3,17 @@ import { snapshotEvent } from '../../hooks/useRecordingEvents';
 import {
   clamp, drag, fmtScore, fmtTime, hexA, statusOf, tickStep,
 } from './shared';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 const MIN_EVENT_SECONDS = 0.1;
 const PULSE_MS = 900;
 
-function regionLabel(event, width) {
+function regionLabel(event, width, name) {
   const glyph = event.label !== '' ? `${statusOf(event.label).glyph} ` : '';
   const score = fmtScore(event);
-  if (width >= event.cls.length * 6.2 + 44) return `${glyph}${event.cls} ${score}`;
-  if (width >= 74) return `${glyph}${event.cls.slice(0, 12)} ${score}`;
-  if (width >= 38) return `${glyph}${event.cls.slice(0, 5)}`;
+  if (width >= name.length * 6.2 + 44) return `${glyph}${name} ${score}`;
+  if (width >= 74) return `${glyph}${name.slice(0, 12)} ${score}`;
+  if (width >= 38) return `${glyph}${name.slice(0, 5)}`;
   return '';
 }
 
@@ -25,6 +26,7 @@ export default function Lanes({
   wrapRef, size, specWidth, recording, view, scale, groups, colors, passes, scoreNorm, focusCls, activeKey, hoverKey, pulse,
   cursorT, onSelect, onCursor, onHover, onPreview, onEditEnd, onViewTime, onZoom, children,
 }) {
+  const displayName = useDisplayName();
   const scrollRef = useRef(null);
   const latest = useRef({});
   latest.current = { view, size, specWidth, groups };
@@ -89,7 +91,7 @@ export default function Lanes({
         onMouseLeave={() => onHover(null)}>
         {groups.map(({ cls, events }) => (
           <div key={cls} className={`sc-lrow${focusCls && focusCls !== cls ? ' sc-unfocused' : ''}`} style={{ '--c': colors[cls] }}>
-            <span className="sc-rname">{cls}</span>
+            <span className="sc-rname">{displayName(cls)}</span>
             {events.filter(e => e.t1 > view.t && e.t0 < view.t + span).map(event => {
               const color = colors[event.cls], x0 = tx(event.t0), width = tx(event.t1) - x0, status = statusOf(event.label);
               const below = !passes(event), active = event.key === activeKey;
@@ -99,9 +101,9 @@ export default function Lanes({
               return (
                 <div key={event.key} data-key={event.key}
                   className={`sc-reg sc-st-${status.name}${below ? ' sc-below' : ''}${active ? ' sc-active' : ''}${event.key === hoverKey ? ' sc-hover' : ''}${pulseAge < PULSE_MS ? ' sc-pulse' : ''}`}
-                  title={`${event.cls} · ${fmtScore(event)} · ${fmtTime(event.t0)}–${fmtTime(event.t1)}${below ? ' · below threshold' : ''}`}
+                  title={`${displayName(event.cls)} · ${fmtScore(event)} · ${fmtTime(event.t0)}–${fmtTime(event.t1)}${below ? ' · below threshold' : ''}`}
                   style={{ '--c': color, left: x0, width, background: fill, ...(pulseAge < PULSE_MS ? { animationDelay: `-${pulseAge}ms` } : {}) }}>
-                  <span>{regionLabel(event, width)}</span>
+                  <span>{regionLabel(event, width, displayName(event.cls))}</span>
                   {active && <><i className="sc-lh sc-l" data-edge="t0" /><i className="sc-lh sc-r" data-edge="t1" /></>}
                 </div>
               );

@@ -6,6 +6,7 @@ import HelpIcon from './HelpIcon';
 import { selectFiles, selectFolder, selectTextFiles, saveFile, selectJSONFiles } from '../utils/fileOperations';
 import { getBackendUrl } from '../utils/backendConfig';
 import { useProjectContext } from '../hooks/useProject';
+import { projectModelLabel } from '../utils/projectModel';
 import { DEPLOYMENT_GROUPINGS } from '../utils/deploymentGroupings';
 
 // Audio file extensions the backend supports (scripts/file_selection.py AUDIO_EXTENSIONS)
@@ -654,7 +655,7 @@ function TaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady, onClos
       </div>
       {project ? (
         <p style={{ marginTop: 0, color: 'var(--medium-gray)' }}>
-          Scores are added to project <strong>{project.name}</strong> ({project.class_labels.length} classes).
+          Model: <strong>{projectModelLabel(project)}</strong>. Scores are added to project <strong>{project.name}</strong> ({project.class_labels.length} classes).
           To use a different model or class set, or to send outputs to a different folder, create a new project.
         </p>
       ) : (

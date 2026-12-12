@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { clamp } from './shared';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 const HISTOGRAM_BINS = 20;
 
 /** One chip per class in the recording: click the name for its threshold, ◎ to focus on the class. */
 export function SpeciesChips({ groups, colors, passes, thresholdOf, formatScore, focusCls, onName, onFocus }) {
+  const displayName = useDisplayName();
   const clickTimer = useRef(0);
   return (
     <div className="sc-chips">
@@ -13,15 +15,15 @@ export function SpeciesChips({ groups, colors, passes, thresholdOf, formatScore,
         const focused = focusCls === cls;
         return (
           <span key={cls} className={`sc-chip${focused ? ' sc-focused' : ''}${focusCls && !focused ? ' sc-unfocused' : ''}`}
-            style={{ '--fc': colors[cls] }} title={`${cls} · ${done}/${above.length} reviewed above threshold`}>
+            style={{ '--fc': colors[cls] }} title={`${displayName(cls)} · ${done}/${above.length} reviewed above threshold`}>
             <i className="sc-dot" style={{ background: colors[cls] }} />
             <span className="sc-nm" onClick={(e) => {
               const anchor = e.currentTarget;
               clearTimeout(clickTimer.current);
               clickTimer.current = setTimeout(() => onName(cls, anchor), 220); // a double click focuses instead
-            }} onDoubleClick={() => { clearTimeout(clickTimer.current); onFocus(cls); }}>{cls}</span>
+            }} onDoubleClick={() => { clearTimeout(clickTimer.current); onFocus(cls); }}>{displayName(cls)}</span>
             <span className="sc-thr sc-mono">≥{formatScore(thresholdOf(cls))}</span>
-            <button className="sc-fbtn" title={`Focus on ${cls}`} onClick={() => onFocus(cls)}>{focused ? '◉' : '◎'}</button>
+            <button className="sc-fbtn" title={`Focus on ${displayName(cls)}`} onClick={() => onFocus(cls)}>{focused ? '◉' : '◎'}</button>
           </span>
         );
       })}
@@ -34,6 +36,7 @@ export function ThresholdPopover({
   cls, anchor, color, events, range: [lo, hi], threshold, focused, formatScore,
   onThreshold, onJumpToTop, onToggleFocus, onClose,
 }) {
+  const displayName = useDisplayName();
   const ref = useRef(null);
   const [position, setPosition] = useState({ left: 0, top: 0 });
   useEffect(() => {
@@ -58,7 +61,7 @@ export function ThresholdPopover({
 
   return (
     <div ref={ref} className="sc-pop sc-open" style={{ ...position, '--fc': color }}>
-      <div className="sc-ph"><i className="sc-dot" style={{ background: color }} /><div><b>{cls}</b></div>
+      <div className="sc-ph"><i className="sc-dot" style={{ background: color }} /><div><b>{displayName(cls)}</b></div>
         <button className="sc-x" onClick={onClose}>✕</button></div>
       <div className="sc-hist">
         {bins.map((n, i) => (

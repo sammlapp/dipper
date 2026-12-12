@@ -45,7 +45,7 @@ class PackageTest(unittest.TestCase):
         self.audio = self.tmp / "audio"
         self.audio.mkdir()
         write_wav(self.audio / "A_20240101_060000.wav", 30)
-        self.project = Project.create(self.tmp / "proj", "Test", {"model": "x"}, CLASSES)
+        self.project = Project.create(self.tmp / "proj", "Test", {"model_source": "local_file", "model": "x"}, CLASSES)
         self.addCleanup(self.project.close)
         info = self.project.begin_ingest("site1")
         # clips 3-6 s and 12-15 s of one recording, scored in 3 s windows
@@ -64,7 +64,7 @@ class PackageTest(unittest.TestCase):
 
     def export(self, padding):
         out = self.tmp / f"out_{padding}"
-        summary = self.project.export_annotation_task(self.created["task_path"], out, padding)
+        summary = self.project.export_annotation_task(self.created["task_path"], out, padding, None)
         return out, summary
 
     def test_export_merges_nearby_clips_into_one_file(self):
@@ -88,7 +88,7 @@ class PackageTest(unittest.TestCase):
     def test_export_refuses_a_non_empty_folder(self):
         out, _ = self.export(1)
         with self.assertRaises(ProjectError):
-            self.project.export_annotation_task(self.created["task_path"], out, 1)
+            self.project.export_annotation_task(self.created["task_path"], out, 1, None)
 
     def test_load_package_and_import_roundtrip(self):
         out, _ = self.export(2)
@@ -131,6 +131,52 @@ class PackageTest(unittest.TestCase):
         table.to_csv(out / "annotations.csv", index=False)
         with self.assertRaisesRegex(ProjectError, "file_offset"):
             self.project.import_annotations(out / "annotations.csv", "bob")
+
+
+class PackageClassNamesTest(unittest.TestCase):
+    """A package carries the model's own names for the task's classes only."""
+
+    CLASS_LABELS = ["Acadian Flycatcher", "Alder Flycatcher", "American Avocet"]
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        write_wav(self.tmp / "A_20240101_060000.wav", 30)
+        self.project = Project.create(
+            self.tmp / "proj", "Test", {"model_source": "bmz", "model": "HawkEars2"}, self.CLASS_LABELS
+        )
+        self.addCleanup(self.project.close)
+        info = self.project.begin_ingest("site1")
+        self.project.ingest_batch(
+            info["deployment_id"], [str(self.tmp / "A_20240101_060000.wav")] * 2,
+            [3.0, 6.0], [6.0, 9.0], np.full((2, 3), 0.9, dtype=np.float16),
+        )
+        self.project.commit_ingest(info["deployment_id"])
+        spec = dict(
+            name="S", classes=[self.CLASS_LABELS[0]], selection="top", n_per_stratum=100, bin_edges=None,
+            include_top=False, n_top=None, by_deployment=False, by_file=False, site_field=None, date_bins=None, min_score=None,
+            max_score=None, deployments=None, start_date=None, end_date=None, random_seed=None,
+            sort="score_desc", max_clips_per_bin=5, stopping={"positives": 1, "negatives": 3},
+        )
+        self.task_path = self.project.create_annotation_task(spec)["task_path"]
+
+    def test_package_has_the_names_of_the_task_classes_only(self):
+        out = self.tmp / "out"
+        self.project.export_annotation_task(self.task_path, out, 1, "scientific_name")
+        export = json.loads((out / "task.json").read_text())["export"]
+        self.assertEqual(export["default_name_type"], "scientific_name")
+        self.assertEqual(set(export["class_names"]), {"common_name", "scientific_name", "ebird_code", "alpha"})
+        self.assertEqual(export["class_names"]["scientific_name"], {"Acadian Flycatcher": "Empidonax virescens"})
+        self.assertEqual(export["class_names"]["alpha"], {"Acadian Flycatcher": "ACFL"})
+
+    def test_a_name_type_the_model_does_not_provide_is_refused(self):
+        with self.assertRaises(ProjectError):
+            self.project.export_annotation_task(self.task_path, self.tmp / "out", 1, "common_name_de")
+
+    def test_default_name_type_can_be_the_class_label(self):
+        out = self.tmp / "out"
+        self.project.export_annotation_task(self.task_path, out, 1, None)
+        self.assertIsNone(json.loads((out / "task.json").read_text())["export"]["default_name_type"])
 
 
 if __name__ == "__main__":

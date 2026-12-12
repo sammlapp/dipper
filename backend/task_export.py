@@ -87,11 +87,13 @@ def _write_excerpt(source, start, end, destination):
         return first / audio.samplerate, (last - first) / audio.samplerate
 
 
-def export_package(task, filenames, output_dir, padding):
+def export_package(task, filenames, output_dir, padding, class_names, default_name_type):
     """Write the package of `task` to `output_dir` (which must not exist yet, or be empty).
 
     `task` is a project task definition including its `clips`; `filenames` maps each clip's
-    recording id to its audio file path. Returns a summary.
+    recording id to its audio file path. `class_names` is {name type: {class label: name}} for the
+    task's classes (the names the model provides; {} when it provides none) and `default_name_type`
+    the type the reviewer sees first (None: the class labels). Returns a summary.
     """
     if padding < 0:
         raise PackageError("Context padding cannot be negative")
@@ -162,6 +164,8 @@ def export_package(task, filenames, output_dir, padding):
             "padding": padding,
             "clip_duration": task["clips"][0]["end_time"] - task["clips"][0]["start_time"],
             "audio_files": excerpts,
+            "class_names": class_names,
+            "default_name_type": default_name_type,
         },
     }
     with open(output_dir / TASK_FILENAME, "w") as f:

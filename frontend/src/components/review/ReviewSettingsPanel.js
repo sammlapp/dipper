@@ -3,6 +3,7 @@ import { Tabs, Tab, FormControl, Select, MenuItem } from '@mui/material';
 import { SwitchField, SliderField, RangeField, StepperField, SettingsSection } from './SettingControls';
 import { DEFAULT_REVIEW_SETTINGS } from '../../utils/reviewSettings';
 import { COLORMAP_LABELS } from '../../utils/spectrogramTiles';
+import { nameTypeLabel } from '../../hooks/useClassNames';
 
 
 /**
@@ -10,7 +11,7 @@ import { COLORMAP_LABELS } from '../../utils/spectrogramTiles';
  * re-renders spectrograms (debounced) only for the keys that change the rendered image.
  */
 function ReviewSettingsPanel({
-  settings, onChange, taskMode, hasTask, csvColumns, audioRoot, onAudioRootChange, onBrowseAudioRoot, audioRootApplies, onCreateColumn, onSaveSettings, onLoadSettings, onReset,
+  classNames, settings, onChange, taskMode, hasTask, csvColumns, audioRoot, onAudioRootChange, onBrowseAudioRoot, audioRootApplies, onCreateColumn, onSaveSettings, onLoadSettings, onReset,
 }) {
   const [tab, setTab] = useState(0);
   const [newColumn, setNewColumn] = useState('');
@@ -85,6 +86,20 @@ function ReviewSettingsPanel({
 
       {tab === 2 && (
         <>
+          {classNames.nameTypes.length > 0 && (
+            <SettingsSection title="Class names">
+              <div className="rv-row">
+                <div className="rv-row-head">
+                  <span className="rv-row-label">Names shown</span>
+                  <FormControl size="small"><Select value={classNames.nameType ?? ''} displayEmpty onChange={(e) => classNames.setNameType(e.target.value || null)}>
+                    <MenuItem value="">Class labels</MenuItem>
+                    {classNames.nameTypes.map(type => <MenuItem key={type} value={type}>{nameTypeLabel(type)}</MenuItem>)}
+                  </Select></FormControl>
+                </div>
+                <div className="rv-hint">The model's own names for its classes, shown throughout Dipper. Labels are always saved as class labels.</div>
+              </div>
+            </SettingsSection>
+          )}
           <SettingsSection title="Behavior">
             <SwitchField label="Keyboard shortcuts" checked={settings.keyboard_shortcuts_enabled} onChange={(v) => set('keyboard_shortcuts_enabled', v)} hint="Ignored while typing in a text field." />
             <SwitchField label="Autoplay the next clip after labeling" checked={settings.autoplay_on_advance} onChange={(v) => set('autoplay_on_advance', v)} />

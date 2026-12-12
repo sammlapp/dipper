@@ -58,6 +58,7 @@ class ProjectApi:
         router.add_get("/project/dashboard", self.dashboard)
         router.add_get("/project/deployments", self.deployments)
         router.add_post("/project/description", self.set_description)
+        router.add_get("/project/class-names", self.class_names)
         router.add_get("/project/species", self.species_summary)
         router.add_get("/project/species/detail", self.species_detail)
         router.add_post("/project/scores/summary", self.score_summary)
@@ -206,6 +207,11 @@ class ProjectApi:
         data = await request.json()
         await project.run(project.set_description, data["description"])
         return web.json_response({"status": "ok"})
+
+    @handle_errors
+    async def class_names(self, request):
+        project = self._require_project()
+        return web.json_response({"names": await project.run(project.class_names, request.query["name_type"])})
 
     @handle_errors
     async def species_summary(self, request):
@@ -385,11 +391,11 @@ class ProjectApi:
 
     @handle_errors
     async def export_task(self, request):
-        """Body: task_path, output_dir, padding (seconds of audio either side of each clip)."""
+        """Body: task_path, output_dir, padding (seconds of audio either side of each clip), name_type (the class name type the reviewer sees first, or null for the class labels)."""
         data = await request.json()
         project = self._require_project()
         result = await project.run(
-            project.export_annotation_task, data["task_path"], data["output_dir"], data["padding"]
+            project.export_annotation_task, data["task_path"], data["output_dir"], data["padding"], data["name_type"]
         )
         return web.json_response(result)
 

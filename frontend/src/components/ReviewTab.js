@@ -101,11 +101,12 @@ const isTypingTarget = (target) => target.tagName === 'TEXTAREA'
 const LAST_CLIP = -1;
 const NO_IDS = [];
 
-function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) {
+function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null, onPackageChange }) {
   const backendUrl = useBackendUrl();
   const { darkMode, toggle: toggleDarkMode } = useDarkMode();
   const httpLoader = useHttpAudioLoader(backendUrl);
-  const { project } = useProjectContext();
+  const { project, classNames } = useProjectContext();
+  const { displayName } = classNames;
 
   const [settings, setSettings] = useState(loadStoredSettings);
   const [task, setTask] = useState(null); // validated review task, or null when a plain CSV is open
@@ -269,6 +270,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     resetView();
     setTask(nextTask);
     setPackageTask(packageDir !== null);
+    if (packageDir === null) onPackageChange(null);
     setRootAudioPath(packageDir ?? (nextTask ? '' : dirname(csvPath))); // project task clips have absolute paths
     setCsvColumns(data.columns);
     if (data.duration !== null && data.duration !== undefined && !Number.isNaN(data.duration)) {
@@ -357,6 +359,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       const parsed = parseReviewTask(data.task, taskPath);
       validateReviewSet(parsed, data.clips);
       adoptReviewSet({ clips: data.clips, columns: Object.keys(data.clips[0]), duration: data.duration }, taskPath, parsed, dirname(taskPath));
+      onPackageChange(data.task.export);
       fetchHeadshots([...new Set(data.clips.map(clip => String(clip[parsed.stratification.species.column])))]);
     } catch (err) {
       setError(describeLoadError(err, 'task package'));
@@ -443,6 +446,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
     store.close();
     setTask(null);
     setPackageTask(false);
+    onPackageChange(null);
     setError('');
     resetView();
     setCsvColumns([]);
@@ -840,7 +844,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
       const before = binProgress(task, binClips);
       const after = binProgress(task, binClips.map(c => (c.id === targets[0].id ? { ...c, [annotationColumn]: label } : c)));
       if (!before.complete && after.complete && after.state !== 'unresolved') {
-        showToast(`${[currentBin.values.species, currentBin.values.site, currentBin.values.date].filter(Boolean).join(' · ')}: ${STATE_LABEL[after.state]}  (Ctrl/Cmd+Z to undo)`, UNDO_TOAST_MS);
+        showToast(`${[displayName(currentBin.values.species), currentBin.values.site, currentBin.values.date].filter(Boolean).join(' · ')}: ${STATE_LABEL[after.state]}  (Ctrl/Cmd+Z to undo)`, UNDO_TOAST_MS);
         if (settings.autoplay_on_advance) autoplayNext.current = true;
         const target = nextOpenBin();
         if (target) goTo({ selection: target });
@@ -1195,7 +1199,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         position={page * itemsPerPage + at}
         total={binClips.length}
         progress={{ yes: count('yes'), no: count('no'), uncertain: count('uncertain'), total: binClips.length }}
-        binLabel={grouped ? [sel.species, sel.site, sel.date].filter(Boolean).join(' · ') : 'All clips'}
+        binLabel={grouped ? [sel.species && displayName(sel.species), sel.site, sel.date].filter(Boolean).join(' · ') : 'All clips'}
         step={focusStep}
         stepBin={focusStepBin}
         canStepBin={(dir) => binTarget(dir) !== null}
@@ -1234,7 +1238,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null }) 
         </div>
         <div className="drawer-content">
           <ReviewSettingsPanel
-            settings={settings} onChange={changeSettings} taskMode={grouped} hasTask={task !== null} csvColumns={csvColumns}
+            classNames={classNames} settings={settings} onChange={changeSettings} taskMode={grouped} hasTask={task !== null} csvColumns={csvColumns}
             audioRoot={rootAudioPath} onAudioRootChange={setRootAudioPath} onBrowseAudioRoot={handleSelectRootAudioPath} audioRootApplies={!usesDb}
             onCreateColumn={createColumn} onSaveSettings={saveSettingsToFile} onLoadSettings={loadSettingsFromFile}
             onReset={changeSettings}

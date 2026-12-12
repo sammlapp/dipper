@@ -7,6 +7,7 @@ import HelpIcon from '../HelpIcon';
 import InsightsView from './InsightsView';
 import ImportView from './ImportView';
 import ModelRunDialog from '../ModelRunDialog';
+import { projectModelLabel } from '../../utils/projectModel';
 import './project.css';
 
 /** The open project: description, species and site insights, and imports. */
@@ -18,9 +19,7 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
   const [modelRun, setModelRun] = useState(false);
   const detection = useDetectionThreshold(project);
   const { dashboard, species, error, refresh } = useProjectSummary({ isActive, userId, threshold: detection.ready ? detection.threshold : undefined });
-  const modelName = project.model_config.model_source === 'bmz' || project.model_config.model_source === 'local_file'
-    ? project.model_config.model
-    : project.model_config.model_source;
+  const modelName = projectModelLabel(project);
 
   const userIdField = (
     <label style={{ fontSize: 12.5 }}>Your user ID <HelpIcon section="project-user-id" />{' '}
@@ -44,8 +43,8 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
     <div className="pj-root">
       <div className="pj-row" style={{ alignItems: 'flex-start', marginBottom: 14 }}>
         <div className="pj-grow">
-          <h1 style={{ fontSize: 24, margin: 0 }}>{project.name}</h1>
-          <div className="pj-muted" style={{ fontSize: 12.5 }}>{project.folder} · {modelName} · {project.class_labels.length} classes{dashboard && ` · created ${dashboard.project.created.slice(0, 10)}`}</div>
+          <h1 style={{ fontSize: 24, margin: 0 }}>{project.name} <span className="pj-chip" title="The model that scores this project's audio" style={{ verticalAlign: 'middle', fontSize: 12.5 }}>Model: {modelName}</span></h1>
+          <div className="pj-muted" style={{ fontSize: 12.5 }}>{project.folder} · {project.class_labels.length} classes{dashboard && ` · created ${dashboard.project.created.slice(0, 10)}`}</div>
         </div>
         <button className="pj-primary" onClick={onNewAnnotationTask} title="Select clips from the project's scores to review (opens the Annotation Tasks tab)">New Annotation Task</button>
         <button className="pj-primary" onClick={() => setModelRun(true)} title="Run the project's model on audio files and add the scores to the project">New Model Run</button>

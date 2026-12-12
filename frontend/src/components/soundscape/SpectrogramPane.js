@@ -3,6 +3,7 @@ import { snapshotEvent } from '../../hooks/useRecordingEvents';
 import {
   clamp, drag, fmtScore, fmtTime, statusOf, tickStep,
 } from './shared';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 const MIN_EVENT_SECONDS = 0.1;
 const MIN_DRAWN_PIXELS = 6;
@@ -22,6 +23,7 @@ export default function SpectrogramPane({
   specRef, size, recording, tiles, tilesVersion, view, scale, mode, events, activeKey, hoverKey, showTags, colors,
   isBelow, isUnfocused, cursorT, onSelect, onCursor, onViewTime, onZoom, onFreqRange, onPreview, onEditEnd, onDraw, onHover,
 }) {
+  const displayName = useDisplayName();
   const canvasRef = useRef(null);
   const latest = useRef({});
   latest.current = { view, scale, size, events, recording, mode };
@@ -176,7 +178,7 @@ export default function SpectrogramPane({
                 isUnfocused(event) && !active ? 'sc-unfocused' : ''].join(' ');
               return (
                 <div key={event.key} className={classes} data-key={event.key} style={{ '--c': colors[event.cls], ...geometry }}>
-                  <span className="sc-tag">{event.cls} {fmtScore(event)}{event.label !== '' ? ` ${status.glyph}` : ''}</span>
+                  <span className="sc-tag">{displayName(event.cls)} {fmtScore(event)}{event.label !== '' ? ` ${status.glyph}` : ''}</span>
                   {active && <><i className="sc-h sc-l" data-edge="t0" /><i className="sc-h sc-r" data-edge="t1" /></>}
                 </div>
               );

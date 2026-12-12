@@ -46,8 +46,8 @@ export function ModelRunReference() {
           <p>
             The model is chosen when the project is created and cannot change afterwards (a run scores audio with the project's model). Supported models:
             <strong> BirdNET</strong> and <strong>BirdNET V3</strong> (global bird classifiers), <strong>Perch</strong> and <strong>Perch 2</strong> (global classifiers),
-            <strong> HawkEars</strong> (North American birds; a low-band version covers Ruffed and Spruce Grouse), <strong>BirdSet</strong> models, the <strong>RIBBIT</strong> and <strong>CWT</strong> pulse detectors (below),
-            and a local model file you trained. BirdNET, Perch and BirdSet scores are logits (any real number, 0 = 50% confidence); the other classifiers score 0 to 1.
+            <strong> HawkEars</strong> and <strong>HawkEars V2.3</strong> (North American birds; a low-band version of V1 covers Ruffed and Spruce Grouse), <strong>BirdSet</strong> models, the <strong>RIBBIT</strong> and <strong>CWT</strong> pulse detectors (below),
+            and a local model file you trained. BirdNET (V2), Perch, BirdSet and HawkEars V1 scores are logits (any real number, 0 = 50% confidence); BirdNET V3 and HawkEars V2 score 0 to 1.
           </p>
 
           <h4 id="inference-overlap">Overlap Setting</h4>

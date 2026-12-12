@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useHeadshotCredit } from '../../utils/headshotCredits';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 /** Round headshot of a class, or "no photo" when the backend has none. */
 export function SpeciesShot({ name, headshotUrl, large = false, untitled = false }) {
@@ -40,6 +41,7 @@ const TIP_MARGIN = 10;
  * is the score a clip needs to count as a detection.
  */
 export function SpeciesHover({ summary, headshotUrl, detectionThreshold, children }) {
+  const displayName = useDisplayName();
   const [anchor, setAnchor] = useState(null); // {left, top, width}
   const credit = useHeadshotCredit(headshotUrl);
   const show = (e) => { const r = e.currentTarget.getBoundingClientRect(); setAnchor({ left: r.left, top: r.top, width: r.width }); };
@@ -53,7 +55,7 @@ export function SpeciesHover({ summary, headshotUrl, detectionThreshold, childre
           <span className="pj-tip-main">
             <SpeciesShot name={summary.name} headshotUrl={headshotUrl} untitled />
             <span>
-              <b>{summary.name}</b>
+              <b>{displayName(summary.name)}</b>
               <span style={{ display: 'block', marginTop: 3 }}><StateChip state={summary.state} /></span>
               <span className="pj-tip-m" style={{ display: 'block' }}>
                 <b style={{ fontSize: 12 }}>{summary.sites_confirmed}</b> of {summary.sites_detected} detected sites confirmed<br />

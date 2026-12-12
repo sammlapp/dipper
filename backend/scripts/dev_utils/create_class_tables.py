@@ -10,10 +10,12 @@ models = {
     "Perch2LiteRT": bmz.Perch2LiteRT,
     "Perch2ONNX": bmz.Perch2ONNX,
     "BirdNET": bmz.BirdNET,
+    "BirdNET_V3": bmz.BirdNET_V3,
     "BirdSetEfficientNetB1": bmz.BirdSetEfficientNetB1,
     "BirdSetConvNeXT": bmz.BirdSetConvNeXT,
     "HawkEars": bmz.HawkEars,
     "HawkEars_Low_Band": bmz.HawkEars_Low_Band,
+    "HawkEars2": bmz.HawkEars2,
 }
 
 MODEL_CLASS_COL = {
@@ -62,6 +64,25 @@ converters = {
     },
 }
 
+# BirdNET V3 and HawkEars V2 provide their own class names in several conventions: their tables hold
+# exactly what the model provides (no birdnames conversion), and the supported models table lists the
+# columns as `name_types`. The first column is the model's class label.
+def birdnet_v3_table(model):
+    columns = ["scientific_name", "common_name", "ebird_code"]
+    columns += [c for c in model.class_df.columns if c.startswith("common_name_")]
+    return model.class_df[columns]
+
+
+def hawkears2_table(model):
+    columns = {}
+    for name_type, column in [("common", "common_name"), ("scientific", "scientific_name"), ("eBird", "ebird_code"), ("alpha", "alpha")]:
+        model.set_class_name_type(name_type)
+        columns[column] = model.classes
+    return pd.DataFrame(columns)
+
+
+model_provided_tables = {"BirdNET_V3": birdnet_v3_table, "HawkEars2": hawkears2_table}
+
 script_dir = Path(__file__).parent
 save_dir = script_dir.parent.parent / "data" / "class_names"
 Path(save_dir).mkdir(parents=True, exist_ok=True)
@@ -72,6 +93,9 @@ for model_name, model_cls in models.items():
         continue
     print(f"Creating class table for {model_name}...")
     m = model_cls()
+    if model_name in model_provided_tables:
+        model_provided_tables[model_name](m).to_csv(save_path, index=False)
+        continue
     model_class_col = MODEL_CLASS_COL[model_name]
     if model_name == "Perch2LiteRT":
         classes = bmz.Perch2ONNX().classes

@@ -1,11 +1,13 @@
 import { SpeciesShot } from './SpeciesPanel';
 import { STATE_LABEL, describeStopping, siteName } from '../../utils/reviewTask';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 /**
  * Title area for the current bin: species (if stratified by species), site/date, state and counts.
  * Collapsed, it shrinks to one line: species name, bin name and bin status.
  */
 function BinHeader({ task, bin, progress, speciesSummary, headshotUrl, collapsed, onToggleCollapsed }) {
+  const displayName = useDisplayName();
   const { counts, state } = progress;
   const label = [siteName(task, bin.values.site), bin.values.date].filter(Boolean).join(' · ');
   const shown = bin.clipIds.length;
@@ -27,7 +29,7 @@ function BinHeader({ task, bin, progress, speciesSummary, headshotUrl, collapsed
   if (collapsed) {
     return (
       <div className="rv-gtitle">
-        {hasSpecies && <h3>{bin.values.species}</h3>}
+        {hasSpecies && <h3>{displayName(bin.values.species)}</h3>}
         {label && <span className="rv-binname">{label}</span>}
         {pill}
         <span className="rv-gtitle-end">{toggle}</span>
@@ -40,7 +42,7 @@ function BinHeader({ task, bin, progress, speciesSummary, headshotUrl, collapsed
         <div className="rv-head">
           <SpeciesShot name={bin.values.species} headshotUrl={headshotUrl} large />
           <div>
-            <h2>{bin.values.species}</h2>
+            <h2>{displayName(bin.values.species)}</h2>
             <div className="sum">
               {speciesSummary.complete} of {speciesSummary.total} bins complete · present in {speciesSummary.present} · absent in {speciesSummary.absent}
               {speciesSummary.unresolved > 0 && ` · ${speciesSummary.unresolved} need expert`}

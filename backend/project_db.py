@@ -51,6 +51,7 @@ import score_import
 import site_metadata
 import task_export
 from scripts.filepath_grouping import parse_recording_datetime
+from scripts.supported_models import all_class_names, class_names
 
 logger = logging.getLogger(__name__)
 
@@ -528,6 +529,13 @@ class Project:
         """Store the project's free-text description (shown and edited on the Project page)."""
         self.config["description"] = text
         _write_json(self.config_path(self.folder), self.config)
+
+    def class_names(self, name_type):
+        """{class label: name of the class in the model's own `name_type` names} (see `scripts.supported_models.class_names`)."""
+        model_config = self.config["model_config"]
+        if model_config["model_source"] != "bmz":
+            raise ValueError("Only a model zoo model provides class names besides its class labels")
+        return class_names(model_config["model"], name_type, self.config["class_labels"])
 
     def _chunk_class_stats(self, path, threshold):
         """(max score, number of clips scoring >= `threshold`) per project class in one score chunk.
@@ -1219,11 +1227,18 @@ class Project:
             "duration": duration,
         }
 
-    def export_annotation_task(self, task_path, output_dir, padding):
+    def export_annotation_task(self, task_path, output_dir, padding, name_type):
         """Write a task as a portable package (see task_export.py) that another reviewer can
         annotate without this project or its audio: the task's review settings, audio excerpts
-        of `padding` seconds around each clip, and an annotations.csv to fill in."""
+        of `padding` seconds around each clip, and an annotations.csv to fill in. The package
+        carries the model's own names for the task's classes (every name type it provides), and
+        `name_type` (None: the class labels) is the type the reviewer sees first."""
         task = self._read_task(task_path)
+        model_config = self.config["model_config"]
+        task_classes = sorted({c["class_name"] for c in task["clips"]})
+        names = all_class_names(model_config["model"], task_classes) if model_config["model_source"] == "bmz" else {}
+        if name_type is not None and name_type not in names:
+            raise ProjectError(f"The project's model provides no class names of type {name_type!r}")
         recording_ids = sorted({c["recording_id"] for c in task["clips"]})
         filenames = dict(
             self.db.db.execute(
@@ -1234,7 +1249,7 @@ class Project:
         if absent:
             raise ProjectError(f"{len(absent)} recording(s) of this task are not in the project database")
         try:
-            return task_export.export_package(task, filenames, output_dir, padding)
+            return task_export.export_package(task, filenames, output_dir, padding, names, name_type)
         except task_export.PackageError as e:
             raise ProjectError(str(e)) from e
 

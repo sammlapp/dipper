@@ -3,6 +3,7 @@ import { useHeadshotCredit } from '../../utils/headshotCredits';
 import {
   STATUSES, fmtHz, fmtScore, fmtTime,
 } from './shared';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 /** Class headshot, or the class's initials in its color when there is none. */
 export function Shot({ cls, color, url, small = false }) {
@@ -23,6 +24,7 @@ function matchRank(name, query) {
 
 /** Type to filter the project's classes; Enter or a click picks one. */
 function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus, onAutoFocused }) {
+  const displayName = useDisplayName();
   const inputRef = useRef(null);
   const justFocused = useRef(false); // the mouseup of the focusing click would otherwise drop the selection
   useEffect(() => {
@@ -35,7 +37,7 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
   const [index, setIndex] = useState(0);
   const q = (query || '').trim().toLowerCase();
   const options = q
-    ? classes.map(c => [c, matchRank(c, q)]).filter(([, r]) => r >= 0).sort((a, b) => a[1] - b[1]).map(([c]) => c)
+    ? classes.map(c => [c, Math.max(matchRank(displayName(c), q), matchRank(c, q))]).filter(([, r]) => r >= 0).sort((a, b) => a[1] - b[1]).map(([c]) => c)
     : classes;
   const rect = open && inputRef.current ? inputRef.current.getBoundingClientRect() : null;
   const close = () => { setOpen(false); setQuery(null); };
@@ -45,7 +47,7 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
     <div className="sc-combo">
       <i className="sc-cdot" style={{ background: colors[value] }} />
       <input ref={inputRef} type="text" autoComplete="off" spellCheck="false" title="Type to change class"
-        value={query ?? value}
+        value={query ?? displayName(value)}
         onFocus={(e) => { justFocused.current = true; setOpen(true); setIndex(Math.max(0, classes.indexOf(value))); e.target.select(); }}
         onMouseUp={(e) => { if (justFocused.current) e.preventDefault(); justFocused.current = false; }}
         onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
@@ -66,7 +68,7 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
         onMouseDown={(e) => e.preventDefault()}>
           {options.length ? options.map((cls, i) => (
             <div key={cls} className={`sc-opt${i === index ? ' sc-sel' : ''}${cls === value ? ' sc-cur' : ''}`} onClick={() => choose(cls)}>
-              <Shot cls={cls} color={colors[cls]} url={headshots[cls]} small /><span>{cls}</span>
+              <Shot cls={cls} color={colors[cls]} url={headshots[cls]} small /><span>{displayName(cls)}</span>
             </div>
           )) : <div className="sc-none">No matching class</div>}
         </div>
@@ -80,6 +82,7 @@ export default function EventInspector({
   event, classes, colors, headshots, position, total, threshold, scoreNorm, playing,
   onStep, onVerdict, onPlay, onReclassify, onComment, onCommentDone, onDelete, focusClass, onClassFocused,
 }) {
+  const displayName = useDisplayName();
   if (!event) {
     return (
       <div className="sc-card sc-insp">
@@ -93,8 +96,8 @@ export default function EventInspector({
       <div className="sc-ih" style={{ '--c': color }}>
         <Shot cls={event.cls} color={color} url={headshots[event.cls]} />
         <div className="sc-nmw">
-          <div className="sc-iname" title={event.cls}>{event.cls}</div>
-          <div className="sc-isci">{drawn ? 'drawn by you' : `predicted as ${event.modelClass}`}</div>
+          <div className="sc-iname" title={displayName(event.cls)}>{displayName(event.cls)}</div>
+          <div className="sc-isci">{drawn ? 'drawn by you' : `predicted as ${displayName(event.modelClass)}`}</div>
         </div>
         <div className="sc-nav">
           <button title="Previous (J)" onClick={() => onStep(-1)}>‹</button>

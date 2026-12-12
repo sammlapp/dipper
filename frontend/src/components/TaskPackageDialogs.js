@@ -20,6 +20,8 @@ import { Dialog, DialogTitle, DialogContent, DialogActions, Radio, RadioGroup, F
 import { selectFolder, selectCSVFiles, saveFile } from '../utils/fileOperations';
 import { exportAnnotations, fetchDetectionHistorySummary, exportDetectionHistory } from '../utils/projectApi';
 import { getBackendUrl } from '../utils/backendConfig';
+import { useProjectContext } from '../hooks/useProject';
+import { nameTypeLabel } from '../hooks/useClassNames';
 
 const DEFAULT_PADDING_SECONDS = 5;
 
@@ -36,6 +38,8 @@ async function postJson(path, body) {
 }
 
 export function ExportTaskDialog({ task, onClose }) {
+  const { classNames } = useProjectContext();
+  const [nameType, setNameType] = useState(classNames.nameType); // the names the reviewer sees first (null: class labels)
   const [parentFolder, setParentFolder] = useState('');
   const [padding, setPadding] = useState(String(DEFAULT_PADDING_SECONDS));
   const [busy, setBusy] = useState(false);
@@ -58,6 +62,7 @@ export function ExportTaskDialog({ task, onClose }) {
         task_path: task.path,
         output_dir: join(parentFolder, task.task_id),
         padding: paddingSeconds,
+        name_type: nameType,
       }));
     } catch (err) {
       setError(err.message);
@@ -79,6 +84,16 @@ export function ExportTaskDialog({ task, onClose }) {
           <input type="number" min="0" step="1" value={padding} onChange={(e) => setPadding(e.target.value)} style={{ marginLeft: 8, width: 80 }} disabled={busy} />
           <div className="path-help-text"><small>Excerpts of clips less than twice this apart are merged into one audio file.</small></div>
         </label>
+        {classNames.nameTypes.length > 0 && (
+          <label style={{ display: 'block', marginBottom: 12 }}>
+            Class names the reviewer sees first:
+            <select value={nameType ?? ''} onChange={(e) => setNameType(e.target.value || null)} style={{ marginLeft: 8 }} disabled={busy}>
+              <option value="">Class labels</option>
+              {classNames.nameTypes.map(type => <option key={type} value={type}>{nameTypeLabel(type)}</option>)}
+            </select>
+            <div className="path-help-text"><small>The package carries all of the model’s names for the task’s classes; the reviewer can switch in the Review tab. Labels are always saved as class labels.</small></div>
+          </label>
+        )}
         <div className="file-path-control">
           <input type="text" readOnly value={parentFolder} placeholder="Folder to create the package in" className="path-input" />
           <button className="select-folder-button" type="button" onClick={chooseFolder} disabled={busy}>Browse</button>

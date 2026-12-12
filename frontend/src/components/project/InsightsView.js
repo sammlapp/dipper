@@ -7,6 +7,7 @@ import { saveDescription } from '../../utils/projectApi';
 import { SCORE_SCALE_LABELS } from '../../utils/supportedModels';
 import { formatCount, formatDate } from '../../utils/format';
 import { useHeadshots } from '../../hooks/useHeadshots';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 const DESCRIPTION_SAVE_DELAY_MS = 700;
 const DESCRIPTION_ROWS = 4;
@@ -53,6 +54,7 @@ function DescriptionCard({ initial }) {
 }
 
 function GlanceCard({ dashboard, summaries, headshots, threshold, onSelect }) {
+  const displayName = useDisplayName();
   const { totals, annotations } = dashboard;
   const confirmed = summaries.filter(s => s.state === 'confirmed').length;
   return (
@@ -73,7 +75,7 @@ function GlanceCard({ dashboard, summaries, headshots, threshold, onSelect }) {
           <div className="pj-faces">
             {group.map(s => (
               <SpeciesHover key={s.name} summary={s} headshotUrl={headshots[s.name]} detectionThreshold={threshold}>
-                <button className={s.state === 'candidate' ? 'unc' : ''} onClick={() => onSelect(s.name)} aria-label={s.name}>
+                <button className={s.state === 'candidate' ? 'unc' : ''} onClick={() => onSelect(s.name)} aria-label={displayName(s.name)}>
                   <SpeciesShot name={s.name} headshotUrl={headshots[s.name]} untitled />
                 </button>
               </SpeciesHover>
@@ -86,11 +88,12 @@ function GlanceCard({ dashboard, summaries, headshots, threshold, onSelect }) {
 }
 
 function SitePanel({ deployment, summaries, selected, headshots, onSelectSpecies }) {
+  const displayName = useDisplayName();
   if (!deployment) return <div className="pj-site pj-muted">Click a site for its species.</div>;
   const here = summaries.map(s => ({ s, site: s.sites.find(x => x.deployment_id === deployment.id) })).filter(x => x.site);
   const confirmed = here.filter(x => x.site.status === 'confirmed').map(x => x.s);
   const candidates = here.filter(x => x.site.status !== 'confirmed').map(x => x.s);
-  const chip = (s, cls) => <button key={s.name} className={`pj-sc ${cls}`} onClick={() => onSelectSpecies(s.name)}><SpeciesShot name={s.name} headshotUrl={headshots[s.name]} />{s.name}</button>;
+  const chip = (s, cls) => <button key={s.name} className={`pj-sc ${cls}`} onClick={() => onSelectSpecies(s.name)}><SpeciesShot name={s.name} headshotUrl={headshots[s.name]} />{displayName(s.name)}</button>;
   const selectedSite = selected && summaries.find(s => s.name === selected)?.sites.find(x => x.deployment_id === deployment.id);
   return (
     <div className="pj-site">

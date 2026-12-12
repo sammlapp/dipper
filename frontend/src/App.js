@@ -35,6 +35,7 @@ import taskManager from './utils/TaskManager';
 import { useBackendUrl } from './hooks/useBackendUrl';
 import { useDarkMode } from './hooks/useDarkMode';
 import { ProjectContext, useProject } from './hooks/useProject';
+import { useClassNames, usePackageClassNames } from './hooks/useClassNames';
 import FolderSpecialIcon from '@mui/icons-material/FolderSpecial';
 
 // ─── Feature flags ────────────────────────────────────────────────────────────
@@ -106,8 +107,13 @@ function App() {
   const [hoverOpen, setHoverOpen] = useState(false);
   useDarkMode(); // applies body.dark-mode class from persisted preference
 
-  const projectState = useProject();
+  const openProjectState = useProject();
+  const projectClassNames = useClassNames(openProjectState.project);
   const [activeTab, setActiveTab] = useState('project');
+  // an exported task package open in the Review tab has its own class names (it needs no project)
+  const [reviewPackage, setReviewPackage] = useState(null);
+  const packageClassNames = usePackageClassNames(reviewPackage);
+  const projectState = { ...openProjectState, classNames: reviewPackage && activeTab === 'review' ? packageClassNames : projectClassNames };
   const [reviewTaskRequest, setReviewTaskRequest] = useState(null); // {path, ts}
   const [soundscapeRequest, setSoundscapeRequest] = useState(null); // {recordingId, time, item, ts}
   const [taskClassRequest, setTaskClassRequest] = useState(null); // {classes, ts}
@@ -381,7 +387,7 @@ function App() {
         </div>
 
         <div style={{ display: activeTab === 'review' ? 'block' : 'none' }}>
-          <ReviewTab drawerOpen={isDrawerOpen} isActive={activeTab === 'review'} taskRequest={reviewTaskRequest} />
+          <ReviewTab drawerOpen={isDrawerOpen} isActive={activeTab === 'review'} taskRequest={reviewTaskRequest} onPackageChange={setReviewPackage} />
         </div>
 
         <div style={{ display: activeTab === 'soundscape' ? 'block' : 'none' }}>

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { basename } from 'pathe';
 import { getBackendUrl } from '../utils/backendConfig';
+import { useDisplayName } from '../hooks/useClassNames';
 
 function AudioClipCard({
   clipData,
@@ -11,6 +12,7 @@ function AudioClipCard({
   className = "",
   autoLoadSpectrogram = false
 }) {
+  const displayName = useDisplayName();
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -280,7 +282,7 @@ function AudioClipCard({
         {/* Species and score */}
         {species && (
           <div className="species-info">
-            <div className="species-name">{species}</div>
+            <div className="species-name">{displayName(species)}</div>
             {score !== undefined && (
               <div className="confidence-score">
                 Score: {score.toFixed(3)}
@@ -299,7 +301,7 @@ function AudioClipCard({
                 .slice(0, 3)
                 .map(([pred_species, pred_score]) => (
                   <div key={pred_species} className="prediction-item">
-                    <span className="pred-species">{pred_species}</span>
+                    <span className="pred-species">{displayName(pred_species)}</span>
                     <span className="pred-score">{pred_score.toFixed(3)}</span>
                   </div>
                 ))

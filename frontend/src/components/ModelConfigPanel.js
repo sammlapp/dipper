@@ -51,7 +51,7 @@ const RUGR_CWT_DEFAULTS = {
 /** Defaults for the model-related part of a project configuration. */
 export const DEFAULT_MODEL_CONFIG = {
   model_source: 'bmz',
-  model: 'Perch2',
+  model: 'BirdNET_V3',
   score_scale: null, // only chosen for a local model file; the other sources are in the supported models table
   species_filter: {
     selected_species: [], // [{ebird_code, scientific_name, common_name, probability}]
@@ -260,7 +260,7 @@ function ModelConfigPanel({ config, setConfig }) {
                 <button
                   type="button"
                   className={`segment ${config.model_source === 'bmz' ? 'active' : ''}`}
-                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'bmz', model: 'Perch2', score_scale: null }))}
+                  onClick={() => setConfig(prev => ({ ...prev, model_source: 'bmz', model: 'BirdNET_V3', score_scale: null }))}
                 >
                   Bioacoustics Model Zoo
                 </button>
@@ -297,6 +297,8 @@ function ModelConfigPanel({ config, setConfig }) {
                     value={config.model}
                     onChange={(e) => setConfig(prev => ({ ...prev, model: e.target.value }))}
                   >
+                    <MenuItem value="BirdNET_V3">BirdNET V3 Global bird classifier</MenuItem>
+                    <MenuItem value="HawkEars2">HawkEars V2.3 N. American Bird Classifier</MenuItem>
                     <MenuItem value="Perch2">Perch V2 Global Classifier</MenuItem>
                     <MenuItem value="Perch2LiteRT">Perch V2 (LiteRT)</MenuItem>
                     <MenuItem value="Perch2ONNX">Perch V2 (ONNX)</MenuItem>

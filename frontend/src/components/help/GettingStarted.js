@@ -117,7 +117,7 @@ ARU_02,44.530,-71.098,northern hardwood,512`}</pre>
         <p>In the <TabLink tab="project">Project</TabLink> tab, <b>Create a project</b>:</p>
         <ol>
           <li id="project-name">Enter a <b>project name</b> and choose the folder to create it in.</li>
-          <li id="project-model">Choose the <b>model</b> (for example Perch 2 or BirdNET). Dipper stores this model's scores for the project's lifetime.</li>
+          <li id="project-model">Choose the <b>model</b> (for example Perch 2 or BirdNET). Dipper stores this model's scores for the project's lifetime. The Project page shows the model, and for models that provide several naming conventions (BirdNET V3, HawkEars V2) the <b>Class names</b> setting (Review tab → settings → General) chooses the names shown throughout Dipper, for example common or scientific names. Saved labels and exports always use the model's class labels.</li>
           <li id="project-class-list">
             Choose the <b>classes</b> to store. Be generous: include every species you might conceivably analyze, because the list cannot be changed later.
             Scores are small (two bytes per window and class), so a long list costs little disk space but saves you from starting over.

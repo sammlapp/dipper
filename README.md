@@ -83,8 +83,8 @@ The **Help** tab inside the app explains each tab and its settings.
 Dipper integrates with the [bioacoustics model zoo](https://github.com/kitzeslab/bioacoustics-model-zoo/) and includes:
 
 - **Perch and Perch V2:** global bird species (and more) classification
-- **BirdNET:** global bird species classification
-- **HawkEars:** Canadian bird classification CNN
+- **BirdNET (V2.4 and V3):** global bird + other species classification
+- **HawkEars (V1 and V2.3):** North American bird classification
 - **RIBBIT and CWT detectors:** signal-processing detectors for pulsed and accelerating-pulse calls
 
 ## Server Mode

@@ -1,5 +1,6 @@
 import { STATE_LABEL } from '../../utils/reviewTask';
 import { useHeadshotCredit } from '../../utils/headshotCredits';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 const hashHue = (name) => [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 
@@ -28,6 +29,7 @@ export function summarizeStates(states) {
 }
 
 function SpeciesPanel({ species, summaries, selected, onSelect, headshotUrls, collapsed, onToggleCollapsed }) {
+  const displayName = useDisplayName();
   const overall = Object.values(summaries).reduce((acc, s) => {
     Object.keys(acc).forEach(key => { acc[key] += s[key]; });
     return acc;
@@ -45,7 +47,7 @@ function SpeciesPanel({ species, summaries, selected, onSelect, headshotUrls, co
           const s = summaries[name];
           return (
             <button key={name} className={`rv-sp-mini${name === selected ? ' sel' : ''}${s.complete === s.total ? ' done' : ''}`} onClick={() => onSelect(name)}
-              title={`${name}: ${s.complete}/${s.total} bins complete, +${s.present}`}>
+              title={`${displayName(name)}: ${s.complete}/${s.total} bins complete, +${s.present}`}>
               <SpeciesShot name={name} headshotUrl={headshotUrls[name]} />
               <StateBar summary={s} />
             </button>
@@ -67,7 +69,7 @@ function SpeciesPanel({ species, summaries, selected, onSelect, headshotUrls, co
         return (
           <button key={name} className={`rv-sp${name === selected ? ' sel' : ''}${s.complete === s.total ? ' done' : ''}`} onClick={() => onSelect(name)}>
             <SpeciesShot name={name} headshotUrl={headshotUrls[name]} />
-            <span className="nm" title={name}>{name}</span>
+            <span className="nm" title={displayName(name)}>{displayName(name)}</span>
             <span className="conf" title="bins with a confirmed detection">+{s.present}</span>
             <StateBar summary={s} />
             <span className="sub">

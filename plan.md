@@ -24,6 +24,10 @@ Settings->Layout->Cards needs toggle for showing/hiding the score confidence bar
 
 - [decision] Will continue to require a project for inference or extraction, since this defines the annotation and scores spaces. Give user intuition: project = folder with annotations, classifier scores, review tasks, and project settings; one ML model only, one class list (any species you _might_ analyze, not just the focal species).
 
+allow removing species from a project (removes the scores, or just removes from the project view?)
+Consider: for species not selected in project, keep sparse scores rather than throwing away scores, so that species can be added later? 
+
+
 current label import does not allow sparse scores import, but I think it should be allowed. 
 
 > deployment metadata ingestion: ingests a csv with a 'deployment_name' column, coordinates
@@ -164,9 +168,20 @@ these are in the most recent bioacoustics model zoo v0.13.5
 Help panel is extremely out of date
 We don't have any workflow guidance or tutorials on this version yet
  
-## [!] Inference
+## Inference
+>fix model parity issues in BMZ then pin latest BMZ version, supporting only models with validated parity w/original implementations. 
 
-[!] fix model parity issues in BMZ then pin latest BMZ version, supporting only models with validated parity w/original implementations. 
+HawkEars: consider whether to support the post processing via date/time/heuristics
+
+add the project's selected model to the top of project page and to the New Model Run panel, so its clear what model is being used 
+
+Bug: closing project canceled inference task! 
+
+allow predict from any model -> parquet (independent of project)
+
+task queue shared across projects? 
+
+when creating a project, if HawkEars v2 is selected, we should allow user to set max_models and include_lowband_classifier (? or just keep defaults; encourage using HawkEars gui for
 
 Fast-exit if all files are already ingested (don't need to load the model or anything)
 
@@ -175,18 +190,18 @@ Fast-exit if all files are already ingested (don't need to load the model or any
 >move 'extensions to include for audio' from checkboxes in first panel to a multi-select list in Advanced settings tab. User can add arbitrary extensions by typing them. Default list is all supported audio extensions. 
 
 
-default batch sizes needs tuning: in particular, should respond to the GPU memory size not just type (CUDA could be as small as 4 or 8 Gb, or large like 24 Gb)
+> default batch sizes needs tuning: in particular, should respond to the GPU memory size not just type (CUDA could be as small as 4 or 8 Gb, or large like 24 Gb)
 
 glob files option: file extensions selection not relevant? 
 
 
 'auto' batch size or num workers: if its not slow/laggy, show the auto selected value in the disabled box for batch size or num workers. 
 
-investigate: can we allow 'any' for week of year during species list selection with BirdNET GeoModel?
+allow 'year round' as default, opt in to week of year during species list selection with BirdNET GeoModel
 
 species list selection: calendar or something easier to interpret than numeric week of year? 
 
-[!] [Jeff Larkin] Filtering by date (enable/disable-> date range), deployment (enable/disable -> multi-select with all/none), time range (enable/disable -> time of day range, filters by recording START TIME only, 10pm-2am allowed -> later:earlier wraps midnight). Use the new functions coming in opso v0.13.3: .data_selection.select_clips_in_date_range/select_clips_in_time_range for file filtering. 
+> [Jeff Larkin] Filtering by date (enable/disable-> date range), deployment (enable/disable -> multi-select with all/none), time range (enable/disable -> time of day range, filters by recording START TIME only, 10pm-2am allowed -> later:earlier wraps midnight). Use the new functions coming in opso v0.13.3: .data_selection.select_clips_in_date_range/select_clips_in_time_range for file filtering. 
 
 [!] **inference batches** Inference with BMZ models: in db-oriented refactor: the word "batch" for inference settings is confusing (overloaded with actual pytorch dataloader batch size). The user-exposed parameters should be the actual pytorch dataloader batch size (with auto option) and num_workers (with auto option). These are in the inference task advanced settings tab rather than in project configuration. On the inference script: I think the db insert should happen after every literal inference batch with PyTorch. This requires a refactor to the inference script: don't call a separate inference process many times, and don't use opensoundscape models' predict function; instead, directly iterate the model.predict_dataloader() and get the results of batch_forward() as the outputs. This works well because a file could be 3s or 3 hrs, you don't want to wait 20 3 hr files for saved progress but you also don't want to run an inference function on 3 3s clips and lose the speed of large batches on GPU. The batch size in samples is a constant unit of work handled by the dataloader. Check the .predict() implementation for each model for any quirks beyond just looping model.predict_dataloader() and batch_forward() and make note of those so I can review. (Note that this paradigm doesn't work for ribbit and cwt, those likely need to just treat a file as the unit of progress).
 

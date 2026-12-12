@@ -3,6 +3,7 @@ import AnnotationCard from '../AnnotationCard';
 import { SpeciesShot, StateChip, Tile } from './common';
 import { fetchClip, fetchSpeciesDetail } from '../../utils/projectApi';
 import { formatCount } from '../../utils/format';
+import { useDisplayName } from '../../hooks/useClassNames';
 
 const FILTERS = [['detected', 'Detected'], ['confirmed', 'Confirmed'], ['candidate', 'Unconfirmed'], ['all', 'All classes']];
 const PAGE_ROWS = 150; // rows rendered at a time; more are added when the list is scrolled to its end
@@ -12,6 +13,7 @@ const stateOf = (summary) => (summary ? summary.state : 'none');
 
 /** The class list (default: detected classes) or, once one is chosen, its detail. */
 export default function SpeciesSidePanel({ isActive, threshold, classes, summaries, headshots, requestHeadshots, selected, onSelect, onSelectSite, selectedSiteId, deployments, onCreateTask, onOpenRecording }) {
+  const displayName = useDisplayName();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('detected');
   const [cursor, setCursor] = useState(0);
@@ -24,11 +26,11 @@ export default function SpeciesSidePanel({ isActive, threshold, classes, summari
     const byName = new Map(summaries.map(s => [s.name, s]));
     const pool = filter === 'all' ? classes : summaries.map(s => s.name);
     return pool
-      .filter(name => name.toLowerCase().includes(q))
+      .filter(name => name.toLowerCase().includes(q) || displayName(name).toLowerCase().includes(q))
       .map(name => ({ name, summary: byName.get(name) }))
       .filter(({ summary }) => filter === 'all' || filter === 'detected' || summary.state === filter)
-      .sort((a, b) => (b.summary?.sites_confirmed ?? -1) - (a.summary?.sites_confirmed ?? -1) || a.name.localeCompare(b.name));
-  }, [classes, summaries, query, filter]);
+      .sort((a, b) => (b.summary?.sites_confirmed ?? -1) - (a.summary?.sites_confirmed ?? -1) || displayName(a.name).localeCompare(displayName(b.name)));
+  }, [classes, summaries, query, filter, displayName]);
 
   useEffect(() => { setCursor(0); setShown(PAGE_ROWS); }, [query, filter]);
   const visible = rows.slice(0, shown);
@@ -90,7 +92,7 @@ export default function SpeciesSidePanel({ isActive, threshold, classes, summari
         {visible.map(({ name, summary }, i) => (
           <button key={name} className={`pj-li${summary ? '' : ' faded'}${i === cursor ? ' cursor' : ''}`} onClick={() => onSelect(name)}>
             <SpeciesShot name={name} headshotUrl={headshots[name]} />
-            <div style={{ lineHeight: 1.2 }}>{name}
+            <div style={{ lineHeight: 1.2 }}>{displayName(name)}
               {summary?.state === 'candidate' && <div className="pj-muted" style={{ fontSize: 11.5 }}>unconfirmed</div>}
               {!summary && <div className="pj-muted" style={{ fontSize: 11.5 }}>none detected</div>}</div>
             <div className="st pj-mono">{summary ? <><b style={{ color: 'var(--pj-ink)' }}>{summary.sites_confirmed}</b> / {summary.sites_detected}</> : '–'}</div>
@@ -129,6 +131,7 @@ function useSpeciesDetail(name, threshold, summary) {
 }
 
 function SpeciesDetail({ detail, error, threshold, name, summary, headshotUrl, onBack, onSelectSite, selectedSiteId, deployments, onCreateTask, onOpenRecording }) {
+  const displayName = useDisplayName();
   const [log, setLog] = useState(true);
 
   const state = stateOf(summary);
@@ -144,7 +147,7 @@ function SpeciesDetail({ detail, error, threshold, name, summary, headshotUrl, o
       <div className="pj-scroll"><div className="pj-det">
         <div className="pj-row" style={{ alignItems: 'flex-start' }}>
           <SpeciesShot name={name} headshotUrl={headshotUrl} large />
-          <div className="pj-grow"><h2 style={{ fontSize: 22, lineHeight: 1.15, margin: 0 }}>{name}</h2>
+          <div className="pj-grow"><h2 style={{ fontSize: 22, lineHeight: 1.15, margin: 0 }}>{displayName(name)}</h2>
             <div style={{ marginTop: 6 }}><StateChip state={state} /></div>
             <div className="pj-muted" style={{ fontSize: 12.5, marginTop: 6 }}>{summary
               ? `${summary.sites_confirmed} of ${deployments.length} sites confirmed · ${summary.sites_detected} detected`
@@ -177,7 +180,7 @@ function SpeciesDetail({ detail, error, threshold, name, summary, headshotUrl, o
           </tbody></table>
         </>}
         <div className="pj-h4">Tasks</div>
-        <button className="pj-primary" onClick={() => onCreateTask(name)}>Create task for {name}…</button>
+        <button className="pj-primary" onClick={() => onCreateTask(name)}>Create task for {displayName(name)}…</button>
       </div></div>
     </aside>
   );

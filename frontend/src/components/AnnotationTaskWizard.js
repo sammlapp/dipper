@@ -55,7 +55,7 @@ function OptionCard({ title, description, selected, onClick }) {
  * loaded from a JSON config file. `onCreate(spec, name)` receives the backend task spec.
  */
 export default function AnnotationTaskWizard({ initialClasses, tasks, onCreate, onClose }) {
-  const { project } = useProjectContext();
+  const { project, classNames: { displayName } } = useProjectContext();
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [start, setStart] = useState(null); // recipe id | 'custom' | 'config' | null (nothing chosen yet)
@@ -90,8 +90,8 @@ export default function AnnotationTaskWizard({ initialClasses, tasks, onCreate, 
 
   const matchingClasses = useMemo(() => {
     const needle = classFilter.trim().toLowerCase();
-    return project.class_labels.filter(c => c.toLowerCase().includes(needle));
-  }, [project, classFilter]);
+    return project.class_labels.filter(c => c.toLowerCase().includes(needle) || displayName(c).toLowerCase().includes(needle));
+  }, [project, classFilter, displayName]);
 
   // Score distribution of the selected classes, to pick a minimum score for "all above a score"
   const summaryClasses = form.classes.slice(0, MAX_SUMMARY_CLASSES);
@@ -230,7 +230,7 @@ export default function AnnotationTaskWizard({ initialClasses, tasks, onCreate, 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 6, padding: 8, columns: '3 240px' }}>
         {matchingClasses.slice(0, MAX_LISTED_CLASSES).map(c => (
           <label key={c} style={{ display: 'block', fontWeight: 'normal', breakInside: 'avoid' }}>
-            <input type="checkbox" checked={form.classes.includes(c)} onChange={() => toggleIn('classes', c)} /> {c}
+            <input type="checkbox" checked={form.classes.includes(c)} onChange={() => toggleIn('classes', c)} /> {displayName(c)}
           </label>
         ))}
         {matchingClasses.length > MAX_LISTED_CLASSES && (
@@ -442,7 +442,7 @@ export default function AnnotationTaskWizard({ initialClasses, tasks, onCreate, 
         <label>The task “{name.trim() || 'untitled'}” will be created in project {project.name}</label>
         <div className="pj-kv" style={{ marginTop: 6 }}>
           <span>Classes</span>
-          <span>{form.classes.length > 0 ? `${form.classes.length}: ${form.classes.slice(0, 6).join(', ')}${form.classes.length > 6 ? ', …' : ''}` : 'none'}</span>
+          <span>{form.classes.length > 0 ? `${form.classes.length}: ${form.classes.slice(0, 6).map(displayName).join(', ')}${form.classes.length > 6 ? ', …' : ''}` : 'none'}</span>
           {rows.map(([label, text]) => <React.Fragment key={label}><span>{label}</span><span>{text}</span></React.Fragment>)}
         </div>
       </div>

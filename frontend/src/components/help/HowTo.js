@@ -77,7 +77,7 @@ export function HowTo() {
           </li>
           <li>
             The reviewer opens Dipper's <TabLink tab="review">Review</TabLink> tab → <b>Open</b> → <b>Open exported task package…</b> and picks <code>task.json</code>. No project, model or
-            ML environment is needed. Their labels are saved to the package's <code>annotations.csv</code>.
+            ML environment is needed. Their labels are saved to the package's <code>annotations.csv</code>. If the model provides several class naming conventions (BirdNET V3, HawkEars V2), the package carries them for its classes: you choose the names the reviewer sees first when exporting, and they can switch in the Review settings (General → Class names). Labels are always saved as class labels.
           </li>
           <li>They send the folder (or just <code>annotations.csv</code>) back; see the next topic.</li>
         </ol>
