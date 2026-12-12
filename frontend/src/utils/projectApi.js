@@ -73,3 +73,12 @@ export const previewAnnotationImport = (spec) => request('/project/annotations/i
 export const importAnnotationTable = (spec) => request('/project/annotations/import-table', spec);
 export const previewScoreImport = (spec) => request('/project/scores/import/preview', spec);
 export const importScoreTable = (spec) => request('/project/scores/import', spec);
+
+/** {columns: [{name, type, editable}], rows: [{id, values}]}: the deployments as a table. */
+export const fetchDeploymentTable = () => request('/project/deployment-table');
+
+/** Save edited cells: changes = [{id, values: {column: value or null}}]. Returns {updated}. */
+export const saveDeploymentChanges = (changes) => request('/project/deployments/update', { changes });
+
+/** Write the deployments' name, coordinates and other attributes to a CSV that Import -> Site metadata reads back. */
+export const exportDeploymentTable = (outputPath) => request('/project/deployments/export', { output_path: outputPath });

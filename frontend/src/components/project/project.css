@@ -178,3 +178,15 @@ body.dark-mode .pj-root .pj-sc.cand { background-color: var(--pj-unc) !important
 .pj-maplist { max-height: 280px; overflow-y: auto; border: 1px solid var(--pj-line); border-radius: 6px; padding: 4px 8px; }
 .pj-maprow input { flex: 1; min-width: 160px; }
 .pj-maprow input.pj-invalid { border-color: #b3261e; }
+
+/* Deployments table: editable cells, saved only with the Save button */
+.pj-dtable-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--pj-line); border-radius: 6px; background: var(--pj-panel); }
+.pj-dtable th { position: sticky; top: 0; z-index: 1; background: var(--pj-panel); text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--pj-muted); border-bottom: 1px solid var(--pj-line); white-space: nowrap; }
+.pj-dtable th.num { text-align: right; }
+.pj-dtable td { padding: 3px 6px; }
+.pj-dtable td.pj-readonly { color: var(--pj-muted); padding: 8px 10px; white-space: nowrap; }
+.pj-dtable input { width: 100%; min-width: 90px; box-sizing: border-box; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; padding: 4px 6px; font: inherit; }
+.pj-dtable input:hover { border-color: var(--pj-line); }
+.pj-dtable input:focus { border-color: var(--pj-dark); outline: none; background: var(--pj-bg, transparent); }
+.pj-dtable td.pj-edited input { border-color: var(--pj-dark); font-weight: 600; }
+.pj-dtable td.pj-bad input { border-color: #b3261e; }

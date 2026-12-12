@@ -149,6 +149,7 @@ ARU_02,44.530,-71.098,northern hardwood,512`}</pre>
           <li>Project page → <b>Import</b> → <b>Site metadata</b>, then choose your CSV.</li>
           <li>Choose the column that holds the deployment name. Dipper shows how many rows match deployments of the project and how many do not.</li>
           <li>Choose which columns to import: <b>latitude</b> and <b>longitude</b>, and any other columns (stored as site attributes).</li>
+          <li>To correct a few values afterwards, open the project's <b>Deployments</b> view: it shows the sites as a table you can edit, and stores your changes only when you click <b>Save changes</b>. <b>Export CSV…</b> writes the table to a file you can edit in another program and bring back with <b>Import → Site metadata</b>.</li>
           <li>If the project already holds values for the columns you chose (for example from an earlier import), Dipper says how many and asks whether to <b>overwrite</b> them with the file's values or <b>keep</b> them and only fill in the empty ones.</li>
           <li>Import. The sites now appear on the map in <b>Insights</b>, and a task can group sites by any imported column (for example habitat).</li>
         </ol>

@@ -6,6 +6,7 @@ import { useDetectionThreshold } from '../../hooks/useDetectionThreshold';
 import HelpIcon from '../HelpIcon';
 import InsightsView from './InsightsView';
 import ImportView from './ImportView';
+import DeploymentsView from './DeploymentsView';
 import ModelRunDialog from '../ModelRunDialog';
 import { projectModelLabel } from '../../utils/projectModel';
 import './project.css';
@@ -16,6 +17,7 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
   const [userId, setUserIdState] = useState(getUserId);
   const [view, setView] = useState('insights');
   const [importKind, setImportKind] = useState(null);
+  const [deploymentsDirty, setDeploymentsDirty] = useState(false);
   const [modelRun, setModelRun] = useState(false);
   const detection = useDetectionThreshold(project);
   const { dashboard, species, error, refresh } = useProjectSummary({ isActive, userId, threshold: detection.ready ? detection.threshold : undefined });
@@ -29,7 +31,8 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
 
   let body;
   let userIdInInsights = false;
-  if (view === 'import') body = <ImportView kind={importKind} setKind={setImportKind} classes={project.class_labels} userId={userId} onImported={refresh} />;
+  if (view === 'deployments') body = null; // DeploymentsView stays mounted below, so unsaved edits survive switching views
+  else if (view === 'import') body = <ImportView kind={importKind} setKind={setImportKind} classes={project.class_labels} userId={userId} onImported={refresh} />;
   else if (!userId) body = <p className="pj-muted">Enter your user ID above to see the project summary: annotation progress is shown for each user.</p>;
   else if (error && !dashboard) body = <div className="error-message">Could not load the project summary: {error}</div>;
   else if (!dashboard) body = <div className="loading-message">Loading project summary…</div>;
@@ -51,12 +54,15 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
         <button onClick={closeProject}>Close project</button>
       </div>
       <div className="pj-seg pj-viewseg" style={{ marginBottom: 14 }}>
-        {[['insights', 'Insights', 'species, sites, detections'], ['import', 'Import', 'scores, annotations, site metadata']].map(([key, label, sub]) => (
-          <button key={key} className={view === key ? 'on' : ''} onClick={() => setView(key)}>{label}<small>{sub}</small></button>
+        {[['insights', 'Insights', 'species, sites, detections'], ['deployments', 'Deployments', 'view and edit site metadata'], ['import', 'Import', 'scores, annotations, site metadata']].map(([key, label, sub]) => (
+          <button key={key} className={view === key ? 'on' : ''} onClick={() => setView(key)}>{label}{key === 'deployments' && deploymentsDirty && ' •'}<small>{key === 'deployments' && deploymentsDirty ? 'unsaved changes' : sub}</small></button>
         ))}
       </div>
-      {!userIdInInsights && <div style={{ marginBottom: 14 }}>{userIdField}</div>}
+      {!userIdInInsights && view !== 'deployments' && <div style={{ marginBottom: 14 }}>{userIdField}</div>}
       {body}
+      <div style={{ display: view === 'deployments' ? 'block' : 'none' }}>
+        <DeploymentsView active={isActive && view === 'deployments'} onDirtyChange={setDeploymentsDirty} onSaved={refresh} />
+      </div>
       {modelRun && <ModelRunDialog mlEnvReady={mlEnvReady} onTaskCreate={onTaskCreate} onTaskCreateAndRun={onTaskCreateAndRun} onClose={() => setModelRun(false)} />}
     </div>
   );

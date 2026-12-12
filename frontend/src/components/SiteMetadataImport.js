@@ -89,8 +89,6 @@ function SiteMetadataImport({ isActive, onImported }) {
       .then(data => { if (!cancelled) { setOverlap(data); setError(''); } })
       .catch(err => { if (!cancelled) setError(err.message); });
     return () => { cancelled = true; };
-    // chosenKept is keyed by chosenKeptKey
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, csvPath, nameColumn, latColumn, lonColumn, chosenKeptKey]);
 
   const chooseFile = async () => {

@@ -284,6 +284,26 @@ def _write_json(path, data):
     os.replace(tmp, path)
 
 
+def _checked_deployment_value(column, kind, value):
+    """`value` of a deployment table cell as the python value to store (None = empty), or a ProjectError."""
+    if value is None:
+        return None
+    if kind == "text":
+        if not isinstance(value, str):
+            raise ProjectError(f"'{column}' holds text")
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ProjectError(f"'{column}' holds numbers, not {value!r}")
+    if kind == "integer":
+        if value != int(value):
+            raise ProjectError(f"'{column}' holds whole numbers, not {value!r}")
+        return int(value)
+    limit = {"latitude": 90, "longitude": 180}.get(column)
+    if limit is not None and abs(value) > limit:
+        raise ProjectError(f"'{column}' must be between -{limit} and {limit}")
+    return float(value)
+
+
 class Project:
     """An open project. Create with `Project.create` or `Project.open`."""
 
@@ -886,6 +906,72 @@ class Project:
             "ignored": len(matches["file_only"]) - created,
             "columns": self.site_columns(),
         }
+
+    # ------------------------------------------------------------------ deployment table
+    def deployment_table(self):
+        """The deployments as a table to view and edit: {columns, rows}.
+
+        `columns` are [{name, type, editable}] (type: integer / number / text) in display order:
+        the name (not editable: tasks and recordings refer to it), the coordinates and the other
+        columns of the deployments table (editable), then what is counted from the recordings.
+        Each row has the deployment's `id` and one value per column.
+        """
+        stored = [{"name": "latitude", "type": "number"}, {"name": "longitude", "type": "number"}, *self.site_columns()]
+        columns = [
+            {"name": "name", "type": "text", "editable": False},
+            *({**c, "editable": True} for c in stored),
+            {"name": "recordings", "type": "integer", "editable": False},
+            {"name": "scored_recordings", "type": "integer", "editable": False},
+            {"name": "first_recording", "type": "text", "editable": False},
+            {"name": "last_recording", "type": "text", "editable": False},
+        ]
+        selected = ", ".join(f"d.{quote_sql_identifier(c['name'])}" for c in columns[:-4])
+        rows = []
+        for id_, *values, n_rec, n_scored, first, last in self.db.db.execute(
+            f"""
+            SELECT d.id, {selected}, COUNT(r.id), COUNT(r.score_chunk_path), MIN(r.datetime), MAX(r.datetime)
+            FROM deployments d LEFT JOIN recordings r ON r.deployment_id = d.id
+            GROUP BY d.id, {selected} ORDER BY d.name
+            """
+        ).fetchall():
+            counted = [n_rec, n_scored, first.isoformat() if first else None, last.isoformat() if last else None]
+            rows.append({"id": id_, "values": dict(zip((c["name"] for c in columns), [*values, *counted]))})
+        return {"columns": columns, "rows": rows}
+
+    def export_deployment_table(self, output_path):
+        """Write the deployments as a CSV that Import -> Site metadata reads back: the name, the
+        coordinates and the other editable columns, one row per deployment, empty cells blank.
+        (The recording counts are left out: they are not metadata and would not import.)"""
+        table = self.deployment_table()
+        columns = ["name", *(c["name"] for c in table["columns"] if c["editable"])]
+        # object dtype keeps whole numbers whole: a column with empty cells would otherwise become floats
+        frame = pd.DataFrame([[row["values"][c] for c in columns] for row in table["rows"]], columns=columns, dtype=object)
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(output_path, index=False)
+        return {"path": str(output_path), "rows": len(frame), "columns": columns}
+
+    def update_deployments(self, changes):
+        """Save edited cells of the deployment table: `changes` is [{id, values: {column: value}}]
+        with None for an empty cell. Nothing is written unless every value is valid."""
+        editable = {c["name"]: c["type"] for c in self.deployment_table()["columns"] if c["editable"]}
+        ids = {row[0] for row in self.db.db.execute("SELECT id FROM deployments").fetchall()}
+        checked = []
+        for change in changes:
+            if change["id"] not in ids:
+                raise ProjectError(f"No deployment with id {change['id']}")
+            values = {}
+            for column, value in change["values"].items():
+                if column not in editable:
+                    raise ProjectError(f"'{column}' is not an editable deployment column")
+                values[column] = _checked_deployment_value(column, editable[column], value)
+            if values:
+                checked.append((change["id"], values))
+        for id_, values in checked:
+            assignments = ", ".join(f"{quote_sql_identifier(c)} = ?" for c in values)
+            self.db.db.execute(f"UPDATE deployments SET {assignments} WHERE id = ?", [*values.values(), id_])
+        self.db.commit()
+        return {"updated": len(checked)}
 
     # ------------------------------------------------------------------ annotation tasks
     @property

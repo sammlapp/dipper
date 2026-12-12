@@ -437,6 +437,65 @@ class ProjectTest(unittest.TestCase):
         no_overlap = self.project.site_metadata_overlap(again, "name", None, None, ["Elev"])
         self.assertEqual((no_overlap["existing"], no_overlap["columns"]), (0, []))
 
+    def test_deployment_table_edit(self):
+        self.ingest("site1", ["/aud/site1/A.wav"])
+        self.ingest("site2", ["/aud/site2/B.wav"], seed=5)
+        csv = self.tmp / "sites.csv"
+        csv.write_text("name,Lat,Habitat,Elev\nsite1,45.5,forest,100\n")
+        self.project.import_site_metadata(csv, "name", "Lat", None, ["Habitat", "Elev"], False, "overwrite")
+
+        table = self.project.deployment_table()
+        self.assertEqual(
+            [(c["name"], c["type"], c["editable"]) for c in table["columns"]],
+            [("name", "text", False), ("latitude", "number", True), ("longitude", "number", True),
+             ("habitat", "text", True), ("elev", "integer", True), ("recordings", "integer", False),
+             ("scored_recordings", "integer", False), ("first_recording", "text", False),
+             ("last_recording", "text", False)])
+        by_name = {r["values"]["name"]: r for r in table["rows"]}
+        self.assertEqual(by_name["site1"]["values"]["habitat"], "forest")
+        self.assertEqual((by_name["site2"]["values"]["habitat"], by_name["site2"]["values"]["recordings"]), (None, 1))
+
+        id1, id2 = by_name["site1"]["id"], by_name["site2"]["id"]
+        for bad in ({"name": "x"}, {"latitude": 91}, {"latitude": "north"}, {"elev": 1.5}, {"habitat": 3}, {"recordings": 5}):
+            with self.assertRaises(ProjectError):
+                self.project.update_deployments([{"id": id2, "values": {"habitat": "marsh"}}, {"id": id1, "values": bad}])
+        with self.assertRaises(ProjectError):
+            self.project.update_deployments([{"id": 999, "values": {"habitat": "marsh"}}])
+        self.assertIsNone(  # a rejected save wrote nothing
+            {r["values"]["name"]: r for r in self.project.deployment_table()["rows"]}["site2"]["values"]["habitat"])
+
+        result = self.project.update_deployments([
+            {"id": id1, "values": {"habitat": None, "elev": 250.0}},
+            {"id": id2, "values": {"latitude": 1, "habitat": "marsh"}},
+        ])
+        self.assertEqual(result["updated"], 2)
+        rows = {r["values"]["name"]: r["values"] for r in self.project.deployment_table()["rows"]}
+        self.assertEqual((rows["site1"]["habitat"], rows["site1"]["elev"]), (None, 250))
+        self.assertEqual((rows["site2"]["latitude"], rows["site2"]["habitat"]), (1.0, "marsh"))
+
+    def test_deployment_table_export_round_trip(self):
+        self.ingest("site1", ["/aud/site1/A.wav"])
+        self.ingest("site2", ["/aud/site2/B.wav"], seed=5)
+        csv = self.tmp / "sites.csv"
+        csv.write_text("name,Lat,Lon,Habitat,Elev\nsite1,45.5,-122.1,forest,100\nsite2,,,,\n")
+        self.project.import_site_metadata(csv, "name", "Lat", "Lon", ["Habitat", "Elev"], False, "overwrite")
+
+        exported = self.tmp / "out" / "deployments.csv"
+        result = self.project.export_deployment_table(exported)
+        self.assertEqual((result["rows"], result["columns"]), (2, ["name", "latitude", "longitude", "habitat", "elev"]))
+        self.assertEqual(
+            exported.read_text().splitlines(),
+            ["name,latitude,longitude,habitat,elev", "site1,45.5,-122.1,forest,100", "site2,,,,"])
+
+        # edited elsewhere, then imported again over the stored values
+        exported.write_text("name,latitude,longitude,habitat,elev\nsite1,46.0,-122.1,marsh,100\nsite2,1.5,2.5,forest,\n")
+        overlap = self.project.site_metadata_overlap(exported, "name", "latitude", "longitude", ["habitat", "elev"])
+        self.assertEqual((overlap["existing"], overlap["changed"]), (4, 2))
+        self.project.import_site_metadata(exported, "name", "latitude", "longitude", ["habitat", "elev"], False, "overwrite")
+        rows = {r["values"]["name"]: r["values"] for r in self.project.deployment_table()["rows"]}
+        self.assertEqual((rows["site1"]["latitude"], rows["site1"]["habitat"], rows["site1"]["elev"]), (46.0, "marsh", 100))
+        self.assertEqual((rows["site2"]["latitude"], rows["site2"]["habitat"], rows["site2"]["elev"]), (1.5, "forest", None))
+
     def test_site_metadata_reserved_word_columns(self):
         self.ingest("site1", ["/aud/site1/A.wav"])
         self.ingest("site2", ["/aud/site2/B.wav"], seed=5)

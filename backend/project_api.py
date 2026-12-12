@@ -63,6 +63,9 @@ class ProjectApi:
         router.add_get("/project/species/detail", self.species_detail)
         router.add_post("/project/scores/summary", self.score_summary)
         router.add_get("/project/tasks", self.list_tasks)
+        router.add_get("/project/deployment-table", self.deployment_table)
+        router.add_post("/project/deployments/update", self.update_deployments)
+        router.add_post("/project/deployments/export", self.export_deployment_table)
         router.add_get("/project/site-metadata", self.site_metadata_columns)
         router.add_post("/project/site-metadata/read", self.read_site_metadata)
         router.add_post("/project/site-metadata/preview", self.preview_site_metadata)
@@ -170,6 +173,24 @@ class ProjectApi:
         return web.json_response({"tasks": await project.run(project.list_tasks, request.query["user_id"])})
 
     # ------------------------------------------------------------------ site metadata
+    @handle_errors
+    async def deployment_table(self, request):
+        project = self._require_project()
+        return web.json_response(await project.run(project.deployment_table))
+
+    @handle_errors
+    async def export_deployment_table(self, request):
+        """Body: output_path (the CSV to write)."""
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(await project.run(project.export_deployment_table, body["output_path"]))
+
+    @handle_errors
+    async def update_deployments(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(await project.run(project.update_deployments, body["changes"]))
+
     @handle_errors
     async def site_metadata_columns(self, request):
         project = self._require_project()
