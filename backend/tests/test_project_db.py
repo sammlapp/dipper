@@ -441,15 +441,17 @@ class ProjectTest(unittest.TestCase):
         self.addCleanup(reopened.close)
         self.assertEqual(reopened.dashboard("alice")["totals"]["windows"], 2)
 
-    def test_reopen_and_relocate(self):
+    def test_moved_project_reads_its_scores(self):
         self.ingest("site1", ["/aud/site1/A.wav"])
         self.project.close()
         moved = self.tmp / "moved"
         shutil.copytree(self.tmp / "proj", moved)
+        shutil.rmtree(self.tmp / "proj")  # a stored path to the old location would now fail
         self.project = Project.open(moved)
         self.assertEqual(self.project.dashboard("alice")["totals"]["windows"], 2)
         scores = self.project.db.get_scores()
         self.assertEqual(len(scores), 2)
+        self.assertEqual(self.project.species_summary(0.0)["threshold"], 0.0)
 
 
 if __name__ == "__main__":

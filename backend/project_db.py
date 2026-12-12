@@ -364,9 +364,7 @@ class Project:
                 f"The project database in {folder} is in use by another Dipper process. "
                 "Close the other Dipper window (or backend) that has this project open."
             ) from e
-        project = cls(folder, config, db)
-        project._relocate_score_chunks()
-        return project
+        return cls(folder, config, db)
 
     def close(self):
         self._executor.submit(self.db.commit).result()
@@ -377,26 +375,6 @@ class Project:
         """Run a (synchronous) method on the project's database thread."""
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self._executor, lambda: fn(*args, **kwargs))
-
-    def _relocate_score_chunks(self):
-        """Point `recordings.score_chunk_path` at this folder's scores/ directory.
-
-        The database stores absolute chunk paths, which break when a project folder is moved
-        or copied. Chunks always live in db/scores/, so rewrite any path that differs.
-        """
-        scores_dir = Path(self.db.scores_dir.as_posix())
-        rows = self.db.db.execute(
-            "SELECT DISTINCT score_chunk_path FROM recordings WHERE score_chunk_path IS NOT NULL"
-        ).fetchall()
-        for (old_path,) in rows:
-            new_path = (scores_dir / Path(old_path).name).as_posix()
-            if new_path != old_path:
-                logger.info(f"Relocating score chunk {old_path} -> {new_path}")
-                self.db.db.execute(
-                    "UPDATE recordings SET score_chunk_path = ? WHERE score_chunk_path = ?",
-                    [new_path, old_path],
-                )
-        self.db.commit()
 
     # ------------------------------------------------------------------ score ingest
     def begin_ingest(self, deployment_name, latitude=None, longitude=None):
@@ -629,10 +607,7 @@ class Project:
         return {"threshold": threshold, "species": species}
 
     def _score_chunk_paths(self):
-        rows = self.db.db.execute(
-            "SELECT DISTINCT score_chunk_path FROM recordings WHERE score_chunk_path IS NOT NULL ORDER BY 1"
-        ).fetchall()
-        return [row[0] for row in rows]
+        return [path.as_posix() for path in self.db.all_chunk_paths()]
 
     def score_summary(self, classes, deployments, start_date, end_date):
         """Score distribution of each class in `classes`, to choose a minimum score for selecting

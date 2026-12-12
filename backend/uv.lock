@@ -347,7 +347,7 @@ requires-dist = [
     { name = "onnxruntime" },
     { name = "pandas", specifier = ">=3.0.0" },
     { name = "pathlib2", specifier = ">=2.3.0" },
-    { name = "perch-hoplite", url = "https://github.com/sammlapp/perch-hoplite/archive/940e7a4122ea050a29abdf7a639742a38722d5d0.tar.gz" },
+    { name = "perch-hoplite", url = "https://github.com/sammlapp/perch-hoplite/archive/e062ee5fa808962e99465534e6f524fac42b8b2e.tar.gz" },
     { name = "pillow", specifier = ">=8.0.0" },
     { name = "platformdirs", specifier = ">=3.0.0" },
     { name = "psutil", specifier = ">=5.8.0" },
@@ -861,7 +861,7 @@ wheels = [
 [[package]]
 name = "perch-hoplite"
 version = "1.0.4"
-source = { url = "https://github.com/sammlapp/perch-hoplite/archive/940e7a4122ea050a29abdf7a639742a38722d5d0.tar.gz" }
+source = { url = "https://github.com/sammlapp/perch-hoplite/archive/e062ee5fa808962e99465534e6f524fac42b8b2e.tar.gz" }
 dependencies = [
     { name = "absl-py" },
     { name = "etils", extra = ["epath"] },
@@ -872,7 +872,7 @@ dependencies = [
     { name = "pandas" },
     { name = "scipy" },
 ]
-sdist = { hash = "sha256:44fd7f459a0eac330fa113fdf817431187d046c9a802813444af140ebeabc3af" }
+sdist = { hash = "sha256:d9fa1e73a26c78b0f84b66e862fcf40f8289658e74fe1ff48e96459e9d82fbc7" }
 
 [package.metadata]
 requires-dist = [

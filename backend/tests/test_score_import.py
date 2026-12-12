@@ -59,7 +59,7 @@ class ScoreImportTest(unittest.TestCase):
             "SELECT filename, id, score_chunk_path FROM recordings WHERE score_chunk_path IS NOT NULL ORDER BY 1"
         ).fetchall():
             rows += [(filename, *r) for r in self.project.db.db.execute(
-                "SELECT start_time, a, b, c FROM read_parquet(?) WHERE recording_id = ? ORDER BY start_time", [chunk, rid]
+                "SELECT start_time, a, b, c FROM read_parquet(?) WHERE recording_id = ? ORDER BY start_time", [(self.project.db.scores_dir / chunk).as_posix(), rid]
             ).fetchall()]
         return rows
 
