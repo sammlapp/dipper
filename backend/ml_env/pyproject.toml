@@ -19,8 +19,8 @@ dependencies = [
     "aiohttp-cors>=0.7.0",
 
     # Bioacoustics libraries
-    "opensoundscape==0.13.2",
-    "bioacoustics-model-zoo==0.13.4",
+    "opensoundscape==0.13.5",
+    "bioacoustics-model-zoo==0.14.1",
 
     # BMZ dependencies for extended model support
     "timm>=1.0.0",          # HawkEars
