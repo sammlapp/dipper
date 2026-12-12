@@ -411,10 +411,10 @@ class ProjectTest(unittest.TestCase):
         csv = self.tmp / "sites.csv"
         csv.write_text("name,Group,Order,Habitat\nsite1,north,1,forest\nsite2,south,2,marsh\n")
         result = self.project.import_site_metadata(csv, "name", None, None, ["Group", "Order", "Habitat"], False)
-        self.assertEqual([c["name"] for c in result["columns"]], ["group_", "order_", "habitat"])
-        created = self.project.create_annotation_task(self.make_spec(by_deployment=False, site_field="group_"))
+        self.assertEqual([c["name"] for c in result["columns"]], ["group", "order", "habitat"])
+        created = self.project.create_annotation_task(self.make_spec(by_deployment=False, site_field="group"))
         loaded = self.project.load_task(created["task_path"], "u")
-        self.assertEqual({c["group_"] for c in loaded["clips"]}, {"north", "south"})
+        self.assertEqual({c["group"] for c in loaded["clips"]}, {"north", "south"})
 
     def test_ingest_into_deployment_with_site_metadata(self):
         self.ingest("site1", ["/aud/site1/A.wav"])

@@ -58,8 +58,6 @@ Verified: unit tests above; real RIBBIT inference on synthetic audio in the ML e
 
 ## Known gaps / follow-ups
 
-- **Pending hoplite fork fix (required for random score bins).** `select_scores(selection='binned')` in perch-hoplite at the pinned commit (acb79d2) returns the *highest-scoring* rows of each bin, not random ones. Fixed on branch `binned-random-within-bins` of the local clone (commit 59c7d97; patch in `hoplite-binned-random-within-bins.patch` at the repo root; 168 fork tests pass, including new ones that fail without the fix). Once it is pushed and merged in the fork: change the commit hash in `backend/pyproject.toml`, run `uv lock`, delete the patch file. Until then Dipper's score-binned tasks are biased toward high scores within each bin.
-
 - Explore tab (`load_scores.py`) and the plain-CSV Review path still read CSV/pickle files; nothing produces prediction CSVs anymore. Decide whether to repoint Explore at the database.
 - Comments are saved on blur even without a label, in the `clip_comments` table.
 - Annotation bounds: the annotations table has `start_time`, `end_time`, `low_freq`, `high_freq`. Grid mode writes the clip window and null frequencies; precise time/frequency bounds (focus mode, imports, models with precise boxes) will use the same columns. The grid has no bounding-box tool (`BoundingBoxOverlay` was removed; it is in git history for focus mode). A task clip finds its annotation by exact window match; when annotations with other bounds exist, the clip's status must be derived from overlapping annotations (annotation = unit of review, clip = a query window).

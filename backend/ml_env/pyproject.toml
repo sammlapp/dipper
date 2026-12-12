@@ -39,7 +39,7 @@ dependencies = [
     # SongSpace / active learning: hoplite's sqlite + usearch vector database (see
     # [tool.uv] override-dependencies for the base requirements that are not needed).
     # Pinned to the same commit as the backend, as a GitHub archive so installing needs no git.
-    "perch-hoplite @ https://github.com/sammlapp/perch-hoplite/archive/acb79d2ee0e9ee87187b7670a596dd3ed4e78afd.tar.gz",
+    "perch-hoplite @ https://github.com/sammlapp/perch-hoplite/archive/940e7a4122ea050a29abdf7a639742a38722d5d0.tar.gz",
     "usearch>=2.17",
 ]
 
