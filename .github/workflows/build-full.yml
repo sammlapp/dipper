@@ -111,10 +111,11 @@ jobs:
     # Run even if some PyInstaller builds failed (but not if they were cancelled/skipped)
     if: success() || failure()
     env:
-      # Runs on a version tag publish a release, so they are always signed
-      SIGN_WINDOWS: ${{ matrix.platform == 'windows-x64' && (startsWith(github.ref, 'refs/tags/v') || inputs.sign_windows) }}
-      # Tag runs and scheduled/other triggers (inputs.sign_macos is unset) always sign
-      SIGN_MACOS: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.sign_macos != false }}
+      # TEMPORARY: signing is off on version tags (same as unticking both boxes of a manual run)
+      # until the Azure account is set up (Windows) and the Apple credentials are renewed (macOS).
+      # Restore the tag clause (startsWith(github.ref, 'refs/tags/v') || ...) to re-enable.
+      SIGN_WINDOWS: ${{ matrix.platform == 'windows-x64' && github.event_name == 'workflow_dispatch' && inputs.sign_windows }}
+      SIGN_MACOS: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_macos }}
     strategy:
       fail-fast: false
       matrix:

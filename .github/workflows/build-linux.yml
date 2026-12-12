@@ -1,12 +1,6 @@
 name: Build Linux App
 
 on:
-  push:
-    # branches: [ main, develop ]
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'  # Only version tags without suffix (e.g., v0.0.6)
-  # pull_request:
-  #   branches: [ main ]
   workflow_dispatch:
 
 jobs:
