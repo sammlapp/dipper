@@ -14,6 +14,11 @@ SED outputs in thresholded long format are just scores in a different format. Th
 When running SED model inference across audio, need to record file-completion and "effort" (minutes of audio per file) so that we can (1) skip completed files in the future and (2) report recording effort for bins of stratified annotation tasks. This belongs in the hoplite branch rather than in dipper. 
 
 ## Review tab
+
+when reviewing exported task, there's no focus mode available. need it to see the included audio context that was exported. 
+
+add 'tags' feature so that user can place arbitrary additional labels on an annotation, beyond just the project class list. Add tags to the 'filtering' options in review panel (Review all annotations -> filter to tag shows all annotations given a certain tag). 
+
 the menu for "Review set and audio folder" is very out of date. The open menu covers most of it, just needs 'close' option. The audio root is now ignored? we should make sure we can still support a user who has a csv with relative paths: I think this is supported via import annotations -> choose audio root. Then this whole menu can be removed. 
 
 Settings->Layout->Cards needs toggle for showing/hiding the score confidence bar. 
