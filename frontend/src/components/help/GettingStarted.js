@@ -1,4 +1,4 @@
-import { HelpLink, TabLink, Topic, Step, Note, Keys } from './parts';
+import { HelpLink, TabLink, Topic, Step, Note, Keys, useHelpMode } from './parts';
 
 const PAGES = [
   ['project', 'Project', <>Create or open a project. <b>Insights</b>: summary tiles, a map of your sites, recording effort and the species detected and confirmed. <b>Import</b>: scores, annotations and site metadata from files or other projects. Start model runs here (<b>New Model Run</b>).</>, 'project-page'],
@@ -10,6 +10,7 @@ const PAGES = [
 ];
 
 export function Overview() {
+  const inApp = useHelpMode() === 'app';
   return (
     <>
       <Topic id="overview" title="What Dipper does" summary="Run a bioacoustic classifier on your recordings, review what it found, and export results for analysis." defaultOpen>
@@ -25,7 +26,7 @@ export function Overview() {
             <div className="help-card" key={tab}>
               <h3>{name}</h3>
               <p>{text}</p>
-              <TabLink tab={tab}>Open {name}</TabLink> {topic && <>· <HelpLink to={topic}>Learn more</HelpLink></>}
+              {inApp && <><TabLink tab={tab}>Open {name}</TabLink> · </>}{topic && <HelpLink to={topic}>Learn more</HelpLink>}
             </div>
           ))}
         </div>

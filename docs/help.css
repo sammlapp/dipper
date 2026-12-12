@@ -1,0 +1,86 @@
+/* Help page: the app's Help tab (frontend/src/components/help/help.css) on the website's dark tokens. */
+:root {
+  --bg: #0f1117; --surface: #1a1d27; --surface2: #222636; --surface-secondary: #222636; --border: #2e3348;
+  --accent: #6b95cd; --accent2: #7ecba1; --text: #e8eaf0; --muted: #8892a4;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 16px; line-height: 1.6; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+[hidden] { display: none !important; }
+
+.site-bar { display: flex; align-items: center; gap: 22px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: #0d1a2e; font-size: 0.92rem; }
+.site-bar a:first-child { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; color: #8bafdc; margin-right: auto; }
+.site-bar img { height: 28px; }
+
+.help-tab { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; max-width: 1160px; margin: 0 auto; padding: 28px 24px 80px; font-size: 15px; line-height: 1.55; }
+.help-nav { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto; font-size: 13px; }
+.help-nav h4 { margin: 18px 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.help-nav div:first-child h4 { margin-top: 0; }
+.help-nav a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--text); }
+.help-nav a:hover { background: var(--surface2); text-decoration: none; }
+.help-main { min-width: 0; }
+.help-main h1 { margin: 0 0 6px; font-family: var(--font-display); font-size: 30px; }
+.help-lead { font-size: 16px; color: var(--muted); margin: 0 0 14px; max-width: 70ch; }
+
+.help-searchbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; margin: 0 0 8px; background: var(--bg); }
+.help-searching .help-searchbar { border-bottom: 2px solid var(--accent); }
+.help-search { flex: 1 1 280px; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.help-search-count { font-size: 12.5px; color: var(--muted); }
+.help-empty { color: var(--muted); padding: 20px 0; }
+.help-searching .help-steps { display: none; }
+.help-toolbar { display: flex; gap: 8px; margin: 0 0 14px; }
+.help-toolbar button { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--text); }
+.help-toolbar button:hover { background: var(--surface2); }
+
+.help-group { margin: 34px 0 0; scroll-margin-top: 64px; }
+.help-group > h2 { margin: 0 0 4px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.help-group > p { margin: 0 0 12px; color: var(--muted); }
+
+.help-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin: 12px 0 8px; }
+.help-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.help-card h3 { margin: 0 0 4px; font-size: 15px; }
+.help-card p { margin: 0 0 6px; font-size: 13.5px; color: var(--muted); }
+
+.help-topic { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; scroll-margin-top: 64px; }
+.help-topic > summary { cursor: pointer; padding: 11px 14px; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.help-topic > summary::-webkit-details-marker { display: none; }
+.help-topic > summary::before { content: '▸'; color: var(--muted); width: 12px; transition: transform .12s; }
+.help-topic[open] > summary::before { transform: rotate(90deg); }
+.help-topic-title { font-weight: 600; font-size: 15px; }
+.help-topic-summary { color: var(--muted); font-size: 13px; }
+.help-topic-body { padding: 2px 18px 16px 38px; }
+.help-topic-body h4 { margin: 18px 0 4px; font-size: 14px; }
+.help-topic-body h4[id] { scroll-margin-top: 64px; }
+.help-topic-body p { margin: 6px 0; }
+.help-topic-body ul, .help-topic-body ol { margin: 6px 0; padding-left: 22px; }
+.help-topic-body li { margin: 3px 0; }
+.help-topic .help-topic { background: var(--surface2); }
+
+.help-steps { list-style: none; padding: 0; margin: 10px 0; }
+.help-step { display: flex; gap: 12px; padding: 8px 0; }
+.help-step-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #0f1117; font-weight: 600; font-size: 12.5px; display: grid; place-items: center; margin-top: 1px; }
+.help-step-title { display: block; }
+
+.help-note { background: var(--surface2); border-left: 3px solid var(--accent2); border-radius: 6px; padding: 8px 12px; margin: 10px 0; font-size: 13.5px; }
+.help-tab code { background: var(--surface2); padding: 1px 5px; border-radius: 4px; font-size: .9em; }
+.help-tab pre { background: var(--surface2); padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 12.5px; margin: 8px 0; }
+.help-tab pre code { padding: 0; background: none; }
+.help-code-block { background: var(--surface2); padding: 8px 12px; border-radius: 6px; font-size: 13px; margin: 8px 0; }
+.help-tab kbd { display: inline-block; min-width: 1.5em; text-align: center; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface2); font-family: inherit; font-size: .85em; line-height: 1.5; }
+.help-keys { white-space: nowrap; }
+.help-table { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: 13.5px; }
+.help-table td, .help-table th { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; }
+.help-keycell { width: 190px; }
+.help-link { text-decoration: underline; text-underline-offset: 2px; }
+.help-highlight { background: rgba(107, 149, 205, .22) !important; transition: background .3s; }
+
+/* The histogram legend colors (the app defines --chip-* tokens) */
+:root { --chip-yes: #7ecba1; --chip-unc: #e0c26b; --chip-no: #e08a7a; }
+
+@media (max-width: 860px) {
+  .help-tab { grid-template-columns: 1fr; }
+  .help-nav { position: static; max-height: none; }
+}

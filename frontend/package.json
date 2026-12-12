@@ -15,7 +15,8 @@
     "tauri:dev:full": "concurrently \"uv run --project ../backend python ../backend/app.py --port 8000\" \"wait-on http://localhost:8000/health && tauri dev\"",
     "tauri:build": "npm run build && tauri build",
     "tauri:build:all": "npm run build:all && tauri build",
-    "version-bump": "node ../scripts/bump-version.js"
+    "version-bump": "node ../scripts/bump-version.js",
+    "build:help-site": "node scripts/build-help-site.js"
   },
   "dependencies": {
     "@emotion/react": "^11.11.0",
@@ -38,6 +39,7 @@
     "@tauri-apps/cli": "^2.9.4",
     "concurrently": "^8.2.0",
     "cross-env": "^7.0.3",
+    "sucrase": "^3.35.0",
     "wait-on": "^7.0.1"
   },
   "homepage": "./",

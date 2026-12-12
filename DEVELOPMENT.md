@@ -241,6 +241,10 @@ Component map and the review-task JSON schema are in [CLAUDE.md](CLAUDE.md) and 
 
 Edit the script in `backend/scripts/`. Scripts run in the ML environment, so changes apply immediately in development. Built apps bundle the scripts, so they need a PyInstaller rebuild.
 
+### Help page on the website
+
+`docs/help.html` mirrors the in-app Help tab and is generated from `frontend/src/components/help/`: after editing a help topic run `cd frontend && npm run build:help-site` and commit the result (`npm run build:help-site -- --check` verifies it is current). Search, expand/collapse and styling live in `docs/help.js` and `docs/help.css`.
+
 ### Add a tab or component
 
 Create the component in `frontend/src/components/`, import it in `App.js`, and add it to the tab list. Follow the UI conventions in [DESIGN.md](DESIGN.md).

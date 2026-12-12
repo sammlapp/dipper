@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 
 /**
  * Building blocks of the Help tab: expandable topics, links between topics and to the app's tabs,
@@ -22,11 +22,21 @@ export function goToTab(tabId) {
   window.dispatchEvent(new CustomEvent('changeTab', { detail: { tabId } }));
 }
 
+/**
+ * 'app' (default): links are buttons that act inside the running app. 'static': the help is rendered to a
+ * standalone page for the website (`frontend/scripts/build-help-site.js`), where topic links are anchors
+ * and links to the app's tabs are just the tab's name.
+ */
+export const HelpModeContext = createContext('app');
+export const useHelpMode = () => useContext(HelpModeContext);
+
 export function HelpLink({ to, children }) {
+  if (useHelpMode() === 'static') return <a className="help-link" href={`#${to}`}>{children}</a>;
   return <button type="button" className="help-link" onClick={() => goToHelp(to)}>{children}</button>;
 }
 
 export function TabLink({ tab, children }) {
+  if (useHelpMode() === 'static') return <b>{children}</b>;
   return <button type="button" className="help-link help-tab-link" onClick={() => goToTab(tab)}>{children} ↗</button>;
 }
 
