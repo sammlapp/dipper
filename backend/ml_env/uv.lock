@@ -851,7 +851,7 @@ requires-dist = [
     { name = "kagglehub" },
     { name = "opencv-python" },
     { name = "opensoundscape", specifier = "==0.13.5" },
-    { name = "perch-hoplite", url = "https://github.com/sammlapp/perch-hoplite/archive/e062ee5fa808962e99465534e6f524fac42b8b2e.tar.gz" },
+    { name = "perch-hoplite", url = "https://github.com/sammlapp/perch-hoplite/archive/81df943e6e1ffe4faa828aa3d41f5d79c179f234.tar.gz" },
     { name = "psutil", specifier = ">=5.8.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "setuptools", specifier = "<82.0.0" },
@@ -2825,7 +2825,7 @@ wheels = [
 [[package]]
 name = "perch-hoplite"
 version = "1.0.4"
-source = { url = "https://github.com/sammlapp/perch-hoplite/archive/e062ee5fa808962e99465534e6f524fac42b8b2e.tar.gz" }
+source = { url = "https://github.com/sammlapp/perch-hoplite/archive/81df943e6e1ffe4faa828aa3d41f5d79c179f234.tar.gz" }
 dependencies = [
     { name = "absl-py" },
     { name = "etils", extra = ["epath"] },
@@ -2841,7 +2841,7 @@ dependencies = [
     { name = "scipy" },
     { name = "usearch" },
 ]
-sdist = { hash = "sha256:d9fa1e73a26c78b0f84b66e862fcf40f8289658e74fe1ff48e96459e9d82fbc7" }
+sdist = { hash = "sha256:53eb5a3cf37a59086b2bbf0d47e0d1a193027b6012ab84d77be9981db9bb7e29" }
 
 [package.metadata]
 requires-dist = [

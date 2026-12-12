@@ -62,7 +62,7 @@ dependencies = [
     # Project database (ParquetScoresDB): ML scores, detections and annotations.
     # Pinned to a commit as a GitHub archive (not a git source) so installing does not need git.
     # Its heavy base dependencies are removed in [tool.uv] override-dependencies below.
-    "perch-hoplite @ https://github.com/sammlapp/perch-hoplite/archive/e062ee5fa808962e99465534e6f524fac42b8b2e.tar.gz",
+    "perch-hoplite @ https://github.com/sammlapp/perch-hoplite/archive/81df943e6e1ffe4faa828aa3d41f5d79c179f234.tar.gz",
     "duckdb>=1.0,<2.0",
     "pyarrow>=17.0",
 

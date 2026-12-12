@@ -113,6 +113,8 @@ BEST_CLIPS = 5  # best clips offered per species (at most one per deployment)
 # Site metadata column types (as site_metadata infers them) <-> database types and Python types
 SQL_TO_METADATA_TYPE = {"INTEGER": "integer", "BIGINT": "integer", "DOUBLE": "number", "VARCHAR": "text"}
 METADATA_TYPE_OF_PYTHON = {int: "integer", float: "number", str: "text"}
+# what a site metadata import does with values the project already holds
+SITE_METADATA_OVERLAP_CHOICES = ("overwrite", "skip")
 
 
 def _clip_window(clip):
@@ -762,23 +764,14 @@ class Project:
         names = [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
         return site_metadata.match_deployments(table, name_column, names)
 
-    def import_site_metadata(self, csv_path, name_column, latitude_column, longitude_column, columns, create_missing):
-        """Store a site metadata CSV in the deployments table, matching rows by deployment name.
+    def _site_metadata_values(self, table, name_column, latitude_column, longitude_column, columns):
+        """Validate the import choices and read the values to store.
 
-        `latitude_column` / `longitude_column` (either may be None) fill the deployments'
-        coordinates; `columns` are further columns to keep, each stored under a database
-        column name from `site_metadata.database_column_name`. These columns can then be used
-        to group deployments in annotation tasks. Rows of deployments that are not in the
-        project are added as new deployments (without recordings) if `create_missing`, else
-        ignored. Empty cells clear the stored value.
+        Returns ({database column: values in table row order}, {new database column: python
+        type}); coordinates are stored as `latitude` / `longitude`, the other `columns` under
+        their `site_metadata.database_column_name`.
         """
-        table = site_metadata.read_table(csv_path)
-        names = [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
-        matches = site_metadata.match_deployments(table, name_column, names)
-        if not matches["matched"] and not (create_missing and matches["file_only"]):
-            raise ProjectError("None of the file's deployment names match a deployment in the project")
-
-        values = {}  # database column -> list of values in table row order
+        values = {}
         for label, column in (("latitude", latitude_column), ("longitude", longitude_column)):
             if column is None:
                 continue
@@ -804,6 +797,64 @@ class Project:
                     f"Column '{column}' holds {kind} values but the project's '{db_name}' holds {existing[db_name]} values"
                 )
             new_types[db_name] = python_type
+        return values, new_types
+
+    def site_metadata_overlap(self, csv_path, name_column, latitude_column, longitude_column, columns):
+        """How much of what the import would store is already stored for the matched deployments.
+
+        Returns {existing, changed, columns}: `existing` counts the values (deployment x column)
+        the project already holds in the imported columns, `changed` those the file gives
+        differently (or leaves empty), and `columns` lists the same per column as
+        [{name, existing, changed}] (columns without stored values are left out).
+        """
+        table = site_metadata.read_table(csv_path)
+        values, _ = self._site_metadata_values(table, name_column, latitude_column, longitude_column, columns)
+        label_of = {site_metadata.database_column_name(c): c for c in columns}
+        label_of.update({"latitude": "latitude", "longitude": "longitude"})
+        stored = {"latitude", "longitude"} | {c["name"] for c in self.site_columns()}
+        compared = [c for c in values if c in stored]
+        row_of = {name: i for i, name in enumerate(site_metadata.cells(table, name_column))}
+        per_column = {c: {"name": label_of[c], "existing": 0, "changed": 0} for c in compared}
+        if compared:
+            selected = ", ".join(quote_sql_identifier(c) for c in compared)
+            for name, *current in self.db.db.execute(f"SELECT name, {selected} FROM deployments").fetchall():
+                if name not in row_of:
+                    continue
+                for column, old in zip(compared, current):
+                    if old is None:
+                        continue
+                    per_column[column]["existing"] += 1
+                    if values[column][row_of[name]] != old:
+                        per_column[column]["changed"] += 1
+        counted = [c for c in per_column.values() if c["existing"] > 0]
+        return {
+            "existing": sum(c["existing"] for c in counted),
+            "changed": sum(c["changed"] for c in counted),
+            "columns": counted,
+        }
+
+    def import_site_metadata(
+        self, csv_path, name_column, latitude_column, longitude_column, columns, create_missing, on_overlap
+    ):
+        """Store a site metadata CSV in the deployments table, matching rows by deployment name.
+
+        `latitude_column` / `longitude_column` (either may be None) fill the deployments'
+        coordinates; `columns` are further columns to keep, each stored under a database
+        column name from `site_metadata.database_column_name`. These columns can then be used
+        to group deployments in annotation tasks. Rows of deployments that are not in the
+        project are added as new deployments (without recordings) if `create_missing`, else
+        ignored. `on_overlap` says what happens to values the project already holds (see
+        `site_metadata_overlap`): "overwrite" replaces them with the file's values (an empty
+        cell clears the stored value), "skip" keeps them and only fills the empty ones.
+        """
+        if on_overlap not in SITE_METADATA_OVERLAP_CHOICES:
+            raise ProjectError(f"on_overlap must be one of {SITE_METADATA_OVERLAP_CHOICES}")
+        table = site_metadata.read_table(csv_path)
+        names = [row[0] for row in self.db.db.execute("SELECT name FROM deployments").fetchall()]
+        matches = site_metadata.match_deployments(table, name_column, names)
+        if not matches["matched"] and not (create_missing and matches["file_only"]):
+            raise ProjectError("None of the file's deployment names match a deployment in the project")
+        values, new_types = self._site_metadata_values(table, name_column, latitude_column, longitude_column, columns)
 
         for db_name, python_type in new_types.items():
             self.db.add_extra_table_column("deployments", db_name, python_type)
@@ -813,10 +864,13 @@ class Project:
             for deployment in matches["file_only"]:
                 self._deployment_id(deployment)
             matched |= set(matches["file_only"])
+        if on_overlap == "overwrite":
+            assignments = ", ".join(f"{quote_sql_identifier(c)} = ?" for c in values)
+        else:
+            assignments = ", ".join(f"{quote_sql_identifier(c)} = COALESCE({quote_sql_identifier(c)}, ?)" for c in values)
         for i, deployment in enumerate(name_values):
             if deployment not in matched:
                 continue
-            assignments = ", ".join(f"{quote_sql_identifier(c)} = ?" for c in values)
             if assignments:
                 self.db.db.execute(
                     f"UPDATE deployments SET {assignments} WHERE name = ?",
@@ -1568,11 +1622,10 @@ class Project:
 
     def _deployment_id(self, name, latitude=None, longitude=None):
         """Id of the deployment `name`, added (with these coordinates) if it is new. An existing
-        deployment is left as it is: hoplite's insert_deployment would overwrite its coordinates."""
-        row = self.db.db.execute("SELECT id FROM deployments WHERE name = ?", [name]).fetchone()
-        if row is not None:
-            return row[0]
-        return self.db.insert_deployment(name=name, project=DB_PROJECT_NAME, latitude=latitude, longitude=longitude)
+        deployment is left as it is."""
+        return self.db.insert_deployment(
+            name=name, project=DB_PROJECT_NAME, latitude=latitude, longitude=longitude, handle_duplicates="skip"
+        )
 
     # ------------------------------------------------------------------ importing scores and annotations
     def describe_score_source(self, request):

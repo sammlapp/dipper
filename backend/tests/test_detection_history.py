@@ -94,7 +94,7 @@ class DetectionHistoryTest(unittest.TestCase):
     def test_no_dates_gives_one_column_and_site_metadata_follows_deployments(self):
         csv = self.tmp / "sites.csv"
         csv.write_text("Site,Lat,Lon,Habitat\nsite1,45.5,-120.1,forest\nsite2,45.6,-120.2,bog\n")
-        self.project.import_site_metadata(csv, "Site", "Lat", "Lon", ["Habitat"], False)
+        self.project.import_site_metadata(csv, "Site", "Lat", "Lon", ["Habitat"], False, "overwrite")
         path, clips = self.make_task(date_bins=None)
         self.label(clips[0], "yes")
         out = self.tmp / "out"
@@ -110,7 +110,7 @@ class DetectionHistoryTest(unittest.TestCase):
     def test_sites_from_a_site_metadata_column_have_no_metadata_table(self):
         csv = self.tmp / "sites.csv"
         csv.write_text("Site,Lat,Lon,Habitat\nsite1,45.5,-120.1,forest\nsite2,45.6,-120.2,forest\n")
-        self.project.import_site_metadata(csv, "Site", "Lat", "Lon", ["Habitat"], False)
+        self.project.import_site_metadata(csv, "Site", "Lat", "Lon", ["Habitat"], False, "overwrite")
         path, clips = self.make_task(by_deployment=False, site_field="habitat")
         self.label(clips[0], "yes")
         summary = self.project.detection_history_summary(path)

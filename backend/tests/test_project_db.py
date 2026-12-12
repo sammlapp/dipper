@@ -308,7 +308,7 @@ class ProjectTest(unittest.TestCase):
         with self.assertRaises(Exception):
             self.project.preview_site_metadata(csv, "Habitat Type")  # not unique
 
-        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"], False)
+        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"], False, "overwrite")
         self.assertEqual((result["updated"], result["ignored"]), (2, 1))
         self.assertEqual([c["name"] for c in self.project.site_columns()], ["habitat_type", "elev"])
         rows = self.project.db.db.execute(
@@ -316,7 +316,7 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(rows, [("site1", 45.5, "forest", 100), ("site2", 45.6, "forest", 250), ("site3", None, None, None)])
 
         # creating the file's unmatched deployments
-        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"], True)
+        result = self.project.import_site_metadata(csv, "Site ID", "Lat", "Lon", ["Habitat Type", "Elev"], True, "overwrite")
         self.assertEqual((result["updated"], result["created"], result["ignored"]), (2, 1, 0))
         self.assertEqual(
             self.project.db.db.execute("SELECT latitude, habitat_type FROM deployments WHERE name = 'other'").fetchone(),
@@ -405,12 +405,44 @@ class ProjectTest(unittest.TestCase):
             {"name": "a", "total": 2, "yes": 1, "no": 0, "uncertain": 0},
             {"name": "b", "total": 1, "yes": 0, "no": 1, "uncertain": 0}])
 
+    def test_site_metadata_overlap_and_choice(self):
+        self.ingest("site1", ["/aud/site1/A.wav"])
+        self.ingest("site2", ["/aud/site2/B.wav"], seed=5)
+        first = self.tmp / "first.csv"
+        first.write_text("name,Lat,Lon,Habitat\nsite1,45.5,-122.1,forest\nsite2,,,\n")
+        self.project.import_site_metadata(first, "name", "Lat", "Lon", ["Habitat"], False, "overwrite")
+
+        again = self.tmp / "again.csv"
+        again.write_text("name,Lat,Lon,Habitat,Elev\nsite1,46.0,-122.1,marsh,100\nsite2,10,20,forest,200\n")
+        overlap = self.project.site_metadata_overlap(again, "name", "Lat", "Lon", ["Habitat", "Elev"])
+        self.assertEqual(overlap["existing"], 3)  # site1's latitude, longitude and habitat
+        self.assertEqual(overlap["changed"], 2)  # latitude and habitat differ, longitude is the same
+        self.assertEqual(
+            {c["name"]: (c["existing"], c["changed"]) for c in overlap["columns"]},
+            {"latitude": (1, 1), "longitude": (1, 0), "Habitat": (1, 1)})
+
+        with self.assertRaises(ProjectError):
+            self.project.import_site_metadata(again, "name", "Lat", "Lon", ["Habitat"], False, "ask")
+
+        def stored():
+            return self.project.db.db.execute(
+                "SELECT name, latitude, longitude, habitat FROM deployments ORDER BY name").fetchall()
+
+        self.project.import_site_metadata(again, "name", "Lat", "Lon", ["Habitat"], False, "skip")
+        self.assertEqual(stored(), [("site1", 45.5, -122.1, "forest"), ("site2", 10.0, 20.0, "forest")])
+
+        self.project.import_site_metadata(again, "name", "Lat", "Lon", ["Habitat"], False, "overwrite")
+        self.assertEqual(stored(), [("site1", 46.0, -122.1, "marsh"), ("site2", 10.0, 20.0, "forest")])
+
+        no_overlap = self.project.site_metadata_overlap(again, "name", None, None, ["Elev"])
+        self.assertEqual((no_overlap["existing"], no_overlap["columns"]), (0, []))
+
     def test_site_metadata_reserved_word_columns(self):
         self.ingest("site1", ["/aud/site1/A.wav"])
         self.ingest("site2", ["/aud/site2/B.wav"], seed=5)
         csv = self.tmp / "sites.csv"
         csv.write_text("name,Group,Order,Habitat\nsite1,north,1,forest\nsite2,south,2,marsh\n")
-        result = self.project.import_site_metadata(csv, "name", None, None, ["Group", "Order", "Habitat"], False)
+        result = self.project.import_site_metadata(csv, "name", None, None, ["Group", "Order", "Habitat"], False, "overwrite")
         self.assertEqual([c["name"] for c in result["columns"]], ["group", "order", "habitat"])
         created = self.project.create_annotation_task(self.make_spec(by_deployment=False, site_field="group"))
         loaded = self.project.load_task(created["task_path"], "u")
@@ -420,7 +452,7 @@ class ProjectTest(unittest.TestCase):
         self.ingest("site1", ["/aud/site1/A.wav"])
         csv = self.tmp / "sites.csv"
         csv.write_text("name,Group\nsite1,north\n")
-        self.project.import_site_metadata(csv, "name", None, None, ["Group"], False)
+        self.project.import_site_metadata(csv, "name", None, None, ["Group"], False, "overwrite")
         info = self.project.begin_ingest("site1")
         self.assertEqual(info["scored_files"], ["/aud/site1/A.wav"])
 

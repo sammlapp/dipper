@@ -44,6 +44,8 @@ function SiteMetadataImport({ isActive, onImported }) {
   const [keptColumns, setKeptColumns] = useState([]);
   const [match, setMatch] = useState(null);
   const [createMissing, setCreateMissing] = useState(false);
+  const [overlap, setOverlap] = useState(null); // values the project already holds in the chosen columns
+  const [onOverlap, setOnOverlap] = useState(null); // 'overwrite' | 'skip', chosen by the user
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -68,6 +70,29 @@ function SiteMetadataImport({ isActive, onImported }) {
     return () => { cancelled = true; };
   }, [file, csvPath, nameColumn]);
 
+  const roles = [nameColumn, latColumn, lonColumn];
+  const chosenKept = keptColumns.filter(name => !roles.includes(name));
+  const chosenKeptKey = chosenKept.join('\n');
+
+  // Report of the stored values the import would replace, whenever the chosen columns change
+  useEffect(() => {
+    setOverlap(null);
+    if (!match || (latColumn === NONE && lonColumn === NONE && chosenKept.length === 0)) return;
+    let cancelled = false;
+    request('/project/site-metadata/overlap', {
+      csv_path: csvPath,
+      name_column: nameColumn,
+      latitude_column: latColumn === NONE ? null : latColumn,
+      longitude_column: lonColumn === NONE ? null : lonColumn,
+      columns: chosenKept,
+    })
+      .then(data => { if (!cancelled) { setOverlap(data); setError(''); } })
+      .catch(err => { if (!cancelled) setError(err.message); });
+    return () => { cancelled = true; };
+    // chosenKept is keyed by chosenKeptKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match, csvPath, nameColumn, latColumn, lonColumn, chosenKeptKey]);
+
   const chooseFile = async () => {
     try {
       const files = await selectCSVFiles();
@@ -80,6 +105,7 @@ function SiteMetadataImport({ isActive, onImported }) {
       setLonColumn(NONE);
       setKeptColumns([]);
       setCreateMissing(false);
+      setOnOverlap(null);
       setResult(null);
       setError('');
     } catch (err) {
@@ -88,9 +114,7 @@ function SiteMetadataImport({ isActive, onImported }) {
   };
 
   const columnType = (name) => file.columns.find(c => c.name === name).type;
-  const roles = [nameColumn, latColumn, lonColumn];
   const otherColumns = file ? file.columns.filter(c => !roles.includes(c.name)) : [];
-  const chosenKept = keptColumns.filter(name => !roles.includes(name));
   const numericOptions = file ? file.columns.filter(c => c.type !== 'text') : [];
 
   const doImport = async () => {
@@ -104,6 +128,8 @@ function SiteMetadataImport({ isActive, onImported }) {
         longitude_column: lonColumn === NONE ? null : lonColumn,
         columns: chosenKept,
         create_missing: createMissing,
+        // with nothing stored yet, the choice has no effect
+        on_overlap: hasOverlap ? onOverlap : 'overwrite',
       });
       setResult(data);
       setImported(data.columns);
@@ -116,9 +142,11 @@ function SiteMetadataImport({ isActive, onImported }) {
     }
   };
 
+  const hasOverlap = overlap !== null && overlap.existing > 0;
   const nImported = match ? match.matched.length + (createMissing ? match.file_only.length : 0) : 0;
   const canImport = file && match && nImported > 0 && !busy
-    && (latColumn !== NONE || lonColumn !== NONE || chosenKept.length > 0);
+    && (latColumn !== NONE || lonColumn !== NONE || chosenKept.length > 0)
+    && (hasOverlap ? onOverlap !== null : overlap !== null);
 
   return (
     <div>
@@ -207,6 +235,25 @@ function SiteMetadataImport({ isActive, onImported }) {
                   </label>
                 ))}
               </div>
+
+              {hasOverlap && (
+                <div>
+                  <label style={{ fontWeight: 600 }}>Values the project already has</label>
+                  <div>
+                    The project already holds <strong>{overlap.existing}</strong> of the values in the columns you chose
+                    ({overlap.columns.map(c => `${c.name}: ${c.existing}`).join(', ')});
+                    {' '}<strong>{overlap.changed}</strong> of them differ from the file{overlap.changed === 1 ? '' : ' (or the file leaves them empty)'}.
+                  </div>
+                  <label style={{ display: 'block', fontWeight: 'normal', marginTop: 4 }}>
+                    <input type="radio" name="on-overlap" checked={onOverlap === 'overwrite'} onChange={() => setOnOverlap('overwrite')} />
+                    {' '}Overwrite them with the file's values (an empty cell in the file clears the stored value)
+                  </label>
+                  <label style={{ display: 'block', fontWeight: 'normal' }}>
+                    <input type="radio" name="on-overlap" checked={onOverlap === 'skip'} onChange={() => setOnOverlap('skip')} />
+                    {' '}Keep the stored values and only fill in the ones that are empty
+                  </label>
+                </div>
+              )}
 
               <div>
                 <button className="button-primary" onClick={doImport} disabled={!canImport}>

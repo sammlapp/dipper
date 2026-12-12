@@ -66,6 +66,7 @@ class ProjectApi:
         router.add_get("/project/site-metadata", self.site_metadata_columns)
         router.add_post("/project/site-metadata/read", self.read_site_metadata)
         router.add_post("/project/site-metadata/preview", self.preview_site_metadata)
+        router.add_post("/project/site-metadata/overlap", self.site_metadata_overlap)
         router.add_post("/project/site-metadata/import", self.import_site_metadata)
         router.add_post("/project/deployment-preview", self.deployment_preview)
         router.add_post("/files/time-filter-preview", self.time_filter_preview)
@@ -189,6 +190,17 @@ class ProjectApi:
         )
 
     @handle_errors
+    async def site_metadata_overlap(self, request):
+        project = self._require_project()
+        body = await request.json()
+        return web.json_response(
+            await project.run(
+                project.site_metadata_overlap,
+                body["csv_path"], body["name_column"], body["latitude_column"], body["longitude_column"], body["columns"],
+            )
+        )
+
+    @handle_errors
     async def import_site_metadata(self, request):
         project = self._require_project()
         body = await request.json()
@@ -196,7 +208,7 @@ class ProjectApi:
             await project.run(
                 project.import_site_metadata,
                 body["csv_path"], body["name_column"], body["latitude_column"],
-                body["longitude_column"], body["columns"], body["create_missing"],
+                body["longitude_column"], body["columns"], body["create_missing"], body["on_overlap"],
             )
         )
 
