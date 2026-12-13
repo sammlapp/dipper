@@ -5,7 +5,7 @@ Dipper is a desktop application for finding and labeling animal sounds in audio 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22801983.svg)](https://doi.org/10.5281/zenodo.22801983)
 
 Suggested citation:
-> Lapp, Sam, and Kitzes, Justin, 2026. Dipper version 0.2.3. DOI: 10.5281/zenodo.22801983
+> Lapp, Sam, and Kitzes, Justin, 2026. Dipper version 0.4.1. DOI: 10.5281/zenodo.22801983
 
 ![Reviewing audio clips in Dipper](docs/img/grid_mode_screenshot.png)
 
