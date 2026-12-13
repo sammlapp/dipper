@@ -183,7 +183,7 @@ def open_project_db(folder):
     config_path = folder / PROJECT_FILENAME
     if not config_path.exists():
         raise ImportRequestError(f"{folder} is not a Dipper project (no {PROJECT_FILENAME})")
-    with open(config_path) as f:
+    with open(config_path, encoding="utf-8") as f:
         classes = list(json.load(f)["class_labels"])
     try:
         con = duckdb.connect(str(folder.joinpath(*SOURCE_DB_PATH)), read_only=True)
@@ -207,7 +207,7 @@ def read_source_tasks(folder, task_version):
     """(task dicts, problems) of the annotation tasks in a project folder."""
     tasks, problems = [], []
     for path in sorted((Path(folder) / SOURCE_TASKS_DIR).glob("*.json")):
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             task = json.load(f)
         if task["version"] != task_version:
             problems.append(f"The annotation task {path.name} has version {task['version']} (expected {task_version})")

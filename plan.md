@@ -17,6 +17,8 @@ When running SED model inference across audio, need to record file-completion an
 
 when reviewing exported task, there's no focus mode available. need it to see the included audio context that was exported. 
 
+Progress bar should be completed bins rather than completed clips, if task-species combo has bins (same for annotation task progress)
+
 track accumulated review effort for a project (perhaps time from first annotation to last annotation while on review tab with a no-activity timeout? hard to know when reviewer is actively reviewing)
 
 add 'tags' feature so that user can place arbitrary additional labels on an annotation, beyond just the project class list. Tags are added from focus view or soundscape annotation in the label panel (lower right). Add tags to the 'filtering' options in review panel (Review all annotations -> filter to tag will show all annotations given a certain tag). Also add a summary of tags and their counts 
@@ -245,14 +247,22 @@ prune model heads to project classes to reduce computational load
 - > add "load config" button on task panels in task queue (opens new task creation panel in the relevant tab with config settings from the job)
 - > allow easy export to csv
 
-Allow modifying review settings for a review task? 
+
+Review task should show/describe its settings when expanded. 
 
 Exporting of annotations for sharing to Dipper, Raven, other platforms
 
 Importing detections and/or labels from hawkears, Raven, BirdNET GUI, Raven Workbench??
 
+
+
 ## Reports
 Not yet started
+Overview: sites, temporal audio coverage, focal species
+Focal species: # sites detected, occupancy, temporal patterns
+Maps
+Confirmed Species List
+
 
 ## Other
 

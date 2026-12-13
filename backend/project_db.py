@@ -279,7 +279,7 @@ def _safe_filename(name):
 def _write_json(path, data):
     """Write JSON atomically (temp file + rename)."""
     tmp = Path(str(path) + ".tmp")
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     os.replace(tmp, path)
 
@@ -368,7 +368,7 @@ class Project:
         path = cls.config_path(folder)
         if not path.exists():
             raise ProjectError(f"{folder} is not a Dipper project (no {PROJECT_FILENAME})")
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             config = json.load(f)
         if config["version"] != PROJECT_FORMAT_VERSION:
             raise ProjectError(
@@ -1185,7 +1185,7 @@ class Project:
         return _regular_date_bins(unit, first, last)
 
     def _read_task(self, task_path):
-        with open(task_path) as f:
+        with open(task_path, encoding="utf-8") as f:
             task = json.load(f)
         if task["version"] != TASK_FORMAT_VERSION:
             raise ProjectError(

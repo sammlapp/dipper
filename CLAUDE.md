@@ -12,6 +12,8 @@ No dumb hard-coded fallbacks! These make things harder rather than easier to mai
 
 Do NOT confuse the "backend", which builds a pyinstaller executable for [app.py](http://app.py), with the python ml environment, which is a uv-managed environment (defined by `backend/ml_env/pyproject.toml` + `uv.lock`) used by python scripts for background machine learning processes.
 
+Always pass `encoding="utf-8"` to text-mode `open()`, `Path.read_text()` / `write_text()` and to `subprocess` calls that use `text=True`. Python's default on Windows is the locale code page (cp1252), so a file with non-ASCII text (e.g. accented species names in the GeoModel `labels.txt`) fails there with `'charmap' codec can't decode byte ...` while working on macOS/Linux. (`pd.read_csv` / `to_csv` already default to UTF-8; ML subprocesses also get `PYTHONUTF8=1` from `env_python_subprocess_env()`.)
+
 No hacky workarounds. This is a production-level codebase built for stability, easy of maintenance, and a modular design for future improvements and extensions.
 
 ## Project Overview

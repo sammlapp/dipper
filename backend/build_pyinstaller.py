@@ -31,6 +31,7 @@ def run_command(command, cwd=None, description=None):
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
         )
         return result
     except subprocess.CalledProcessError as e:

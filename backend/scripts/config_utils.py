@@ -6,7 +6,7 @@ def load_config_file(config_path, logger=None):
     try:
         import yaml
 
-        with open(config_path, "r") as f:
+        with open(config_path, "r", encoding="utf-8") as f:
             if config_path.endswith(".yml") or config_path.endswith(".yaml"):
                 config = yaml.safe_load(f)
             else:
@@ -14,7 +14,7 @@ def load_config_file(config_path, logger=None):
         return config
     except ImportError:
         # Fallback to JSON if yaml not available
-        with open(config_path, "r") as f:
+        with open(config_path, "r", encoding="utf-8") as f:
             config = json.load(f)
         return config
     except Exception as e:

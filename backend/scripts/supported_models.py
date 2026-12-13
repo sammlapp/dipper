@@ -19,7 +19,7 @@ _FIELDS = ("class_col", "score_scale", "default_threshold", "name_types")
 
 
 def _load():
-    with open(_TABLE_PATH) as f:
+    with open(_TABLE_PATH, encoding="utf-8") as f:
         models = json.load(f)["models"]
     for name, entry in models.items():
         if set(entry) != set(_FIELDS):

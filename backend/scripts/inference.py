@@ -57,7 +57,7 @@ def update_status(
         status_data["metadata"] = metadata
 
     try:
-        with open(status_file, "w") as f:
+        with open(status_file, "w", encoding="utf-8") as f:
             json.dump(status_data, f, indent=2)
         logger.info(f"Updated status: {status_data}")
     except Exception as e:
@@ -596,7 +596,7 @@ def main():
         job_dir = Path(config_data["job_folder"])
         config_save_path = job_dir / "inference_config.json"
         Path(config_save_path).parent.mkdir(parents=True, exist_ok=True)
-        with open(config_save_path, "w") as f:
+        with open(config_save_path, "w", encoding="utf-8") as f:
             json.dump(config_data, f, indent=4)
 
         # Run on a small subset of data if specified

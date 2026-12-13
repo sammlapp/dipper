@@ -25,7 +25,7 @@ def count_file_rows(file_path):
             # For CSV files, count lines
             df_sample = pd.read_csv(file_path, nrows=1)
             # Count total lines in file (subtract 1 for header)
-            with open(file_path, "r") as f:
+            with open(file_path, "r", encoding="utf-8") as f:
                 total_lines = sum(1 for _ in f) - 1
             return total_lines
     except Exception:

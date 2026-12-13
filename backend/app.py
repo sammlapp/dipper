@@ -247,7 +247,7 @@ def get_last_error_from_log(log_file_path, max_lines=10):
 def save_inference_config(config_data, output_path):
     """Save inference configuration to JSON file"""
     try:
-        with open(output_path, "w") as f:
+        with open(output_path, "w", encoding="utf-8") as f:
             json.dump(config_data, f, indent=2)
         return {"status": "success", "config_path": output_path}
     except Exception as e:
@@ -257,7 +257,7 @@ def save_inference_config(config_data, output_path):
 def load_inference_config(config_path):
     """Load inference configuration from JSON file"""
     try:
-        with open(config_path, "r") as f:
+        with open(config_path, "r", encoding="utf-8") as f:
             config = json.load(f)
         return {"status": "success", "config": config}
     except Exception as e:
@@ -413,6 +413,7 @@ def query_nvidia_gpus():
         [nvidia_smi, "--query-gpu=name,driver_version", "--format=csv,noheader"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=30,
     )
     if result.returncode != 0:
@@ -565,6 +566,7 @@ def probe_torch_runtime(python_path):
         [python_path, "-c", TORCH_PROBE_SCRIPT],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=180,
         env=env_python_subprocess_env(),
     )
@@ -763,7 +765,7 @@ def _lock_hash():
 
 def _read_text(path):
     try:
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             return f.read().strip()
     except FileNotFoundError:
         return None
@@ -771,7 +773,7 @@ def _read_text(path):
 
 def _write_text(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(text)
 
 
@@ -788,7 +790,10 @@ def env_python_subprocess_env():
     Inherits the current environment minus variables that would point the
     interpreter at a different Python installation.
     """
-    return {k: v for k, v in os.environ.items() if k not in _PYTHON_ENV_VARS}
+    env = {k: v for k, v in os.environ.items() if k not in _PYTHON_ENV_VARS}
+    # UTF-8 text I/O and stdio in the child, whatever the Windows code page (cp1252) is
+    env["PYTHONUTF8"] = "1"
+    return env
 
 
 def _env_python_path(env_path):
@@ -834,6 +839,7 @@ def check_environment(env_path):
             [python_path, "--version"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             env=env_python_subprocess_env(),
         )
         if result.returncode != 0:
@@ -1211,7 +1217,7 @@ def start_inference_process(job_id, config_path, env_python_path, backend_url):
         try:
             import json
 
-            with open(config_path, "r") as f:
+            with open(config_path, "r", encoding="utf-8") as f:
                 config_data = json.load(f)
                 log_file_path = config_data.get("log_file_path")
                 job_folder = config_data.get("job_folder")
@@ -1241,7 +1247,7 @@ def start_inference_process(job_id, config_path, env_python_path, backend_url):
             os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
             # Open log file for writing or appending (append if resuming existing task)
             file_mode = "a" if os.path.exists(log_file_path) else "w"
-            log_file = open(log_file_path, file_mode)
+            log_file = open(log_file_path, file_mode, encoding="utf-8")
             stdout_target = log_file
             stderr_target = (
                 subprocess.STDOUT
@@ -1257,6 +1263,7 @@ def start_inference_process(job_id, config_path, env_python_path, backend_url):
             stdout=stdout_target,
             stderr=stderr_target,
             text=True,
+            encoding="utf-8",
             cwd=os.path.dirname(os.path.abspath(__file__)),
             env=env_python_subprocess_env(),
         )
@@ -1303,7 +1310,7 @@ def check_inference_status(process, job_info=None):
                 )
                 if os.path.exists(status_file):
                     try:
-                        with open(status_file, "r") as f:
+                        with open(status_file, "r", encoding="utf-8") as f:
                             status_data = json.load(f)
                             logger.debug(
                                 f"[check_inference_status] Read status file data: {status_data}"
@@ -1420,7 +1427,7 @@ def start_training_process(job_id, config_path, env_python_path):
         try:
             import json
 
-            with open(config_path, "r") as f:
+            with open(config_path, "r", encoding="utf-8") as f:
                 config_data = json.load(f)
                 log_file_path = config_data.get("log_file_path")
                 job_folder = config_data.get("job_folder")
@@ -1443,7 +1450,7 @@ def start_training_process(job_id, config_path, env_python_path):
             os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
             # Open log file for writing or appending (append if resuming existing task)
             file_mode = "a" if os.path.exists(log_file_path) else "w"
-            log_file = open(log_file_path, file_mode)
+            log_file = open(log_file_path, file_mode, encoding="utf-8")
             stdout_target = log_file
             stderr_target = (
                 subprocess.STDOUT
@@ -1459,6 +1466,7 @@ def start_training_process(job_id, config_path, env_python_path):
             stdout=stdout_target,
             stderr=stderr_target,
             text=True,
+            encoding="utf-8",
             cwd=os.path.dirname(os.path.abspath(__file__)),
             env=env_python_subprocess_env(),
         )
@@ -1505,7 +1513,7 @@ def check_training_status(process, job_info=None):
                 status_file = os.path.join(job_info["job_folder"], ".status")
                 if os.path.exists(status_file):
                     try:
-                        with open(status_file, "r") as f:
+                        with open(status_file, "r", encoding="utf-8") as f:
                             status_data = json.load(f)
                             # Merge status file data into response
                             if "stage" in status_data:
@@ -2275,6 +2283,7 @@ class DipperServer:
                     [env_result["python_path"], script, data["model_path"], data["model_source"]],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
                     cwd=os.path.dirname(script),
                     env=env_python_subprocess_env(),
                 ),
@@ -2825,7 +2834,7 @@ class DipperServer:
 
             # The script posts its scores to whichever project is open in this backend, so it
             # must be the job's project
-            with open(config_path) as f:
+            with open(config_path, encoding="utf-8") as f:
                 job_project_folder = json.load(f)["project_folder"]
             open_project = self.project_api.project
             if open_project is None or os.path.realpath(open_project.folder) != os.path.realpath(job_project_folder):
@@ -3728,6 +3737,7 @@ print(json.dumps(result))
             input=json.dumps(kwargs),
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=600,
             env=env_python_subprocess_env(),
         )
@@ -3805,13 +3815,14 @@ print(json.dumps(result))
         env = env_python_subprocess_env()
         env["PYTHONUNBUFFERED"] = "1"  # disable Python stdout buffering
         env["TF_CPP_MIN_LOG_LEVEL"] = "3"  # suppress TF C++ logs to stdout
-        with open(log_path, "w") as log_fh:
+        with open(log_path, "w", encoding="utf-8") as log_fh:
             proc = subprocess.Popen(
                 [python, str(self.songspace_worker_script)],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log_fh,
                 text=True,
+                encoding="utf-8",
                 bufsize=1,  # line-buffered
                 env=env,
             )
@@ -3867,7 +3878,7 @@ print(json.dumps(result))
                     # Worker died — read last lines from log file for context
                     tail = ""
                     try:
-                        with open(log_path) as f:
+                        with open(log_path, encoding="utf-8") as f:
                             tail = "".join(f.readlines()[-30:])
                     except Exception:
                         pass
@@ -4141,7 +4152,7 @@ def main():
     config = {}
     if args.config:
         try:
-            with open(args.config, "r") as f:
+            with open(args.config, "r", encoding="utf-8") as f:
                 config = yaml.safe_load(f)
             logger.info(f"Loaded config file: {args.config}")
         except Exception as e:

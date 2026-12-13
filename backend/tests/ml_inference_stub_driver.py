@@ -30,7 +30,7 @@ class StubModel:
         return pd.DataFrame(scores, index=index, columns=self.classes)
 
 
-with open(sys.argv[1]) as f:
+with open(sys.argv[1], encoding="utf-8") as f:
     config = json.load(f)
 inference.run_classification(StubModel(), config["files"], config)
 print(f"model.predict calls: {StubModel.calls}")

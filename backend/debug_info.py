@@ -27,6 +27,7 @@ def _cpu_model():
             ["sysctl", "-n", "machdep.cpu.brand_string"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=True,
             timeout=10,
         ).stdout.strip()

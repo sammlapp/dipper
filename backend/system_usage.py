@@ -42,6 +42,7 @@ def _run_nvidia_smi(nvidia_smi, query_flag, fields):
         [nvidia_smi, f"--{query_flag}={fields}", "--format=csv,noheader,nounits"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=NVIDIA_SMI_TIMEOUT_S,
     )
     if result.returncode != 0:
@@ -109,6 +110,7 @@ def read_apple_gpu():
         ["ioreg", "-r", "-d", "1", "-w0", "-c", "AGXAccelerator"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=NVIDIA_SMI_TIMEOUT_S,
     )
     if result.returncode != 0:

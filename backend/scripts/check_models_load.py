@@ -38,7 +38,7 @@ def load_one(model_name):
 
 def main(model_names):
     if not model_names:
-        models = json.loads(SUPPORTED_MODELS.read_text())["models"]
+        models = json.loads(SUPPORTED_MODELS.read_text(encoding="utf-8"))["models"]
         model_names = [name for name in models if name not in DETECTORS]
     failed = []
     for name in model_names:
@@ -46,6 +46,7 @@ def main(model_names):
             [sys.executable, "-I", str(Path(__file__).resolve()), "--load-one", name],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             cwd=SCRIPTS,
             env={"PYTHONPATH": str(SCRIPTS)},
         )

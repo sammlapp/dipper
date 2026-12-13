@@ -54,7 +54,7 @@ def write_status(job_folder, status, stage=None, progress=None, message=None):
     if progress is not None:
         status_data["progress"] = progress
     try:
-        with open(status_file, "w") as f:
+        with open(status_file, "w", encoding="utf-8") as f:
             json.dump(status_data, f, indent=2)
     except Exception as e:
         logger.warning(f"Could not write status file: {e}")
@@ -325,7 +325,7 @@ def run_training(config):
             "config_output_path", str(out_dir / "training_config.json")
         )
         Path(config_save_path).parent.mkdir(parents=True, exist_ok=True)
-        with open(config_save_path, "w") as f:
+        with open(config_save_path, "w", encoding="utf-8") as f:
             json.dump(config, f, indent=4)
 
         write_status(
@@ -478,7 +478,7 @@ def run_training(config):
 
         # Log and save validation metrics
         logger.info(f"Final validation metrics: {metrics}")
-        with open(Path(out_dir) / "validation_metrics.json", "w") as f:
+        with open(Path(out_dir) / "validation_metrics.json", "w", encoding="utf-8") as f:
             json.dump(metrics, f, indent=4)
 
         # Output summary for the GUI

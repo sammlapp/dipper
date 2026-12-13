@@ -997,7 +997,7 @@ API = {
 
 def _write_status(path, **fields):
     tmp = Path(str(path) + ".tmp")
-    tmp.write_text(json.dumps({"timestamp": time.time(), **fields}))
+    tmp.write_text(json.dumps({"timestamp": time.time(), **fields}), encoding="utf-8")
     tmp.replace(path)
 
 

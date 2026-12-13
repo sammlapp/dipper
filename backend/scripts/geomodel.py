@@ -24,7 +24,7 @@ _CLASS_TABLES_DIR = os.path.join(_BASE, "data", "class_names")
 def load_labels(labels_path):
     """Load species labels (id, scientific name, common name; tab-separated) from labels.txt."""
     labels = []
-    with open(labels_path) as f:
+    with open(labels_path, encoding="utf-8") as f:
         for line in f:
             parts = line.strip().split("\t")
             labels.append({"id": parts[0], "sci": parts[1], "common": parts[2]})

@@ -168,7 +168,7 @@ def export_package(task, filenames, output_dir, padding, class_names, default_na
             "default_name_type": default_name_type,
         },
     }
-    with open(output_dir / TASK_FILENAME, "w") as f:
+    with open(output_dir / TASK_FILENAME, "w", encoding="utf-8") as f:
         json.dump(package_task, f, indent=2)
     return {
         "output_dir": str(output_dir),
@@ -184,7 +184,7 @@ def load_package(task_path):
     `task_path` is the package's task.json. Clip `file`s stay relative to the package folder.
     """
     task_path = Path(task_path)
-    with open(task_path) as f:
+    with open(task_path, encoding="utf-8") as f:
         task = json.load(f)
     if "export" not in task:
         raise PackageError(f"{task_path} is not an exported task package (no 'export' section)")
