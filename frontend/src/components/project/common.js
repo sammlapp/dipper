@@ -36,11 +36,10 @@ const TIP_GAP = 10;
 const TIP_MARGIN = 10;
 
 /**
- * Wraps a species' headshot: hovering shows its status card (what the Project page knows about it)
- * with the photo credit at the bottom. `summary` is a species_summary entry; `detectionThreshold`
- * is the score a clip needs to count as a detection.
+ * Wraps `children`: hovering shows a card with the species' headshot and name, `chip` and `lines` beside it
+ * and the photo credit at the bottom.
  */
-export function SpeciesHover({ summary, headshotUrl, detectionThreshold, children }) {
+export function SpeciesHoverCard({ name, headshotUrl, chip, lines, children }) {
   const displayName = useDisplayName();
   const [anchor, setAnchor] = useState(null); // {left, top, width}
   const credit = useHeadshotCredit(headshotUrl);
@@ -53,19 +52,29 @@ export function SpeciesHover({ summary, headshotUrl, detectionThreshold, childre
       {anchor && (
         <span className="pj-tip" style={{ left, bottom: window.innerHeight - anchor.top + TIP_GAP, '--ax': `${anchor.left + anchor.width / 2 - left}px` }}>
           <span className="pj-tip-main">
-            <SpeciesShot name={summary.name} headshotUrl={headshotUrl} untitled />
+            <SpeciesShot name={name} headshotUrl={headshotUrl} untitled />
             <span>
-              <b>{displayName(summary.name)}</b>
-              <span style={{ display: 'block', marginTop: 3 }}><StateChip state={summary.state} /></span>
-              <span className="pj-tip-m" style={{ display: 'block' }}>
-                <b style={{ fontSize: 12 }}>{summary.sites_confirmed}</b> of {summary.sites_detected} detected sites confirmed<br />
-                {summary.clips_above.toLocaleString()} clips ≥ {detectionThreshold}{summary.top_score !== null && ` · top score ${summary.top_score.toFixed(2)}`}
-              </span>
+              <b>{displayName(name)}</b>
+              <span style={{ display: 'block', marginTop: 3 }}>{chip}</span>
+              <span className="pj-tip-m" style={{ display: 'block' }}>{lines}</span>
             </span>
           </span>
           {credit && <span className="pj-tip-credit" style={{ display: 'block' }}>{credit}</span>}
         </span>
       )}
     </span>
+  );
+}
+
+/** A species' status card on the Project page. `summary` is a species_summary entry; `detectionThreshold` is the score a clip needs to count as a detection. */
+export function SpeciesHover({ summary, headshotUrl, detectionThreshold, children }) {
+  return (
+    <SpeciesHoverCard name={summary.name} headshotUrl={headshotUrl} chip={<StateChip state={summary.state} />}
+      lines={<>
+        <b style={{ fontSize: 12 }}>{summary.sites_confirmed}</b> of {summary.sites_detected} detected sites confirmed<br />
+        {summary.clips_above.toLocaleString()} clips ≥ {detectionThreshold}{summary.top_score !== null && ` · top score ${summary.top_score.toFixed(2)}`}
+      </>}>
+      {children}
+    </SpeciesHoverCard>
   );
 }

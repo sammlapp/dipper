@@ -169,6 +169,7 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null, on
   const activeAudioRef = useRef(null);
   const autoplayNext = useRef(false);
   const pendingActiveRef = useRef(null);
+  const requestedSpeciesRef = useRef(null); // species to start on after the requested task loads
   const toastTimer = useRef(null);
 
   const showToast = useCallback((message, durationMs = 2200) => {
@@ -370,7 +371,9 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null, on
 
   // Open the task requested from another tab (the Project tab's task list)
   useEffect(() => {
-    if (taskRequest && backendUrl) loadTask(taskRequest.path);
+    if (!taskRequest || !backendUrl) return;
+    requestedSpeciesRef.current = taskRequest.species;
+    loadTask(taskRequest.path);
   }, [taskRequest, backendUrl]);
 
   const loadCsv = async (csvPath, column) => {
@@ -602,7 +605,10 @@ function ReviewTab({ drawerOpen = false, isActive = true, taskRequest = null, on
   // Pick a starting bin whenever the current one doesn't exist (new task, or the filter removed it)
   useEffect(() => {
     if (!task || !binning || binning.bins.has(binKey(sel))) return;
-    const start = firstOpenSelection();
+    const requested = requestedSpeciesRef.current;
+    requestedSpeciesRef.current = null;
+    const cells = requested ? cellsOf(requested) : [];
+    const start = cells.find(cell => stateAt(cell.species, cell.site, cell.date) === 'open') || cells[0] || firstOpenSelection();
     if (start) { setSel(start); setPage(0); }
   }, [task, binning]);
 

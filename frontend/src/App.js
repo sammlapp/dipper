@@ -114,7 +114,7 @@ function App() {
   const [reviewPackage, setReviewPackage] = useState(null);
   const packageClassNames = usePackageClassNames(reviewPackage);
   const projectState = { ...openProjectState, classNames: reviewPackage && activeTab === 'review' ? packageClassNames : projectClassNames };
-  const [reviewTaskRequest, setReviewTaskRequest] = useState(null); // {path, ts}
+  const [reviewTaskRequest, setReviewTaskRequest] = useState(null); // {path, species, ts}
   const [soundscapeRequest, setSoundscapeRequest] = useState(null); // {recordingId, time, item, ts}
   const [taskClassRequest, setTaskClassRequest] = useState(null); // {classes, ts}
   const [currentTask, setCurrentTask] = useState(null);
@@ -217,8 +217,9 @@ function App() {
   };
 
   // Open an annotation task of the project in the Review tab
-  const handleOpenTask = (taskPath) => {
-    setReviewTaskRequest({ path: taskPath, ts: Date.now() });
+  // `species` (optional): the class to start on
+  const handleOpenTask = (taskPath, species = null) => {
+    setReviewTaskRequest({ path: taskPath, species, ts: Date.now() });
     setActiveTab('review');
   };
 

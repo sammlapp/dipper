@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
 import { renameTask, removeTask } from '../../utils/projectApi';
 import { ExportDialog, ImportAnnotationsDialog } from '../TaskPackageDialogs';
-import { LabelBar, SpeciesShot, StatusChip, Tile } from './common';
+import { LabelBar, SpeciesHoverCard, SpeciesShot, StatusChip, Tile } from './common';
 import { formatCount, formatDate } from '../../utils/format';
 import { useHeadshots } from '../../hooks/useHeadshots';
 
@@ -23,7 +23,7 @@ function Ring({ yes, no, uncertain, total }) {
   );
 }
 
-function SpeciesRings({ task, headshots }) {
+function SpeciesRings({ task, headshots, onOpenTask }) {
   const binsOf = task.bins?.by_species && Object.fromEntries(task.bins.by_species.map(b => [b.name, b]));
   return (
     <>
@@ -31,14 +31,26 @@ function SpeciesRings({ task, headshots }) {
         {task.species.map(s => {
           const annotated = s.yes + s.no + s.uncertain;
           const bins = binsOf?.[s.name];
-          const title = `${s.name}: ${s.yes} yes · ${s.no} no · ${s.uncertain} uncertain`
-            + (bins ? ` · bins: ${bins.present} present, ${bins.absent} absent${bins.unresolved ? `, ${bins.unresolved} need expert` : ''}` : '');
+          const lines = (
+            <>
+              <b style={{ fontSize: 12 }}>{formatCount(annotated)}</b> of {formatCount(s.total)} clips annotated in this task<br />
+              {s.yes} yes · {s.no} no · {s.uncertain} uncertain
+              {bins && <><br />bins: {bins.present} present, {bins.absent} absent{bins.unresolved ? `, ${bins.unresolved} need expert` : ''}</>}
+              <br />Click to review this species
+            </>
+          );
           return (
-            <div className="pj-ring" key={s.name} title={title}>
-              <div className="pj-ring-w"><Ring {...s} /><SpeciesShot name={s.name} headshotUrl={headshots[s.name]} /></div>
-              <div className="pj-ring-n">{s.name}</div>
-              <div className="pj-muted pj-mono" style={{ fontSize: 11 }}>{annotated === s.total ? '✓ ' : ''}{formatCount(annotated)} / {formatCount(s.total)}</div>
-            </div>
+            <SpeciesHoverCard key={s.name} name={s.name} headshotUrl={headshots[s.name]} lines={lines}
+              chip={<span className={`pj-chip ${annotated === s.total ? 'complete' : annotated ? 'in_progress' : 'unstarted'}`}>
+                {annotated === s.total ? 'Complete' : annotated ? 'In progress' : 'Unstarted'}</span>}>
+              <div className="pj-ring" role="button" tabIndex={0}
+                style={{ cursor: 'pointer' }} onClick={() => onOpenTask(task.path, s.name)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenTask(task.path, s.name); } }}>
+                <div className="pj-ring-w"><Ring {...s} /><SpeciesShot name={s.name} headshotUrl={headshots[s.name]} untitled /></div>
+                <div className="pj-ring-n">{s.name}</div>
+                <div className="pj-muted pj-mono" style={{ fontSize: 11 }}>{annotated === s.total ? '✓ ' : ''}{formatCount(annotated)} / {formatCount(s.total)}</div>
+              </div>
+            </SpeciesHoverCard>
           );
         })}
       </div>
@@ -136,7 +148,7 @@ function TaskRow({ task, open, onToggle, onOpenTask, onExport, onRemove, onRenam
             {bins && <><span>Bins complete</span><span>{formatCount(bins.complete)} / {formatCount(bins.total)}</span></>}
             {bins && <><span>Present / absent / need expert</span><span>{bins.present} / {bins.absent} / {bins.unresolved}</span></>}
           </div>
-          <SpeciesRings task={task} headshots={headshots} />
+          <SpeciesRings task={task} headshots={headshots} onOpenTask={onOpenTask} />
           <div style={{ marginTop: 12 }} className="pj-row">
             <button onClick={() => onOpenTask(task.path)}>Continue in Review</button>
           </div>
