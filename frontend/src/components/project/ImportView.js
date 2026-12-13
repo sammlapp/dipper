@@ -306,6 +306,7 @@ function AnnotationImport({ path, classes, userId, onImported }) {
   const [classColumn, setClassColumn] = useState(NO_COLUMN);
   const [userMode, setUserMode] = useState('me');
   const [userColumn, setUserColumn] = useState(NO_COLUMN);
+  const [userName, setUserName] = useState('');
   const [commentColumn, setCommentColumn] = useState(NO_COLUMN);
   const [lowColumn, setLowColumn] = useState(NO_COLUMN);
   const [highColumn, setHighColumn] = useState(NO_COLUMN);
@@ -327,7 +328,15 @@ function AnnotationImport({ path, classes, userId, onImported }) {
         if (cancelled) return;
         setInfo(described);
         setColumns(described.columns);
-        setLabelColumn(described.columns.includes('annotation') ? 'annotation' : NO_COLUMN);
+        const has = name => described.columns.includes(name);
+        setLabelColumn(has('annotation') ? 'annotation' : NO_COLUMN);
+        setClassMode(has('class') ? 'column' : 'fixed');
+        setClassColumn(has('class') ? 'class' : NO_COLUMN);
+        setUserMode(has('user_id') ? 'column' : 'me');
+        setUserColumn(has('user_id') ? 'user_id' : NO_COLUMN);
+        setCommentColumn(has('comment') ? 'comment' : NO_COLUMN);
+        setLowColumn(has('low_freq') ? 'low_freq' : NO_COLUMN);
+        setHighColumn(has('high_freq') ? 'high_freq' : NO_COLUMN);
       })
       .catch(err => { if (!cancelled) setFileError(err.message); });
     return () => { cancelled = true; };
@@ -337,20 +346,20 @@ function AnnotationImport({ path, classes, userId, onImported }) {
   const spec = useMemo(() => {
     if (!path || labelColumn === NO_COLUMN) return null;
     if (classMode === 'fixed' ? !className : classColumn === NO_COLUMN) return null;
-    if (userMode === 'me' ? !userId : userColumn === NO_COLUMN) return null;
+    if (userMode === 'me' ? !userId : userMode === 'name' ? !userName.trim() : userColumn === NO_COLUMN) return null;
     if (createMissing && deploymentMode === 'name' && !deploymentName) return null;
     if (oldFolder && !audioRoot) return null;
     return {
       labels_path: path, label_column: labelColumn,
       class_column: classMode === 'column' ? classColumn : null, class_name: classMode === 'fixed' ? className : null,
       class_map: classMap, label_map: labelMap,
-      user_id: userMode === 'me' ? userId : null, user_column: userMode === 'column' ? userColumn : null,
+      user_id: userMode === 'me' ? userId : userMode === 'name' ? userName.trim() : null, user_column: userMode === 'column' ? userColumn : null,
       comment_column: nullIfEmpty(commentColumn), low_freq_column: nullIfEmpty(lowColumn), high_freq_column: nullIfEmpty(highColumn),
       audio_root: nullIfEmpty(audioRoot), path_replace: oldFolder ? [oldFolder, audioRoot] : null, create_missing: createMissing,
       deployment: createMissing && deploymentMode === 'name' ? deploymentName : null,
       grouping: createMissing && deploymentMode === 'grouping' ? grouping : null,
     };
-  }, [path, labelColumn, classMode, className, classColumn, userMode, userColumn, userId, commentColumn, lowColumn, highColumn,
+  }, [path, labelColumn, classMode, className, classColumn, userMode, userColumn, userName, userId, commentColumn, lowColumn, highColumn,
     audioRoot, oldFolder, createMissing, deploymentMode, deploymentName, grouping, classMap, labelMap]);
 
   const { report, error, busy } = useImportPreview(spec, previewAnnotationImport);
@@ -385,8 +394,10 @@ function AnnotationImport({ path, classes, userId, onImported }) {
               <div className="pj-row">
                 <select className="pj-select" value={userMode} onChange={e => setUserMode(e.target.value)}>
                   <option value="me">Me{userId ? ` (${userId})` : ''}</option>
+                  <option value="name">Specify a reviewer</option>
                   <option value="column">From a column</option>
                 </select>
+                {userMode === 'name' && <input type="text" value={userName} placeholder="Reviewer ID" onChange={e => setUserName(e.target.value)} />}
                 {userMode === 'column' && <ColumnSelect columns={extra} value={userColumn} onChange={setUserColumn} />}
               </div>
             </Field>
