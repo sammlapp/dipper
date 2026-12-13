@@ -17,7 +17,9 @@ When running SED model inference across audio, need to record file-completion an
 
 when reviewing exported task, there's no focus mode available. need it to see the included audio context that was exported. 
 
-add 'tags' feature so that user can place arbitrary additional labels on an annotation, beyond just the project class list. Add tags to the 'filtering' options in review panel (Review all annotations -> filter to tag shows all annotations given a certain tag). 
+track accumulated review effort for a project (perhaps time from first annotation to last annotation while on review tab with a no-activity timeout? hard to know when reviewer is actively reviewing)
+
+add 'tags' feature so that user can place arbitrary additional labels on an annotation, beyond just the project class list. Tags are added from focus view or soundscape annotation in the label panel (lower right). Add tags to the 'filtering' options in review panel (Review all annotations -> filter to tag will show all annotations given a certain tag). Also add a summary of tags and their counts 
 
 the menu for "Review set and audio folder" is very out of date. The open menu covers most of it, just needs 'close' option. The audio root is now ignored? we should make sure we can still support a user who has a csv with relative paths: I think this is supported via import annotations -> choose audio root. Then this whole menu can be removed. 
 
@@ -29,9 +31,11 @@ Settings->Layout->Cards needs toggle for showing/hiding the score confidence bar
 
 - [decision] Will continue to require a project for inference or extraction, since this defines the annotation and scores spaces. Give user intuition: project = folder with annotations, classifier scores, review tasks, and project settings; one ML model only, one class list (any species you _might_ analyze, not just the focal species).
 
-allow removing species from a project (removes the scores, or just removes from the project view?)
-Consider: for species not selected in project, keep sparse scores rather than throwing away scores, so that species can be added later? 
+Audio timestamp metadata: whether to read from the Audio metadata header, vs keep using only the file name. 
 
+allow removing species from a project (removes the scores, or just removes from the project view?)
+
+Consider: for species not selected in project, keep sparse scores rather than throwing away scores, so that species can be added later? 
 
 current label import does not allow sparse scores import, but I think it should be allowed. 
 
@@ -47,6 +51,9 @@ I/O of project metadata to/from miniPAD format. Optional recordings table mappin
 
 Create annotation task is now fast and doesn't need to be tracked or listed as a task in the task panel (except when running as a background job, which I think happens when extracting audio clips as part of the export) 
 
+Moving/copying a project correctly uses relative paths for scores, but audio paths will be obscolete if on a different machine. hoplite fork should save audio root (per... deployment? project? entire db?) such that user could do a one-shot update to the audio root location (eg entire audio folder moved, or a new machine has the audio stored on its own drive). I started working on this but it got complicated, especially when trying to store per-deployment roots, because of the current hoplite design. 
+
+Allowed annotations not in project class list, but importing annotations with classes not mapped to the project class list still drops them. What behavior do we want? 
 
 ## Label and Score I/O
 
@@ -168,13 +175,20 @@ these are in the most recent bioacoustics model zoo v0.13.5
 
 [!] Need to overhaul the management of background tasks. Keep a lightweight on-disk database for queued/active/completed tasks, including their working dir and pid for running tasks. The running background tasks should be able to send messages/updates with their status to the db (or some other way that is not as hacky as the current approach of writing the message to a .status file in the output dir). The task manager can cancel and poll tasks using the db info.
 
-## [!] Docs and Help
+## Docs and Help
 
-Help panel is extremely out of date
-We don't have any workflow guidance or tutorials on this version yet
+video tutorials
+website help page
+website help tickets
  
 ## Inference
 >fix model parity issues in BMZ then pin latest BMZ version, supporting only models with validated parity w/original implementations. 
+
+UI Bug: after restarting a failed task, remove the error message so that it doesn't look like the restarted version also failed. 
+
+Allow renaming inference task queue entries with double click on name. 
+
+Make sure models can run offline after first download. See nighthawk bmz branch for edits to fetching models that avoid web access if downloaded.
 
 HawkEars: consider whether to support the post processing via date/time/heuristics
 
@@ -204,15 +218,17 @@ glob files option: file extensions selection not relevant?
 
 allow 'year round' as default, opt in to week of year during species list selection with BirdNET GeoModel
 
-species list selection: calendar or something easier to interpret than numeric week of year? 
+> species list selection: calendar or something easier to interpret than numeric week of year? (didn't do this, but switched default to year-round)
 
 > [Jeff Larkin] Filtering by date (enable/disable-> date range), deployment (enable/disable -> multi-select with all/none), time range (enable/disable -> time of day range, filters by recording START TIME only, 10pm-2am allowed -> later:earlier wraps midnight). Use the new functions coming in opso v0.13.3: .data_selection.select_clips_in_date_range/select_clips_in_time_range for file filtering. 
 
-[!] **inference batches** Inference with BMZ models: in db-oriented refactor: the word "batch" for inference settings is confusing (overloaded with actual pytorch dataloader batch size). The user-exposed parameters should be the actual pytorch dataloader batch size (with auto option) and num_workers (with auto option). These are in the inference task advanced settings tab rather than in project configuration. On the inference script: I think the db insert should happen after every literal inference batch with PyTorch. This requires a refactor to the inference script: don't call a separate inference process many times, and don't use opensoundscape models' predict function; instead, directly iterate the model.predict_dataloader() and get the results of batch_forward() as the outputs. This works well because a file could be 3s or 3 hrs, you don't want to wait 20 3 hr files for saved progress but you also don't want to run an inference function on 3 3s clips and lose the speed of large batches on GPU. The batch size in samples is a constant unit of work handled by the dataloader. Check the .predict() implementation for each model for any quirks beyond just looping model.predict_dataloader() and batch_forward() and make note of those so I can review. (Note that this paradigm doesn't work for ribbit and cwt, those likely need to just treat a file as the unit of progress).
+[!] **inference batches** Inference with BMZ models: I think the db insert should happen after every literal inference batch with PyTorch. This requires a refactor to the inference script: don't call a separate inference process many times, and don't use opensoundscape models' predict function; instead, directly iterate the model.predict_dataloader() and get the results of batch_forward() as the outputs. This works well because a file could be 3s or 3 hrs, you don't want to wait 20 3 hr files for saved progress but you also don't want to run an inference function on 3 3s clips and lose the speed of large batches on GPU. The batch size in samples is a constant unit of work handled by the dataloader. Check the .predict() implementation for each model for any quirks beyond just looping model.predict_dataloader() and batch_forward() and make note of those so I can review. (Note that this paradigm doesn't work for ribbit and cwt, those likely need to just treat a file as the unit of progress).
 
 Advanced Settings panel in the inference tab should allow the user to select which device to use. On a multi-gpu device, this list would look like ('auto', 'CPU', 'GPU 1 (16 GB free)', 'GPU 2 (0 Gb free)'), with auto defaulting to GPU. The device used should be reflected in the inference script's device selection (e.g. device='cuda:1'). 
 
 inference issue: BirdSet model not producing outputs if clips are <5 seconds (check if still happening)
+
+prune model heads to project classes to reduce computational load
 
 #TODO: test server mode, haven't used it in a while. 
 
