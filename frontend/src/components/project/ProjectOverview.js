@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import { getUserId, setUserId } from '../../utils/userId';
 import { useProjectContext } from '../../hooks/useProject';
 import { useProjectSummary } from '../../hooks/useProjectSummary';
@@ -22,6 +23,19 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
   const detection = useDetectionThreshold(project);
   const { dashboard, species, error, refresh } = useProjectSummary({ isActive, userId, threshold: detection.ready ? detection.threshold : undefined });
   const modelName = projectModelLabel(project);
+
+  // Once per opened project (this component lives as long as the project is open): point an empty project to the ways of adding scores
+  const [emptyNotice, setEmptyNotice] = useState(false);
+  const emptyNoticeChecked = useRef(false);
+  useEffect(() => {
+    if (!dashboard || emptyNoticeChecked.current) return;
+    emptyNoticeChecked.current = true;
+    if (dashboard.totals.windows === 0) setEmptyNotice(true);
+  }, [dashboard]);
+  const startFromNotice = (action) => {
+    setEmptyNotice(false);
+    action();
+  };
 
   const userIdField = (
     <label style={{ fontSize: 12.5 }}>Your user ID <HelpIcon section="project-user-id" />{' '}
@@ -63,6 +77,18 @@ export default function ProjectOverview({ isActive, onCreateTask, onNewAnnotatio
       <div style={{ display: view === 'deployments' ? 'block' : 'none' }}>
         <DeploymentsView active={isActive && view === 'deployments'} onDirtyChange={setDeploymentsDirty} onSaved={refresh} />
       </div>
+      <Dialog open={emptyNotice} onClose={() => setEmptyNotice(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>No scored audio yet</DialogTitle>
+        <DialogContent>
+          This project has no scored audio yet. Get started by generating prediction scores for audio files, importing prediction scores, or importing project metadata.
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+          <button className="pj-primary" onClick={() => startFromNotice(() => setModelRun(true))}>Generate scores</button>
+          <button onClick={() => startFromNotice(() => { setImportKind('scores'); setView('import'); })}>Import scores</button>
+          <button onClick={() => startFromNotice(() => { setImportKind('site_metadata'); setView('import'); })}>Import project metadata</button>
+          <button onClick={() => setEmptyNotice(false)}>Close</button>
+        </DialogActions>
+      </Dialog>
       {modelRun && <ModelRunDialog mlEnvReady={mlEnvReady} onTaskCreate={onTaskCreate} onTaskCreateAndRun={onTaskCreateAndRun} onClose={() => setModelRun(false)} />}
     </div>
   );
