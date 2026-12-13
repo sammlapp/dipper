@@ -278,10 +278,20 @@ class ProjectRecordingsTest(unittest.TestCase):
         listed = next(t for t in self.project.list_tasks("alice") if t["task_id"] == task["task_id"])
         self.assertEqual(listed["clips"]["yes"], 1)
 
+    def test_new_class_is_kept_as_extra_class(self):
+        item = {"annotation_id": None, "drawn": True, "task_id": None, "class_name": "Dog bark", "start_time": 1.0,
+                "end_time": 2.0, "low_freq": None, "high_freq": None, "label": "yes"}
+        self.assertEqual(self.project.recording_events(self.rid, "alice", None)["extra_classes"], [])
+        self.project.save_annotation("alice", self.rid, item)
+        result = self.project.recording_events(self.rid, "bob", None)  # another reviewer sees the class too
+        self.assertEqual(result["extra_classes"], ["Dog bark"])
+        classes = [e["class_name"] for e in self.project.recording_events(self.rid, "alice", None)["events"]]
+        self.assertIn("Dog bark", classes)
+
     def test_save_validation(self):
         base = {"annotation_id": None, "drawn": True, "task_id": None, "class_name": "a", "start_time": 1.0, "end_time": 2.0,
                 "low_freq": None, "high_freq": None, "label": "yes"}
-        for bad in ({"class_name": "zzz"}, {"label": "maybe"}, {"end_time": 1.0},
+        for bad in ({"class_name": ""}, {"class_name": " a"}, {"label": "maybe"}, {"end_time": 1.0},
                     {"low_freq": 500.0}, {"low_freq": 900.0, "high_freq": 500.0}):
             with self.assertRaises(ProjectError, msg=bad):
                 self.project.save_annotation("alice", self.rid, {**base, **bad})

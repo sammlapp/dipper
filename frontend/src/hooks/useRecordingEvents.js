@@ -61,6 +61,7 @@ export function useRecordingEvents({ recordingId, userId, task }) {
   const [all, setAll] = useState([]); // includes deleted events: a delete may still be waiting to be written
   const [recording, setRecording] = useState(null);
   const [scoreRange, setScoreRange] = useState(null);
+  const [extraClasses, setExtraClasses] = useState([]); // classes of the project's annotations that are no model class
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -88,6 +89,7 @@ export function useRecordingEvents({ recordingId, userId, task }) {
         commit(() => data.events.map(fromServer));
         setRecording(data.recording);
         setScoreRange(data.scores);
+        setExtraClasses(data.extra_classes);
         setLoading(false);
       })
       .catch(err => { if (!cancelled) { setError(err.message); setLoading(false); } });
@@ -237,7 +239,7 @@ export function useRecordingEvents({ recordingId, userId, task }) {
   const events = useMemo(() => all.filter(e => !e.deleted), [all]);
 
   return {
-    events, recording, scoreRange, loading, error, saveError, clearSaveError: () => setSaveError(''),
+    events, recording, scoreRange, extraClasses, loading, error, saveError, clearSaveError: () => setSaveError(''),
     canUndo: undoDepth > 0, preview, finishPreview, update, setComment, saveComment: saveCommentOf, add, remove, reclassify,
     undo, flush,
   };

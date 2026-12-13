@@ -39,9 +39,14 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
   const options = q
     ? classes.map(c => [c, Math.max(matchRank(displayName(c), q), matchRank(c, q))]).filter(([, r]) => r >= 0).sort((a, b) => a[1] - b[1]).map(([c]) => c)
     : classes;
+  const typed = (query || '').trim();
+  // typing a name that is no class offers to create it (a class without model scores, kept by its annotations)
+  const canCreate = typed !== '' && !classes.some(c => c.toLowerCase() === q || displayName(c).toLowerCase() === q);
+  const rows = canCreate ? [...options, null] : options; // null: the "create" row
   const rect = open && inputRef.current ? inputRef.current.getBoundingClientRect() : null;
   const close = () => { setOpen(false); setQuery(null); };
   const choose = (cls) => { close(); inputRef.current.blur(); if (cls !== value) onChoose(cls); };
+  const chooseRow = (i) => { if (rows[i] === null) choose(typed); else if (rows[i] !== undefined) choose(rows[i]); };
 
   return (
     <div className="sc-combo">
@@ -55,8 +60,8 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            setIndex(i => Math.min(options.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1))));
-          } else if (e.key === 'Enter') { e.preventDefault(); if (options[index]) choose(options[index]); }
+            setIndex(i => Math.min(rows.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1))));
+          } else if (e.key === 'Enter') { e.preventDefault(); chooseRow(index); }
           else if (e.key === 'Escape') { close(); e.target.blur(); }
         }} />
       <span className="sc-caret">▾</span>
@@ -66,11 +71,18 @@ function ClassCombobox({ value, classes, colors, headshots, onChoose, autoFocus,
           ...(window.innerHeight - rect.bottom < 280 ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
         }}
         onMouseDown={(e) => e.preventDefault()}>
-          {options.length ? options.map((cls, i) => (
+          {options.map((cls, i) => (
             <div key={cls} className={`sc-opt${i === index ? ' sc-sel' : ''}${cls === value ? ' sc-cur' : ''}`} onClick={() => choose(cls)}>
               <Shot cls={cls} color={colors[cls]} url={headshots[cls]} small /><span>{displayName(cls)}</span>
             </div>
-          )) : <div className="sc-none">No matching class</div>}
+          ))}
+          {canCreate && (
+            <div className={`sc-opt sc-add${index === options.length ? ' sc-sel' : ''}`} onClick={() => choose(typed)}
+              title="Label this event with a new class (any sound, species or not)">
+              + Create class “<b>{typed}</b>”
+            </div>
+          )}
+          {!rows.length && <div className="sc-none">No matching class</div>}
         </div>
       )}
     </div>

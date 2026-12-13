@@ -1978,13 +1978,21 @@ class Project:
             "recording": {"id": recording_id, "filename": filename, **info, "tile_seconds": recording_view.TILE_SECONDS},
             "events": events,
             "scores": {"min": min(scores, default=None), "max": max(scores, default=None)},
+            "extra_classes": self.extra_classes(),
         }
+
+    def extra_classes(self):
+        """Classes of the project's annotations that are not model classes (created in the review
+        workspace), sorted. They have no score column, so only annotations carry them."""
+        rows = self.db.db.execute("SELECT DISTINCT label FROM annotations ORDER BY label").fetchall()
+        return [label for (label,) in rows if label not in self.config["class_labels"]]
 
     def save_annotation(self, user_id, recording_id, item):
         """Create or update one of `user_id`'s annotations from the focus view; returns its id.
 
         `item`: annotation_id (None to create), drawn (True for an event the reviewer drew, which
-        is no model prediction), task_id (the annotation task being reviewed, or None), class_name,
+        is no model prediction), task_id (the annotation task being reviewed, or None), class_name
+        (any name: one that is not a project class labels sound the model has no score column for),
         start_time, end_time, low_freq, high_freq (both None or both set), label ('yes' | 'no' |
         'uncertain'). The comment of a drawn event is keyed by the annotation, so it moves along
         when the annotation's class or bounds change.
@@ -1993,8 +2001,8 @@ class Project:
             raise ProjectError("A user id is required to save annotations")
         if item["label"] not in LABEL_TO_TYPE:
             raise ProjectError(f"Unknown annotation '{item['label']}'")
-        if item["class_name"] not in self.config["class_labels"]:
-            raise ProjectError(f"'{item['class_name']}' is not a class of this project")
+        if not item["class_name"] or item["class_name"] != item["class_name"].strip():
+            raise ProjectError("A class name must not be empty or start or end with spaces")
         if not item["start_time"] < item["end_time"]:
             raise ProjectError("An annotation must end after it starts")
         low, high = item["low_freq"], item["high_freq"]

@@ -62,7 +62,7 @@ export function ReviewGuide() {
         <h4 id="focus-add-species">Adding an annotation for a different species</h4>
         <ol>
           <li>In the focus view hold <Keys k="Shift" /> and <b>drag</b> over the sound on the spectrogram (in <b>Bbox</b> mode the box also gets frequency bounds).</li>
-          <li>The new event's species box takes the keyboard. Type the name of the species (it must be a class of the project) and press <Keys k="Enter" /> or click it in the list.</li>
+          <li>The new event's species box takes the keyboard. Type the name of the species and press <Keys k="Enter" /> or click it in the list. A name that is not a class of the project offers <em>Create class</em> at the end of the list: any sound, species or not, can be labeled this way, and the new class is offered to every reviewer of the project from then on (it has no model scores).</li>
           <li>Label it with <Keys k="A" /> (yes), and add a comment if you like. It is saved to the project like any annotation and counts for that species at that site, wherever the recording was found.</li>
         </ol>
         <Note>

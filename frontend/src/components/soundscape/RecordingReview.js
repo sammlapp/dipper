@@ -65,8 +65,11 @@ function Workspace({
   store, task, projectClasses, headshots, loadHeadshots, prefs, setPrefs, thresholds, setThreshold, spec, setSpec, navigation = null, entry = 'first', isActive, onReady,
 }) {
   const { recording, events, scoreRange } = store;
+  // model classes, then classes created in review (this project's, and any just created here)
+  const reviewClasses = useMemo(
+    () => [...new Set([...projectClasses, ...store.extraClasses, ...events.map(e => e.cls)])], [projectClasses, store.extraClasses, events]);
   const duration = recording.duration, fmax = recording.sample_rate / 2;
-  const colors = useClassColors(events, projectClasses);
+  const colors = useClassColors(events, reviewClasses);
   useEffect(() => { loadHeadshots([...new Set(events.map(e => e.cls))]); }, [loadHeadshots]);
 
   const reviewedCount = events.filter(e => e.label !== '').length;
@@ -496,7 +499,7 @@ function Workspace({
               </div>
             </Lanes>
           </div>
-          <EventInspector event={active} classes={projectClasses} colors={colors} headshots={headshots} position={position}
+          <EventInspector event={active} classes={reviewClasses} colors={colors} headshots={headshots} position={position}
             total={task ? task.total : navList.length} threshold={!task && active && active.score !== null ? thresholdOf(active.cls) : null}
             scoreNorm={scoreNorm} playing={playing && eventOnly}
             onStep={step} onVerdict={annotate} onPlay={togglePlayEvent} onReclassify={reclassify}
