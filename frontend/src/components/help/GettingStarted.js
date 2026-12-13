@@ -124,6 +124,15 @@ ARU_02,44.530,-71.098,northern hardwood,512`}</pre>
             Scores are small (two bytes per window and class), so a long list costs little disk space but saves you from starting over.
             You can use all of the model's classes, or filter by region or species group.
           </li>
+          <li id="project-geomodel">
+            To filter by region, use <b>Load species list by location &amp; optional week</b>: click the map or enter a latitude and longitude, and the
+            BirdNET GeoModel lists the species likely to occur there. Leave the <b>week</b> empty for year-round occurrence, or enter a week from 1 to 48
+            (four per month) for that time of year. <b>Min occurrence probability</b> sets the cutoff (0.1 is the BirdNET team's recommended value).
+            The result is a starting point: you can add or remove classes before creating the project.
+            Powered by BirdNET: the BirdNET+ GeoModel V4.0 was developed by the BirdNET team (Kahl, Mauermann, Lasseck, Wood and Klinck) and is licensed CC BY-SA 4.0
+            (it must not be used for poaching or military purposes); see <a href="https://github.com/birdnet-team/geomodel" target="_blank" rel="noreferrer">github.com/birdnet-team/geomodel</a>
+            and the <HelpLink to="ref-model-attribution">model attribution table</HelpLink> for the citation.
+          </li>
           <li id="project-user-id">Click <b>Create project</b>. Set your <b>user ID</b> on the project page: it is saved with every label you make.</li>
         </ol>
         <p>The first time you run a model, the machine-learning environment must be installed: see <HelpLink to="ml-environment">Install the ML environment</HelpLink>.</p>

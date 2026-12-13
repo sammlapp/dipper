@@ -2989,22 +2989,22 @@ class DipperServer:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
     async def get_geomodel_species_list(self, request):
-        """Get species list from BirdNET geomodel for a given lat/lon/week, filtered to classifier classes."""
+        """Get species list from BirdNET geomodel for a given lat/lon and optional week (null = year-round), filtered to classifier classes."""
         from scripts import geomodel
 
         try:
             data = await request.json()
             lat = data.get("lat")
             lon = data.get("lon")
-            week = data.get("week")
-            min_probability = data.get("min_probability", 0.05)
+            week = data.get("week")  # null: year-round occurrence
+            min_probability = data.get("min_probability")
             classifier = data.get("classifier")
 
-            if lat is None or lon is None or week is None or not classifier:
+            if lat is None or lon is None or min_probability is None or not classifier:
                 return web.json_response(
                     {
                         "status": "error",
-                        "error": "lat, lon, week, and classifier are required",
+                        "error": "lat, lon, min_probability, and classifier are required",
                     },
                     status=400,
                 )

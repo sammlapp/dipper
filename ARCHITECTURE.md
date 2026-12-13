@@ -197,7 +197,7 @@ A project is a folder with `project.dipper` and a `db/` ParquetScoresDB; the bac
 ### Classifier / Geomodel
 
 - `GET /geomodel/classifier_labels?classifier=<name>` - Get full class name table for a classifier (all naming columns)
-- `GET /geomodel/species_list?classifier=<name>&lat=<lat>&lon=<lon>&week=<week>` - Run BirdNET geomodel and return classifier-subset species list with probabilities
+- `GET /geomodel/species_list?classifier=<name>&lat=<lat>&lon=<lon>&week=<week>` (week 1-48 optional; omitted/null = year-round) - Run BirdNET geomodel (GeoModel V4.0, ONNX from HuggingFace) and return classifier-subset species list with probabilities
 
 ### Xeno-Canto
 

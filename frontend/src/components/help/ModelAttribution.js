@@ -68,6 +68,14 @@ const MODELS = [
     cite: 'Lapp, S., Larkin, J. L., Parker, H. A., Larkin, J. T., Shaffer, D. R., Tett, C., McNeil, D. J., Fiss, C. J., and Kitzes, J. 2022. Automated recognition of ruffed grouse drumming in field recordings. Wildlife Society Bulletin.',
     repo: 'https://github.com/kitzeslab/opensoundscape',
   },
+  {
+    name: 'BirdNET+ GeoModel V4.0 (species filter by location and week)', key: 'BirdNETGeomodel',
+    by: 'BirdNET team (S. Kahl, M. Mauermann, M. Lasseck, C. Wood and H. Klinck; Cornell Lab of Ornithology and Chemnitz University of Technology). Not a sound classifier: used to list the species likely at a place and time of year',
+    license: 'Model weights CC BY-SA 4.0, which prohibits use for poaching or military purposes (MODEL_LICENSE.txt on the Hugging Face repository); code MIT',
+    cite: 'Kahl, S., Mauermann, M., Lasseck, M., Wood, C., and Klinck, H. 2026. Spatiotemporal species occurrence prediction for post-filtering BirdNET acoustic detections. Powered by BirdNET (birdnet.cornell.edu).',
+    repo: 'https://github.com/birdnet-team/geomodel',
+    extra: ['https://huggingface.co/sammlapp/BirdNET_GeoModel', 'Model files (Hugging Face)'],
+  },
 ];
 
 export function ModelAttributionReference() {

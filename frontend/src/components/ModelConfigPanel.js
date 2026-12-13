@@ -93,8 +93,8 @@ function ModelConfigPanel({ config, setConfig }) {
   // Species filter UI state (not persisted to config)
   const [geoLat, setGeoLat] = useState('');
   const [geoLon, setGeoLon] = useState('');
-  const [geoWeek, setGeoWeek] = useState(1);
-  const [geoMinProb, setGeoMinProb] = useState(0.05);
+  const [geoWeek, setGeoWeek] = useState(''); // '' = year-round
+  const [geoMinProb, setGeoMinProb] = useState(0.1);
   const [speciesLoading, setSpeciesLoading] = useState(false);
   const [speciesError, setSpeciesError] = useState('');
   const [classifierLabels, setClassifierLabels] = useState([]);
@@ -132,9 +132,9 @@ function ModelConfigPanel({ config, setConfig }) {
   const handleLoadSpecies = async () => {
     const lat = parseFloat(geoLat);
     const lon = parseFloat(geoLon);
-    const week = parseInt(geoWeek);
-    if (isNaN(lat) || isNaN(lon) || isNaN(week)) {
-      setSpeciesError('Please enter valid lat, lon, and week values.');
+    const week = geoWeek === '' ? null : parseInt(geoWeek);
+    if (isNaN(lat) || isNaN(lon) || (week !== null && isNaN(week))) {
+      setSpeciesError('Please enter valid lat and lon values (and a week of 1–48, or leave it empty for year-round).');
       return;
     }
     const classifierKey = config.model;
@@ -349,7 +349,7 @@ function ModelConfigPanel({ config, setConfig }) {
                     {config.model_source === 'bmz' && config.model ? (
                       <>
                         <div style={{ fontSize: '0.85rem', fontWeight: 500 }}>
-                          Load species list by location &amp; week
+                          Load species list by location &amp; optional week
                         </div>
 
                         {/* Map */}
@@ -398,14 +398,15 @@ function ModelConfigPanel({ config, setConfig }) {
                             />
                           </div>
                           <div className="form-group" style={{ marginBottom: 0 }}>
-                            <label style={{ fontSize: '0.8rem' }}>Week of year (1–52)</label>
+                            <label style={{ fontSize: '0.8rem' }}>Week (1–48, empty = year-round)</label>
                             <input
                               className="compact-input"
                               type="number"
-                              min="1" max="52"
+                              min="1" max="48"
                               value={geoWeek}
-                              onChange={(e) => setGeoWeek(parseInt(e.target.value))}
-                              style={{ width: 60 }}
+                              onChange={(e) => setGeoWeek(e.target.value)}
+                              placeholder="year-round"
+                              style={{ width: 90 }}
                             />
                           </div>
                           <div className="form-group" style={{ marginBottom: 0 }}>
