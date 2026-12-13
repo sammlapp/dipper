@@ -135,10 +135,8 @@ body.dark-mode .rv-sp .conf { color: #8fd3a3; }
 
 .rv-root .annotation-card.st-yes { background: color-mix(in srgb, var(--rv-yes) 9%, var(--rv-card)); box-shadow: 0 0 0 3px var(--rv-yes); }
 .rv-root .annotation-card.st-yes.active-clip { box-shadow: 0 0 0 3px var(--rv-yes), 0 0 0 5px var(--rv-ink); }
-.rv-root .annotation-card.st-no { opacity: .5; }
-.rv-root .annotation-card.st-no .rv-spec-frame img { filter: grayscale(1) contrast(.7); }
-.rv-root .annotation-card.st-no .rv-spec-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, transparent 0 9px, rgba(208,83,63,.18) 9px 11px); }
-.rv-root .annotation-card.st-no:hover, .rv-root .annotation-card.st-no.active-clip { opacity: .88; }
+.rv-root .annotation-card.st-no { background: color-mix(in srgb, var(--rv-no) 7%, var(--rv-card)); box-shadow: 0 0 0 3px var(--rv-no); }
+.rv-root .annotation-card.st-no.active-clip { box-shadow: 0 0 0 3px var(--rv-no), 0 0 0 5px var(--rv-ink); }
 .rv-root .annotation-card.st-uncertain { background: color-mix(in srgb, var(--rv-unc) 7%, var(--rv-card)); box-shadow: 0 0 0 2px var(--rv-unc); outline: 2px dashed var(--rv-card); outline-offset: -2px; }
 .rv-root .annotation-card.st-uncertain.active-clip { box-shadow: 0 0 0 2px var(--rv-unc), 0 0 0 4px var(--rv-ink); }
 
