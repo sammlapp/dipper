@@ -5,7 +5,7 @@
 
 import os
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 # Get the directory containing this spec file
 spec_root = os.path.abspath(SPECPATH)
@@ -25,6 +25,9 @@ if os.path.exists(scripts_dir):
 
 birdnames_datas = collect_data_files('birdnames')
 certifi_datas = collect_data_files('certifi')
+# huggingface_hub only finds hf_xet (faster downloads) at runtime, so PyInstaller's analysis
+# misses it; it needs the native module and the dist-info metadata the availability check reads.
+hf_xet_datas, hf_xet_binaries, hf_xet_hiddenimports = collect_all('hf_xet')
 
 # Include class name tables for all classifiers
 class_names_dir = os.path.join(spec_root, 'data', 'class_names')
@@ -71,8 +74,8 @@ ml_env_datas = [
 a = Analysis(
     ['app.py'],
     pathex=[],
-    binaries=uv_binaries,
-    datas=script_datas + birdnames_datas + certifi_datas + secrets_datas + class_names_datas + supported_models_datas + headshots_datas + art_datas + ml_env_datas,
+    binaries=uv_binaries + hf_xet_binaries,
+    datas=script_datas + birdnames_datas + certifi_datas + secrets_datas + class_names_datas + supported_models_datas + headshots_datas + art_datas + ml_env_datas + hf_xet_datas,
     hiddenimports=[
         'aiohttp',
         'aiohttp_cors',
@@ -91,7 +94,7 @@ a = Analysis(
         'onnxruntime',
         'project_db',
         'project_api',
-    ] + collect_submodules('perch_hoplite.db') + ['duckdb', 'pyarrow'],
+    ] + collect_submodules('perch_hoplite.db') + ['duckdb', 'pyarrow'] + hf_xet_hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

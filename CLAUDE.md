@@ -351,6 +351,7 @@ Managed through Settings tab, saved/loaded via HTTP endpoints.
 10. **soundfile handles mp3/ogg natively** (as of 2026) — no ffmpeg conversion needed for XC audio clips.
 11. **Backend lifetime**: the desktop app passes `--parent-pid` and the backend exits when the app does; in server mode (no `--parent-pid`) it runs until stopped. Job subprocesses are independent of the backend and keep running if it exits. The Windows installer runs `taskkill` on `dipper-backend.exe` first (`frontend/src-tauri/windows/installer-hooks.nsh`) because Windows locks running exes. See "Backend lifetime" in DEVELOPMENT.md.
 12. **Debug log**: each backend start logs the Dipper version (passed by Tauri as `--app-version`), OS/CPU/RAM/disk, NVIDIA driver and, in the background, the ML env and GPU status (`log_system_info` / `log_ml_env_info` in `app.py`). Ask users for `GET /debug/log`.
+13. **PyInstaller misses runtime-only imports**: a package installed in the backend env can be absent from the frozen app if nothing imports it statically (e.g. `hf_xet`, which `huggingface_hub` probes for at runtime). Add it to `http_server.spec` with `collect_all('<pkg>')`.
 
 ## Dependencies
 
