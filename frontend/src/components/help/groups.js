@@ -2,6 +2,7 @@ import { Overview, Workflow } from './GettingStarted';
 import { Pages, HowTo } from './HowTo';
 import { ReviewGuide } from './ReviewGuide';
 import { ModelRunReference, TrainingReference } from './ParameterReference';
+import { ModelAttributionReference } from './ModelAttribution';
 import { Topic } from './parts';
 
 // The sections of the page, in order; `topics` lists the topics the navigation links to
@@ -23,7 +24,7 @@ export const GROUPS = [
       ['topic-import-project', 'Import from another project'], ['topic-switch-model', 'Switch classifier or classes'], ['topic-open-csv', 'Open an annotation CSV'],
       ['soundscape-detections', 'All detections in Soundscape'], ['topic-calibration', 'Calibration and call density'], ['topic-maps', 'Explore maps'],
       ['topic-species', 'Detected and confirmed species']] },
-  { id: 'group-reference', title: 'Reference', topics: [['ref-model-run', 'Model run settings'], ['ref-training', 'Training settings']],
+  { id: 'group-reference', title: 'Reference', topics: [['ref-model-run', 'Model run settings'], ['ref-training', 'Training settings'], ['ref-model-attribution', 'Model attribution and licenses']],
     lead: 'The settings of the New Model Run form and the Training form. The ? icons next to those fields link here.',
     component: () => (
       <>
@@ -32,6 +33,9 @@ export const GROUPS = [
         </Topic>
         <Topic id="ref-training" title="Training settings" summary="Fine-tuning a model on your annotations.">
           <TrainingReference />
+        </Topic>
+        <Topic id="ref-model-attribution" title="Model attribution and licenses" summary="Who developed each supported model, its license, and how to cite it.">
+          <ModelAttributionReference />
         </Topic>
       </>
     ) },

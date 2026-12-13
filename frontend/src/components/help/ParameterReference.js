@@ -1,3 +1,5 @@
+import { HelpLink } from './parts';
+
 // Reference for the settings of the model-run form (and of the RIBBIT / CWT detectors) and of the Training form.
 // The ids are the targets of the ? icons next to those fields (HelpIcon.js).
 export function ModelRunReference() {
@@ -47,7 +49,7 @@ export function ModelRunReference() {
             The model is chosen when the project is created and cannot change afterwards (a run scores audio with the project's model). Supported models:
             <strong> BirdNET V2.4</strong> and <strong>BirdNET V3.0.1</strong> (global bird classifiers), <strong>Perch</strong> and <strong>Perch 2</strong> (global classifiers),
             <strong> HawkEars v1.0.8</strong> and <strong>HawkEars v2.3</strong> (North American birds; a low-band version of v1 covers Ruffed and Spruce Grouse), <strong>BirdSet</strong> models, the <strong>RIBBIT</strong> and <strong>CWT</strong> pulse detectors (below),
-            and a local model file you trained. BirdNET V2.4, Perch, BirdSet and HawkEars v1 scores are logits (any real number, 0 = 50% confidence); BirdNET V3 and HawkEars v2 score 0 to 1.
+            and a local model file you trained. BirdNET V2.4, Perch, BirdSet and HawkEars v1 scores are logits (any real number, 0 = 50% confidence); BirdNET V3 and HawkEars v2 score 0 to 1. Developers, licenses and citations of these models are listed under <HelpLink to="ref-model-attribution">Model attribution and licenses</HelpLink>.
           </p>
 
           <h4 id="inference-overlap">Overlap Setting</h4>
