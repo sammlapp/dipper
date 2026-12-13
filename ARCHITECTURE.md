@@ -461,7 +461,7 @@ npm run tauri:dev
 - `geomodel.py` - BirdNET geomodel for location-based species filtering; loads classifier class name tables from `backend/data/class_names/`
 
 **Class Name Tables:** `backend/data/class_names/`
-- CSV per classifier (e.g. `HawkEars.csv`, `BirdNET.csv`, `Perch2.csv`)
+- CSV per classifier (e.g. `HawkEars.csv`, `BirdNET_V2.csv`, `Perch2.csv`)
 - First column = model's native class label; remaining columns: `scientific_name`, `common_name`, `ebird_code`, `alpha`
 - Used by geomodel to join geographic species presence to classifier labels
 - Must be git-tracked (not gitignored); bundled into PyInstaller via `http_server.spec`

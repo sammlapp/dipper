@@ -640,7 +640,7 @@ function TrainingTaskCreationForm({ onTaskCreate, onTaskCreateAndRun, mlEnvReady
                     onChange={(e) => setConfig(prev => ({ ...prev, model: e.target.value }))}
                   >
                     <MenuItem value="Perch2">Perch V2 acoustic embedding model</MenuItem>
-                    <MenuItem value="BirdNET">BirdNET Global bird species classifier</MenuItem>
+                    <MenuItem value="BirdNET_V2">BirdNET V2.4 Global bird species classifier</MenuItem>
                     <MenuItem value="BirdSetEfficientNetB1">BirdSet Global bird species classifier EfficientNetB1</MenuItem>
                     <MenuItem value="Perch">Perch Global bird species classifier </MenuItem>
                   </Select>

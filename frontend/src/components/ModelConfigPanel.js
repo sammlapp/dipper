@@ -297,13 +297,13 @@ function ModelConfigPanel({ config, setConfig }) {
                     value={config.model}
                     onChange={(e) => setConfig(prev => ({ ...prev, model: e.target.value }))}
                   >
-                    <MenuItem value="BirdNET_V3">BirdNET V3 Global species classifier</MenuItem>
-                    <MenuItem value="HawkEars2">HawkEars V2.3 N. American Bird Classifier</MenuItem>
+                    <MenuItem value="BirdNET_V3">BirdNET V3.0.1 Global species classifier</MenuItem>
+                    <MenuItem value="HawkEars2">HawkEars v2.3 N. American Bird Classifier</MenuItem>
                     <MenuItem value="Perch2">Perch V2 Global species classifier</MenuItem>
-                    <MenuItem value="HawkEars">HawkEars V1.0.8</MenuItem>
+                    <MenuItem value="HawkEars">HawkEars v1.0.8</MenuItem>
                     <MenuItem value="HawkEars_Low_Band">Ruffed &amp; Spruce Grouse (HawkEars v1.0.8 Low-band)</MenuItem>
                     <MenuItem value="Perch">Perch (V1) Global Classifier</MenuItem>
-                    <MenuItem value="BirdNET">BirdNET v2.4</MenuItem>
+                    <MenuItem value="BirdNET_V2">BirdNET V2.4</MenuItem>
                     <MenuItem value="Perch2LiteRT">Perch V2 (LiteRT)</MenuItem>
                     <MenuItem value="Perch2ONNX">Perch V2 (ONNX)</MenuItem>
                     <MenuItem value="BirdSetEfficientNetB1">BirdSet-EfficientNetB1</MenuItem>

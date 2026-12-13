@@ -183,7 +183,7 @@ export default function ProgressView({ dashboard, onOpenTask, onRefresh }) {
       <div className="pj-card">
         <div className="pj-row pj-pad" style={{ paddingBottom: 10 }}><h3 style={{ margin: 0, fontSize: 16 }}>Annotation tasks</h3><div className="pj-grow" />
           <button title="Export all annotations and comments of the project as a CSV" onClick={() => setExporting(null)}>Export…</button>
-          <button title="Add the labels of a reviewer's annotations.csv from an exported task" onClick={() => setImporting(true)}>Import reviewed annotations…</button></div>
+          <button title="Add the labels of a reviewer's annotations.csv from a returned task package (exported with a task's Export…). To import other annotation tables, use Project → Import → Annotations." onClick={() => setImporting(true)}>Import annotation package…</button></div>
         {tasks.length === 0 && <p className="pj-muted pj-pad" style={{ margin: 0 }}>No annotation tasks yet. Create one with New Annotation Task.</p>}
         {tasks.map(t => <TaskRow key={t.task_id} task={t} open={openTasks.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpenTask={onOpenTask} onExport={setExporting} onRemove={setRemoving} onRenamed={onRefresh} headshots={headshots} />)}
       </div>

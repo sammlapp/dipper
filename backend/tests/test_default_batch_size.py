@@ -24,13 +24,13 @@ class DefaultBatchSizeTest(unittest.TestCase):
             return inference.get_default_batch_size(config)
 
     def test_scales_with_free_memory(self):
-        self.assertEqual(self.batch_size(24, "BirdNET"), 64)
-        self.assertEqual(self.batch_size(8, "BirdNET"), 16)
+        self.assertEqual(self.batch_size(24, "BirdNET_V2"), 64)
+        self.assertEqual(self.batch_size(8, "BirdNET_V2"), 16)
         self.assertEqual(self.batch_size(8, "Perch2"), 4)
         self.assertEqual(self.batch_size(8, "HawkEars"), 64)
 
     def test_never_exceeds_reference_and_is_at_least_one(self):
-        self.assertEqual(self.batch_size(80, "BirdNET"), 64)
+        self.assertEqual(self.batch_size(80, "BirdNET_V2"), 64)
         self.assertEqual(self.batch_size(0.1, "Perch2"), 1)
 
 

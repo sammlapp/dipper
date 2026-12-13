@@ -334,16 +334,16 @@ wheels = [
 
 [[package]]
 name = "bioacoustics-model-zoo"
-version = "0.14.1"
+version = "0.14.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "huggingface-hub" },
     { name = "opensoundscape" },
     { name = "packaging" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/16/23/d2ead842459925933a4d8c48336edb2d5729ebc30ecfa9e5740cea75f8dd/bioacoustics_model_zoo-0.14.1.tar.gz", hash = "sha256:26ca9a9909633732dc42c509f9e708f8933677836c107a12195334e1d4b330db", size = 882911, upload-time = "2026-12-12T05:32:19.329Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/1b/53b619ebdedec086db50f304b64e1b4501b4004cb62d058b3729546d5898/bioacoustics_model_zoo-0.14.2.tar.gz", hash = "sha256:796f234ecd59b24ed856c06b567e3f55e15a85c2bdf843e6d9e9b8f440b54488", size = 886458, upload-time = "2026-12-12T19:23:53.123Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/ee/3bff571809d8696ca6c050d336b216c791c11405dde3b894aad43c00b5f1/bioacoustics_model_zoo-0.14.1-py3-none-any.whl", hash = "sha256:a46205118c76e618ae6bf76850872d88a1fcec824c961e340d67a988c0bebe01", size = 121924, upload-time = "2026-12-12T05:32:17.956Z" },
+    { url = "https://files.pythonhosted.org/packages/27/77/a1104a9b30aefd4eff6d42128ca018796fa349e7ee46e3a4619efe2b6d78/bioacoustics_model_zoo-0.14.2-py3-none-any.whl", hash = "sha256:4ba328134bc154eb6c6adc3b41ff572de2aeda7962bbdf67f3b35ac7a5676419", size = 123779, upload-time = "2026-12-12T19:23:51.653Z" },
 ]
 
 [[package]]
@@ -844,7 +844,7 @@ requires-dist = [
     { name = "ai-edge-litert" },
     { name = "aiohttp", specifier = ">=3.8.0" },
     { name = "aiohttp-cors", specifier = ">=0.7.0" },
-    { name = "bioacoustics-model-zoo", specifier = "==0.14.1" },
+    { name = "bioacoustics-model-zoo", specifier = "==0.14.2" },
     { name = "birdnames" },
     { name = "h5py", specifier = ">=3.0.0" },
     { name = "hawkears", specifier = "==2.3.0" },

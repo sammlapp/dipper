@@ -32,7 +32,7 @@ export function Pages() {
           <li>Double-click a task's name to rename it.</li>
         </ul>
         <p>
-          At the top, <b>Export…</b> writes all of the project's labels to a CSV, and <b>Import reviewed annotations…</b> adds the labels of a reviewer's returned package.
+          At the top, <b>Export…</b> writes all of the project's labels to a CSV, and <b>Import annotation package…</b> adds the labels of a reviewer's returned package.
           <b> New Annotation Task</b> opens the wizard (<HelpLink to="task-settings">its settings</HelpLink>).
         </p>
       </Topic>
@@ -85,7 +85,7 @@ export function HowTo() {
 
       <Topic id="topic-import-annotator" title="Import an annotator's completed task" summary="Bring the returned annotations.csv into your project as that reviewer.">
         <p>
-          Annotation Tasks → <b>Import reviewed annotations…</b>. Choose the returned <code>annotations.csv</code> and enter the <b>reviewer's user ID</b>. Each clip is matched back to your database
+          Annotation Tasks → <b>Import annotation package…</b>. Choose the returned <code>annotations.csv</code> and enter the <b>reviewer's user ID</b>. Each clip is matched back to your database
           by its recording id and file name, and the reviewer's labels and comments are stored under their ID: a label replaces that reviewer's earlier annotation of the same clip.
           Progress counts and detection histories then include their work.
         </p>

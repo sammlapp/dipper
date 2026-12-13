@@ -141,11 +141,12 @@ export function ImportAnnotationsDialog({ onClose, onImported }) {
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Import reviewed annotations</DialogTitle>
+      <DialogTitle>Import annotation package</DialogTitle>
       <DialogContent>
         <p style={{ marginTop: 0 }}>
           Adds the labels and comments of a reviewed <code>annotations.csv</code> (from an exported task package) to this project as the
-          reviewer’s annotations. A label replaces that reviewer’s earlier annotation of the same clip.
+          reviewer’s annotations. A label replaces that reviewer’s earlier annotation of the same clip. For other annotation CSVs, use
+          Project → Import → Annotations.
         </p>
         <div className="file-path-control" style={{ marginBottom: 12 }}>
           <input type="text" readOnly value={labelsPath} placeholder="annotations.csv" className="path-input" />

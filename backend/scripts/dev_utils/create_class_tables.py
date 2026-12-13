@@ -9,7 +9,7 @@ models = {
     "Perch2": bmz.Perch2,
     "Perch2LiteRT": bmz.Perch2LiteRT,
     "Perch2ONNX": bmz.Perch2ONNX,
-    "BirdNET": bmz.BirdNET,
+    "BirdNET_V2": bmz.BirdNET_V2,
     "BirdNET_V3": bmz.BirdNET_V3,
     "BirdSetEfficientNetB1": bmz.BirdSetEfficientNetB1,
     "BirdSetConvNeXT": bmz.BirdSetConvNeXT,
@@ -19,7 +19,7 @@ models = {
 }
 
 MODEL_CLASS_COL = {
-    "BirdNET": "composite",  # Abroscopus albogularis_Rufous-faced Warbler
+    "BirdNET_V2": "composite",  # Abroscopus albogularis_Rufous-faced Warbler
     "Perch": "ebird_code",
     "Perch2": "scientific_name",
     "Perch2LiteRT": "scientific_name",

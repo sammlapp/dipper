@@ -20,7 +20,7 @@ dependencies = [
 
     # Bioacoustics libraries
     "opensoundscape==0.13.5",
-    "bioacoustics-model-zoo==0.14.1",
+    "bioacoustics-model-zoo==0.14.2",
 
     # BMZ dependencies for extended model support
     "timm>=1.0.0",          # HawkEars
