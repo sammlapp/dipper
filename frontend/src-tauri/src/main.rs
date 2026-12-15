@@ -479,6 +479,16 @@ fn main() {
             font-weight: 600;
             margin-bottom: 10px;
             color: #ffffff;
+            transform-origin: bottom center;
+            animation: logo-pulse 2.4s ease-in-out infinite;
+        }
+
+        /* squash: top presses down toward the fixed bottom, then a rest */
+        @keyframes logo-pulse {
+            0%   { transform: scaleY(1); }
+            12%  { transform: scaleY(0.94); }
+            28%  { transform: scaleY(1); }
+            100% { transform: scaleY(1); }
         }
 
         .subtitle {
