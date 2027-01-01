@@ -34,5 +34,27 @@ class DefaultBatchSizeTest(unittest.TestCase):
         self.assertEqual(self.batch_size(0.1, "Perch2"), 1)
 
 
+@unittest.skipIf(inference is None, "needs the ML environment")
+class DefaultNumWorkersTest(unittest.TestCase):
+    def num_workers(self, system, cores, device="cuda"):
+        with mock.patch.object(inference, "_get_available_device", return_value=device), \
+                mock.patch.object(inference, "_get_cores", return_value=cores), \
+                mock.patch.object(inference.platform, "system", return_value=system):
+            return inference.get_default_num_workers({})
+
+    def test_linux_cuda_uses_many_workers(self):
+        self.assertEqual(self.num_workers("Linux", 64), 10)
+        self.assertEqual(self.num_workers("Linux", 4), 4)
+
+    def test_windows_cuda_auto_is_capped(self):
+        cap = inference.WINDOWS_CUDA_MAX_AUTO_WORKERS
+        self.assertEqual(self.num_workers("Windows", 64), cap)
+        self.assertEqual(self.num_workers("Windows", 1), 1)
+
+    def test_no_workers_off_cuda(self):
+        self.assertEqual(self.num_workers("Windows", 16, device="cpu"), 0)
+        self.assertEqual(self.num_workers("Darwin", 16, device="mps"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

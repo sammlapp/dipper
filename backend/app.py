@@ -38,6 +38,7 @@ import scipy.signal
 from PIL import Image
 from io import BytesIO
 
+from scripts import failure_hints
 from scripts import scan_folder
 from scripts import load_scores
 from project_api import ProjectApi
@@ -180,6 +181,41 @@ async def monitor_parent_process(parent_pid, shutdown_callback, check_interval=2
                 logger.error(f"Error during shutdown callback: {e}")
             logger.info("Shutdown callback completed, exiting monitor")
             break
+
+
+LOG_TAIL_LINES = 200
+
+
+def read_log_tail(log_file_path, n_lines=LOG_TAIL_LINES):
+    """The last `n_lines` of a job's log as one string ("" if there is no log)."""
+    if not log_file_path or not os.path.exists(log_file_path):
+        return ""
+    with open(log_file_path, "r", encoding="utf-8", errors="ignore") as f:
+        return "".join(f.readlines()[-n_lines:])
+
+
+def diagnose_failed_job(job_info, exit_code):
+    """Explain a failed job that ran out of a machine resource, or return None.
+
+    Looks at everything the job left behind: the status file (the error message the script
+    wrote and the batch size / worker count the run resolved), the tail of its log (which also
+    holds output of native libraries that never reaches a Python exception, like the CUDA
+    compiler's "fatal : Memory allocation failure") and the exit code (a process killed by the
+    operating system writes nothing at all).
+    """
+    status = {}
+    status_file = os.path.join(job_info["job_folder"], ".status")
+    if os.path.exists(status_file):
+        with open(status_file, "r", encoding="utf-8") as f:
+            status = json.load(f)
+    metadata = status.get("metadata", {})
+    text = status.get("message", "") + "\n" + read_log_tail(job_info.get("log_file_path"))
+    return failure_hints.diagnose(
+        text,
+        exit_code,
+        batch_size=metadata.get("batch_size"),
+        num_workers=metadata.get("num_workers"),
+    )
 
 
 def get_last_error_from_log(log_file_path, max_lines=10):
@@ -1391,6 +1427,9 @@ def check_inference_status(process, job_info=None):
                 return {
                     "status": "failed",
                     "error": error_message,
+                    "failure_hint": (
+                        diagnose_failed_job(job_info, return_code) if job_info else None
+                    ),
                     "exit_code": return_code,
                     "stdout": stdout or "Output redirected to log file",
                     "stderr": stderr or "Error output redirected to log file",
@@ -2571,6 +2610,18 @@ class DipperServer:
             loop = asyncio.get_running_loop()
             usage = await loop.run_in_executor(None, self.usage_monitor.sample, pids)
             return web.json_response(usage)
+        except OSError as e:
+            # Reading process information failed, typically Windows error 1455: the computer
+            # is out of memory (the paging file is full). Not a bug here, and the next poll
+            # will work once memory is free again, so no traceback and no error-level entry.
+            logger.warning(f"System usage unavailable, the computer may be out of memory: {e}")
+            return web.json_response(
+                {
+                    "error": "the operating system refused the request, most likely because "
+                    f"the computer is out of memory ({e})"
+                },
+                status=503,
+            )
         except Exception as e:
             logger.error(f"Error sampling system usage: {e}")
             return web.json_response({"error": str(e)}, status=500)
@@ -2910,7 +2961,11 @@ class DipperServer:
                         "message": "Inference completed successfully",
                     }
                 else:  # failed
-                    status_result = {"status": "failed", "message": "Inference failed"}
+                    status_result = {
+                        "status": "failed",
+                        "message": "Inference failed",
+                        "failure_hint": job_info.get("failure_hint"),
+                    }
             else:
                 # Check current status
                 status_result = check_inference_status(process, job_info)

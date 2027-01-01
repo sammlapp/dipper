@@ -94,6 +94,16 @@ class MonitorTest(unittest.TestCase):
         self.assertEqual(usage["cpu"]["dipper_processes"], 0)
         self.assertEqual(usage["cpu"]["dipper_percent"], 0)
 
+    def test_out_of_memory_when_starting_nvidia_smi_is_a_gpu_problem(self):
+        # Windows error 1455 (paging file too small) surfaces as OSError from subprocess
+        error = OSError(1455, "The paging file is too small for this operation to complete")
+        with mock.patch.object(system_usage.platform, "system", return_value="Windows"), \
+                mock.patch.object(system_usage, "read_nvidia_gpus", side_effect=error):
+            usage = system_usage.UsageMonitor().sample([])
+        self.assertEqual(usage["gpus"], [])
+        self.assertIn("paging file", usage["gpu_problem"])
+        self.assertEqual(usage["cpu"]["dipper_processes"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

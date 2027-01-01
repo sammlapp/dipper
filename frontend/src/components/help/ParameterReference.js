@@ -79,6 +79,7 @@ export function ModelRunReference() {
             <li><strong>4-8 workers:</strong> Good for most personal computers, balances speed and stability</li>
             <li><strong>10+ workers:</strong> Maximum performance on high-end multi-core computers or clusters</li>
           </ul>
+          <p><em>Automatic setting:</em> On Windows with an NVIDIA GPU, Dipper starts with just 2 workers, because every worker needs its own gigabytes of memory and a laptop can run out ("paging file too small", "CUDA error: unknown error"). On a desktop with many cores and plenty of RAM you can raise it to speed up loading, as long as the GPU stays busy.</p>
           <p><em>CPU consideration:</em> More workers use more CPU cores. </p>
           <p><em>I/O bottleneck:</em> Using many workers sometimes causes 'traffic jams' when reading from slow storage like traditional HDD hard drives.</p>
 

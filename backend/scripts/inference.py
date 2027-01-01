@@ -9,6 +9,7 @@ import json
 import time
 import sys
 import os
+import platform
 import logging
 import pandas as pd
 import numpy as np
@@ -64,6 +65,16 @@ def update_status(
         logger.warning(f"Failed to update status file: {e}")
 
 
+def run_settings(config_data):
+    """The batch size and worker count the run uses, for the status file.
+
+    The job's failure explanation (`failure_hints`) names them; they are None until "auto" has
+    been resolved.
+    """
+    settings = config_data["inference_settings"]
+    return {"batch_size": settings["batch_size"], "num_workers": settings["num_workers"]}
+
+
 def run_inference(files, model, config_data):
     """Run inference on audio files and return a predictions DataFrame.
 
@@ -103,6 +114,7 @@ def run_inference(files, model, config_data):
             "error",
             stage="processing_files",
             message=f"Error during inference: {str(e)}",
+            **run_settings(config_data),
         )
         import traceback
 
@@ -346,6 +358,7 @@ def run_classification(model, files, config_data):
             deployments_total=len(plan),
             elapsed_s=elapsed,
             eta_s=eta,
+            **run_settings(config_data),
         )
 
     for deployment_index, (deployment_name, deployment_id, todo) in enumerate(plan):
@@ -544,6 +557,15 @@ def get_default_batch_size(config_data):
     return batch_size
 
 
+# Windows starts every worker as a new process that loads torch and CUDA, which commits gigabytes
+# of virtual memory; a laptop with 6 GB of GPU memory ran out of it with about 6-10 workers
+# ("paging file too small", CUDA "unknown error"). A cautious cap for the *automatic* choice
+# only: the user can set any number, e.g. on a desktop with many cores and plenty of RAM.
+# TODO: not measured yet. Time inference at 1, 2, 4, 6 workers on Windows while watching
+# Task Manager's "Committed" memory, then set this (or scale it with available RAM).
+WINDOWS_CUDA_MAX_AUTO_WORKERS = 2
+
+
 def get_default_num_workers(config_data):
     device = _get_available_device()
     num_workers = 0
@@ -551,6 +573,8 @@ def get_default_num_workers(config_data):
         # typically on linux, using several workers optimizes performance for GPU inference
         # up to about 8-12 workers
         num_workers = min(_get_cores(), 10)
+        if platform.system() == "Windows":
+            num_workers = min(num_workers, WINDOWS_CUDA_MAX_AUTO_WORKERS)
     elif device == "mps":
         # empirically, workers=0 often fastest for inference on MPS
         num_workers = 0
@@ -668,6 +692,7 @@ def main():
             "error",
             stage="failed",
             message=f"Inference failed: {str(e)}",
+            **run_settings(config_data),
         )
         error_summary = {"status": "error", "error": str(e)}
         print(json.dumps(error_summary))

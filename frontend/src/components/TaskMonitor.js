@@ -241,6 +241,20 @@ function TaskMonitor({ taskManager, onOpenTask }) {
                   )}
                 </div>
 
+                {task.result && task.result.failureHint && (
+                  <div className="task-failure-hint">
+                    <div className="failure-hint-summary">{task.result.failureHint.summary}</div>
+                    {task.result.failureHint.settings && (
+                      <div className="failure-hint-settings">{task.result.failureHint.settings}</div>
+                    )}
+                    <ul className="failure-hint-suggestions">
+                      {task.result.failureHint.suggestions.map(suggestion => (
+                        <li key={suggestion}>{suggestion}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {task.result && task.result.error && (
                   <div className="task-error">
                     <div

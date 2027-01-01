@@ -274,7 +274,7 @@ class TaskManager {
         status: TASK_STATUS.FAILED,
         completed: Date.now(),
         progress: 'Failed',
-        result: { error: error.message }
+        result: { error: error.message, failureHint: error.failureHint }
       });
     } finally {
       // Clear current task and process next in queue
@@ -425,13 +425,18 @@ class TaskManager {
             errorMessage += '\n\nStandard output:\n' + finalResult.stdout;
           }
 
-          throw new Error(errorMessage);
+          const failure = new Error(errorMessage);
+          // Plain-language explanation of a resource failure (out of GPU / system memory), if recognized
+          failure.failureHint = finalResult.failure_hint;
+          throw failure;
         }
       } else {
         throw new Error(startResult.error || 'Failed to start inference');
       }
     } catch (error) {
-      throw new Error(`Inference failed: ${error.message}`);
+      const failure = new Error(`Inference failed: ${error.message}`);
+      failure.failureHint = error.failureHint;
+      throw failure;
     }
   }
 

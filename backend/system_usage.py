@@ -181,4 +181,7 @@ class UsageMonitor:
                 usage["gpus"] = read_nvidia_gpus(pids)
         except (RuntimeError, subprocess.TimeoutExpired) as e:
             usage["gpu_problem"] = str(e)
+        except OSError as e:
+            # nvidia-smi could not be started, e.g. Windows error 1455 (out of virtual memory)
+            usage["gpu_problem"] = f"could not run nvidia-smi: {e}"
         return usage

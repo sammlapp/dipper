@@ -5762,6 +5762,30 @@ body.dark-mode .react-select__placeholder {
   border-left: 3px solid #f44336;
 }
 
+.task-failure-hint {
+  font-size: 0.8rem;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  margin-top: 8px;
+  background: var(--chip-unc-bg);
+  color: var(--chip-unc);
+  border-left: 3px solid var(--chip-unc);
+}
+
+.failure-hint-summary {
+  font-weight: 600;
+}
+
+.failure-hint-settings {
+  margin-top: 4px;
+  opacity: 0.8;
+}
+
+.failure-hint-suggestions {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
 .error-header {
   font-weight: 500;
 }
