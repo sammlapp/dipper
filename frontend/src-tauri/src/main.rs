@@ -16,6 +16,29 @@ use tauri_plugin_shell::ShellExt;
 struct BackendState {
     port: Mutex<Option<u16>>,
     process: Mutex<Option<tauri_plugin_shell::process::CommandChild>>,
+    status: Mutex<BackendStatus>,
+}
+
+/// What the UI needs to explain a backend that is not running
+#[derive(Default, Clone, serde::Serialize)]
+struct BackendStatus {
+    /// The backend process ended (or never started)
+    failed: bool,
+    /// The backend did not answer its health check in time
+    startup_timed_out: bool,
+    exit_code: Option<i32>,
+    /// Why it never started (e.g. the bundled executable could not be launched)
+    spawn_error: Option<String>,
+    /// Last lines the backend printed to stderr (the Python traceback, if any)
+    log_tail: Vec<String>,
+}
+
+const BACKEND_LOG_LINES: usize = 40;
+
+/// Tauri command: lets the UI show a helpful message when the backend is not running
+#[tauri::command]
+fn get_backend_status(state: tauri::State<'_, BackendState>) -> BackendStatus {
+    state.status.lock().unwrap().clone()
 }
 
 /// Select multiple files
@@ -358,6 +381,10 @@ fn start_backend_server(
         Err(e) => {
             eprintln!("✗ Failed to create sidecar command: {}", e);
             eprintln!("  Make sure the binary exists in src-tauri/bin/dipper-backend-*");
+            let state: tauri::State<BackendState> = app.state();
+            let mut st = state.status.lock().unwrap();
+            st.failed = true;
+            st.spawn_error = Some(e.to_string());
             return None;
         }
     };
@@ -386,7 +413,15 @@ fn start_backend_server(
             println!("✓ Dipper backend sidecar spawned (PID: {:?})", child.pid());
 
             // Spawn a thread to read backend output using blocking receiver
+            let app_handle = app.clone();
             std::thread::spawn(move || {
+                let state: tauri::State<BackendState> = app_handle.state();
+                let push_log = |line: &[u8]| {
+                    let mut st = state.status.lock().unwrap();
+                    st.log_tail.push(String::from_utf8_lossy(line).trim_end().to_string());
+                    let excess = st.log_tail.len().saturating_sub(BACKEND_LOG_LINES);
+                    st.log_tail.drain(..excess);
+                };
                 use tauri_plugin_shell::process::CommandEvent;
                 loop {
                     match rx.blocking_recv() {
@@ -396,12 +431,17 @@ fn start_backend_server(
                             }
                             CommandEvent::Stderr(line) => {
                                 eprintln!("  [Backend stderr] {}", String::from_utf8_lossy(&line));
+                                push_log(&line);
                             }
                             CommandEvent::Error(err) => {
                                 eprintln!("  [Backend error] {}", err);
+                                push_log(err.as_bytes());
                             }
                             CommandEvent::Terminated(payload) => {
                                 println!("  [Backend terminated] code: {:?}", payload.code);
+                                let mut st = state.status.lock().unwrap();
+                                st.failed = true;
+                                st.exit_code = payload.code;
                                 break;
                             }
                             _ => {}
@@ -435,6 +475,7 @@ fn main() {
         .manage(BackendState {
             port: Mutex::new(None),
             process: Mutex::new(None),
+            status: Mutex::new(BackendStatus::default()),
         })
         .setup(|app| {
             // Get window handles
@@ -582,6 +623,7 @@ fn main() {
             // Clone handles for background thread
             let main_window_clone = main_window.clone();
             let splash_window_clone = splash_window.clone();
+            let app_handle_for_wait = app.handle().clone();
 
             // Wait for backend in background thread
             thread::spawn(move || {
@@ -600,6 +642,10 @@ fn main() {
                         "✗ Backend server health check timed out - showing main window anyway"
                     );
                     eprintln!("  (Backend may still be starting up and will work shortly)");
+                    {
+                        let st: tauri::State<BackendState> = app_handle_for_wait.state();
+                        st.status.lock().unwrap().startup_timed_out = true;
+                    }
                     main_window_clone
                         .show()
                         .expect("Failed to show main window");
@@ -646,7 +692,8 @@ fn main() {
             open_file,
             read_text_file,
             generate_unique_folder_name,
-            get_backend_port
+            get_backend_port,
+            get_backend_status
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

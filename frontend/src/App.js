@@ -33,6 +33,7 @@ import AnnotationTasksTab from './components/AnnotationTasksTab';
 import TaskMonitor from './components/TaskMonitor';
 import taskManager from './utils/TaskManager';
 import { useBackendUrl } from './hooks/useBackendUrl';
+import BackendFailureScreen, { useBackendFailure } from './components/BackendFailureScreen';
 import { useDarkMode } from './hooks/useDarkMode';
 import { ProjectContext, useProject } from './hooks/useProject';
 import { useClassNames, usePackageClassNames } from './hooks/useClassNames';
@@ -130,6 +131,7 @@ function App() {
     return null;
   })();
   const backendUrl = useBackendUrl();
+  const backendFailure = useBackendFailure(backendUrl);
 
   const [envReady, setEnvReady] = useState(false);
 
@@ -237,6 +239,7 @@ function App() {
 
   return (
     <ProjectContext.Provider value={projectState}>
+    {backendFailure && <BackendFailureScreen failure={backendFailure} />}
     <Box sx={{ display: 'flex' }}>
       <CssBaseline />
       <Drawer
