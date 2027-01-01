@@ -76,8 +76,86 @@ def run_settings(config_data):
     return {"batch_size": settings["batch_size"], "num_workers": settings["num_workers"]}
 
 
+def audio_decodes(path):
+    """Whether PyAV can decode at least one audio frame of `path`.
+
+    This is the decoder HawkEars (britekit 1.8) uses, and it raises only when nothing decodes
+    (a truncated file keeps its decoded prefix), so a file that fails here fails in HawkEars.
+    """
+    import av
+
+    try:
+        with av.open(str(path), metadata_errors="replace") as container:
+            stream = next(iter(container.streams.audio), None)
+            if stream is None:
+                return False
+            for packet in container.demux(stream):
+                for frame in packet.decode():
+                    if frame.samples > 0:
+                        return True
+    except (av.error.FFmpegError, OSError, ValueError):
+        return False
+    return False
+
+
+def predict_skipping_unreadable(predict, files, unreadable_error, is_readable):
+    """(list of `predict(files)` results, the files it could not read).
+
+    HawkEars raises `unreadable_error` (britekit's InferenceError) on the first recording it
+    cannot decode, which would fail the whole run because of one corrupt file. When a batch
+    fails: (1) `is_readable` is checked for each file of the batch and the unreadable ones
+    are removed; (2) if the rest still fails, it is split in halves until the files that
+    fail are isolated (about log2(n) extra calls per file). Nothing is checked before the
+    first attempt, so a batch without unreadable files costs nothing extra. Any other error
+    propagates.
+
+    TODO: remove this once the ML environment has a HawkEars release with the `skip_unreadable`
+    option of `Analyzer.run` (on HawkEars main, not in 2.3.x; it needs britekit 2.x) and bmz passes
+    `skip_unreadable=True`: unreadable files are then omitted by bmz itself. Also remove the
+    HawkEars branch in `run_inference`, `audio_decodes` and the unreadable-files return value.
+    """
+    try:
+        return [predict(files)], []
+    except unreadable_error as e:
+        error = e
+    unreadable = [f for f in files if not is_readable(f)]
+    for f in unreadable:
+        logger.warning(f"Skipping unreadable file {f}")
+    unreadable_set = set(unreadable)
+    readable = [f for f in files if f not in unreadable_set]
+    if not readable:
+        return [], unreadable
+    if unreadable:
+        try:
+            return [predict(readable)], unreadable
+        except unreadable_error as e:
+            error = e
+    results, failing = _split_until_readable(predict, readable, unreadable_error, error)
+    return results, unreadable + failing
+
+
+def _split_until_readable(predict, files, unreadable_error, error):
+    """Halve `files`, known to fail with `error` as a batch, until the failing files are isolated."""
+    if len(files) == 1:
+        logger.warning(f"Skipping unreadable file {files[0]}: {error}")
+        return [], list(files)
+    results, failing = [], []
+    middle = len(files) // 2
+    for half in (files[:middle], files[middle:]):
+        try:
+            results.append(predict(half))
+        except unreadable_error as e:
+            half_results, half_failing = _split_until_readable(predict, half, unreadable_error, e)
+            results += half_results
+            failing += half_failing
+    return results, failing
+
+
 def run_inference(files, model, config_data):
-    """Run inference on audio files and return a predictions DataFrame.
+    """Run inference on audio files and return (predictions DataFrame, unreadable files).
+
+    Only the HawkEars models skip unreadable files here (see `predict_skipping_unreadable`);
+    the other models return NaN rows for them (see `drop_failed_clips`).
 
     Dispatches to the appropriate algorithm based on model_source:
     - 'ribbit': RIBBIT pulse-rate detector
@@ -88,6 +166,7 @@ def run_inference(files, model, config_data):
     job_folder = config_data["job_folder"]
     logger.info(f"Processing {len(files)} audio files (model_source='{model_source}')")
 
+    unreadable = []
     try:
         if model_source == "ribbit":
             predictions = _run_ribbit(files, config_data)
@@ -102,11 +181,29 @@ def run_inference(files, model, config_data):
                     files, model, config_data
                 )
             else:
-                predictions = model.predict(files, **config_data["inference_settings"])
+                settings = config_data["inference_settings"]
+                if _model_zoo_name(config_data) in ("HawkEars", "HawkEars2"):
+                    from britekit.core.exceptions import InferenceError
+
+                    results, unreadable = predict_skipping_unreadable(
+                        lambda f: model.predict(f, **settings), files, InferenceError, audio_decodes
+                    )
+                    predictions = (
+                        pd.concat(results)
+                        if results
+                        else pd.DataFrame(
+                            columns=config_data["class_labels"],
+                            index=pd.MultiIndex.from_arrays(
+                                [[], [], []], names=["file", "start_time", "end_time"]
+                            ),
+                        )
+                    )
+                else:
+                    predictions = model.predict(files, **settings)
 
         predictions = select_project_classes(predictions, config_data["class_labels"])
         logger.info(f"Predictions generated with shape: {predictions.shape}")
-        return predictions
+        return predictions, unreadable
 
     except Exception as e:
         logger.error(f"Error during inference: {e}")
@@ -372,10 +469,10 @@ def run_classification(model, files, config_data):
             batches_since_commit = 0
             for i in range(0, len(todo), files_per_batch):
                 batch_files = todo[i : i + files_per_batch]
-                predictions = run_inference(batch_files, model, config_data)
+                predictions, unreadable_files = run_inference(batch_files, model, config_data)
                 release_device_memory()
                 predictions, failed_files = drop_failed_clips(predictions)
-                files_failed += len(failed_files)
+                files_failed += len(failed_files) + len(unreadable_files)
                 if len(predictions):
                     index = predictions.index
                     client.send_batch(
