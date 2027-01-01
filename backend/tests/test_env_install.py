@@ -39,6 +39,7 @@ class TestEnvInstall(unittest.TestCase):
         self.assertIn(variant, app.TORCH_VARIANTS)
         self.assertTrue(reason)
 
+    @unittest.skipUnless(os.environ.get("TORCH_VARIANT"), "set TORCH_VARIANT (cpu or cuda) to install the ML environment")
     def test_install_and_check(self):
         variant = os.environ["TORCH_VARIANT"]
         self.assertIn(variant, app.TORCH_VARIANTS)
