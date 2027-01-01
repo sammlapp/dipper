@@ -20,7 +20,7 @@ export const GROUPS = [
     topics: [['grid-view', 'Grid view'], ['focus-view', 'Focus view'], ['focus-add-species', 'Add another species'], ['histogram-view', 'Histogram view'],
       ['filter-sort', 'Filter and sort'], ['xc-reference', 'Xeno-canto references'], ['review-settings', 'Customize the tab'], ['keyboard', 'Keyboard shortcuts']] },
   { id: 'group-howto', title: 'How to…', component: HowTo,
-    topics: [['task-settings', 'Annotation task settings'], ['topic-share-task', 'Share a task with audio'], ['topic-import-annotator', 'Import an annotator\'s labels'],
+    topics: [['task-settings', 'Annotation task settings'], ['topic-tune-speed', 'Choose workers and batch size'], ['topic-share-task', 'Share a task with audio'], ['topic-import-annotator', 'Import an annotator\'s labels'],
       ['topic-import-project', 'Import from another project'], ['topic-switch-model', 'Switch classifier or classes'], ['topic-open-csv', 'Open an annotation CSV'],
       ['soundscape-detections', 'All detections in Soundscape'], ['topic-calibration', 'Calibration and call density'], ['topic-maps', 'Explore maps'],
       ['topic-species', 'Detected and confirmed species']] },

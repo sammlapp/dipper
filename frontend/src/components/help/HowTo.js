@@ -68,6 +68,51 @@ export function Pages() {
 export function HowTo() {
   return (
     <>
+      <Topic id="topic-tune-speed" title="Choose workers and batch size for a model run" summary="Fix crashes and out-of-memory errors, and speed up slow runs.">
+        <p>
+          Two settings of the <b>New Model Run</b> form decide how fast a run is and whether it crashes: <b>workers</b> (parallel processes that load and prepare
+          audio, each with its own gigabytes of memory) and <b>batch size</b> (clips the model scores at once, held in GPU memory).
+          Leave both on <i>Auto</i> first. Change them only if a run fails or the GPU is clearly underused, and change one at a time.
+          To see what is going on, open <TabLink tab="settings">Settings</TabLink> and watch the <b>System usage</b> card (CPU, memory and GPU load) while the run is in progress.
+        </p>
+        <table className="help-table">
+          <thead>
+            <tr><th>What you see</th><th>Change</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>The run fails with a <b>CUDA out of memory</b> error</td>
+              <td><b>Lower the batch size</b> (for example halve it)</td>
+            </tr>
+            <tr>
+              <td>The run fails with <b>CUDA error: unknown error</b>, or with a message about the paging file or virtual memory being too small</td>
+              <td><b>Lower the number of workers</b></td>
+            </tr>
+            <tr>
+              <td>Dipper crashes or freezes, or the computer slows down, while system memory use is very high (most often on Windows)</td>
+              <td><b>Lower the number of workers</b></td>
+            </tr>
+            <tr>
+              <td>GPU utilization stays low although the GPU has memory to spare</td>
+              <td><b>Raise the batch size</b></td>
+            </tr>
+            <tr>
+              <td>CPU and memory use are low, and the GPU works only in short spurts with idle gaps in between (it is waiting for audio)</td>
+              <td><b>Raise the number of workers</b></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>When a run fails for one of these reasons, the error in the <TabLink tab="tasks">Task Queue</TabLink> is followed by a hint that names the batch size and workers that run used and suggests which to lower.</li>
+          <li>On a CPU-only computer or a Mac, batch size matters little and workers are 0 by default; these settings matter mainly with an NVIDIA GPU.</li>
+          <li>Raise workers slowly (2, 4, 6…) and stop when the GPU is busy or memory use gets high: more workers than the disk can feed, or than memory can hold, makes things slower or crashes.</li>
+          <li>A failed run keeps the scores already saved; retry it with the new settings and files that already have scores are skipped.</li>
+        </ul>
+        <p>
+          More detail on each field is in the <HelpLink to="inference-batch-size">batch size</HelpLink> and <HelpLink to="inference-workers">workers</HelpLink> reference.
+        </p>
+      </Topic>
+
       <Topic id="topic-share-task" title="Share an annotation task with audio" summary="A package a colleague can review without your project.">
         <ol>
           <li>Annotation Tasks → the task's <b>Export…</b> → <b>Audio and annotations</b>. Choose a folder and the seconds of padding to include around each clip.</li>

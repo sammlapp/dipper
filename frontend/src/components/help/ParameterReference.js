@@ -69,6 +69,7 @@ export function ModelRunReference() {
             <li><strong>Medium batch (32-128):</strong>If you experience issues with GPU CUDA memory errors</li>
             <li><strong>Large batch (256, 512, 1024):</strong>Recommended when using GPUs and typical models</li>
           </ul>
+          <p><em>Troubleshooting:</em> see <HelpLink to="topic-tune-speed">Choose workers and batch size</HelpLink>.</p>
           <p><em>Memory usage:</em> Larger batches require more GPU memory. If you get CUDA out-of-memory errors, reduce batch size.</p>
           <p><em>Performance:</em> Larger batches are more efficient due to parallel processing, but benefit plateaus after optimal size for your hardware.</p>
 
