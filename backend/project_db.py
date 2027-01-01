@@ -59,7 +59,8 @@ PROJECT_FILENAME = "project.dipper"
 DB_DIRNAME = "db"
 TASKS_DIRNAME = "annotation_tasks"
 JOBS_DIRNAME = "inference_jobs"
-PROJECT_FORMAT_VERSION = 1
+# Bump together with a new step in project_migrations.py (see there)
+PROJECT_FORMAT_VERSION = 2
 TASK_FORMAT_VERSION = 2
 
 # The hoplite `deployments.project` column; each Dipper project has its own database, so the
@@ -258,6 +259,31 @@ class ProjectError(Exception):
     """A problem with the project that the user can act on (message is shown to them)."""
 
 
+class ProjectNeedsMigration(ProjectError):
+    """The project was written by an older Dipper: `project_migrations.migrate` brings it up to date."""
+
+    def __init__(self, folder, version):
+        self.folder = str(folder)
+        self.version = version
+        super().__init__(
+            f"The project in {folder} uses format version {version}, but this Dipper needs "
+            f"{PROJECT_FORMAT_VERSION}: it must be migrated first"
+        )
+
+
+def open_database(folder, class_labels):
+    """The project's ParquetScoresDB (read-write; DuckDB allows one such connection per database)."""
+    try:
+        return ParquetScoresDB.create(str(Path(folder) / DB_DIRNAME), class_labels=list(class_labels))
+    except duckdb.IOException as e:
+        if "lock" not in str(e).lower():
+            raise
+        raise ProjectError(
+            f"The project database in {folder} is in use by another Dipper process. "
+            "Close the other Dipper window (or backend) that has this project open."
+        ) from e
+
+
 def _plain(value):
     """A database value as JSON data (missing values become None)."""
     if value is None or (isinstance(value, float) and np.isnan(value)):
@@ -370,22 +396,17 @@ class Project:
             raise ProjectError(f"{folder} is not a Dipper project (no {PROJECT_FILENAME})")
         with open(path, encoding="utf-8") as f:
             config = json.load(f)
-        if config["version"] != PROJECT_FORMAT_VERSION:
+        if config["version"] < PROJECT_FORMAT_VERSION:
+            raise ProjectNeedsMigration(folder, config["version"])
+        if config["version"] > PROJECT_FORMAT_VERSION:
             raise ProjectError(
-                f"Unsupported project version {config['version']} (expected {PROJECT_FORMAT_VERSION})"
+                f"The project in {folder} was made by a newer Dipper (format version "
+                f"{config['version']}, this Dipper reads {PROJECT_FORMAT_VERSION}). Update Dipper to open it."
             )
         config.setdefault("description", "")  # projects created before the description existed
         for sub in (TASKS_DIRNAME, JOBS_DIRNAME):
             (folder / sub).mkdir(exist_ok=True)
-        try:
-            db = ParquetScoresDB.create(str(folder / DB_DIRNAME), class_labels=config["class_labels"])
-        except duckdb.IOException as e:
-            if "lock" not in str(e).lower():
-                raise
-            raise ProjectError(
-                f"The project database in {folder} is in use by another Dipper process. "
-                "Close the other Dipper window (or backend) that has this project open."
-            ) from e
+        db = open_database(folder, config["class_labels"])
         return cls(folder, config, db)
 
     def close(self):
@@ -426,6 +447,9 @@ class Project:
             raise ProjectError(
                 f"scores have shape {scores.shape}, expected (n_clips, {len(self.config['class_labels'])})"
             )
+        if np.isnan(scores).any():
+            # NaN is not a score: DuckDB sorts it above every real value, so it would be selected first
+            raise ProjectError("scores contain NaN (clips the model could not score must not be sent)")
         pending = self._pending_scores.setdefault(
             deployment_id, {"recording_ids": [], "starts": [], "ends": [], "scores": [], "ids": {}}
         )

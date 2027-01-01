@@ -87,6 +87,13 @@ class ProjectTest(unittest.TestCase):
         with self.assertRaises(ProjectError):
             self.project.ingest_batch(info["deployment_id"], ["f.wav"], [0.0], [3.0], np.zeros((1, 2)))
 
+    def test_ingest_rejects_nan_scores(self):
+        info = self.project.begin_ingest("site1")
+        scores = np.zeros((1, len(self.project.config["class_labels"])))
+        scores[0, 0] = np.nan
+        with self.assertRaises(ProjectError):
+            self.project.ingest_batch(info["deployment_id"], ["f.wav"], [0.0], [3.0], scores)
+
     def test_rename_and_remove_task_keep_annotations(self):
         self.ingest("site1", ["/aud/site1/A_20240101_060000.wav", "/aud/site1/B_20240102_060000.wav"])
         created = self.project.create_annotation_task(self.make_spec(name="T", classes=["a"], n_per_stratum=100))

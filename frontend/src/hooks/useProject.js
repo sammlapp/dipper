@@ -39,7 +39,11 @@ async function postJson(path, body) {
     body: JSON.stringify(body),
   });
   const data = await response.json();
-  if (!response.ok || data.error) throw new Error(data.error || `HTTP error ${response.status}`);
+  if (!response.ok || data.error) {
+    const error = new Error(data.error || `HTTP error ${response.status}`);
+    error.data = data; // e.g. `needs_migration` of /project/open
+    throw error;
+  }
   return data;
 }
 
@@ -91,11 +95,21 @@ export function useProject() {
     return created;
   }, [remember]);
 
+  /** Opens the project in `folder`. One made by an older Dipper is not opened: the error has
+   *  `data.needs_migration` and what updating it would do (`data.steps`); see `migrateProject`. */
   const openProject = useCallback(async (folder) => {
     const opened = await postJson('/project/open', { folder });
     setProject(opened);
     remember(opened);
     return opened;
+  }, [remember]);
+
+  /** Updates the project in `folder` to the current project format and opens it. */
+  const migrateProject = useCallback(async (folder) => {
+    const migrated = await postJson('/project/migrate', { folder });
+    setProject(migrated);
+    remember(migrated);
+    return migrated;
   }, [remember]);
 
   const closeProject = useCallback(async () => {
@@ -104,5 +118,5 @@ export function useProject() {
     writeStored(LAST_PROJECT_KEY, null);
   }, []);
 
-  return { project, ready, recentProjects, createProject, openProject, closeProject };
+  return { project, ready, recentProjects, createProject, openProject, migrateProject, closeProject };
 }

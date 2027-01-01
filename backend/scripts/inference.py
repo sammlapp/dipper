@@ -137,6 +137,26 @@ def select_project_classes(predictions, class_labels):
     return predictions[list(class_labels)]
 
 
+def drop_failed_clips(predictions):
+    """(`predictions` without the clips the model could not score, the files that lost clips).
+
+    A clip that fails to load or preprocess (a corrupt or unreadable file, a file that vanished,
+    an external drive that disconnected) comes back from the model as a row of NaN. Such rows
+    are not scores: stored, they would sort above every real score and be selected first for
+    annotation. The files keep no row for them, so they hold no scores in the project and
+    are tried again when inference is re-run.
+    """
+    failed = predictions.isna().any(axis=1).to_numpy()
+    if not failed.any():
+        return predictions, []
+    failed_files = list(dict.fromkeys(predictions.index.get_level_values("file")[failed]))
+    logger.warning(
+        f"{int(failed.sum())} clips of {len(failed_files)} file(s) could not be read and are not "
+        f"stored, e.g. {failed_files[:5]}"
+    )
+    return predictions[~failed], failed_files
+
+
 def assign_deployments(files, deployment_config):
     """Group files by deployment name.
 
@@ -300,6 +320,7 @@ def run_classification(model, files, config_data):
     started = time.time()
     files_done = 0
     clips_written = 0
+    files_failed = 0
 
     def report_progress(deployment_index, deployment_name):
         """Write progress: counts, elapsed time, and the estimated time remaining.
@@ -318,6 +339,7 @@ def run_classification(model, files, config_data):
             files_done=files_done,
             files_total=files_total,
             files_skipped=files_skipped,
+            files_failed=files_failed,
             clips_written=clips_written,
             deployment=deployment_name,
             deployment_index=deployment_index + 1,
@@ -333,14 +355,17 @@ def run_classification(model, files, config_data):
             batch_files = todo[i : i + files_per_batch]
             predictions = run_inference(batch_files, model, config_data)
             release_device_memory()
-            index = predictions.index
-            client.send_batch(
-                deployment_id,
-                index.get_level_values("file"),
-                index.get_level_values("start_time"),
-                index.get_level_values("end_time"),
-                predictions.to_numpy(),
-            )
+            predictions, failed_files = drop_failed_clips(predictions)
+            files_failed += len(failed_files)
+            if len(predictions):
+                index = predictions.index
+                client.send_batch(
+                    deployment_id,
+                    index.get_level_values("file"),
+                    index.get_level_values("start_time"),
+                    index.get_level_values("end_time"),
+                    predictions.to_numpy(),
+                )
             files_done += len(batch_files)
             batches_since_commit += 1
             if batches_since_commit == batches_per_commit:
@@ -359,6 +384,7 @@ def run_classification(model, files, config_data):
         files_done=files_done,
         files_total=files_total,
         files_skipped=files_skipped,
+        files_failed=files_failed,
         clips_written=clips_written,
         elapsed_s=time.time() - started,
         eta_s=0,
@@ -369,6 +395,7 @@ def run_classification(model, files, config_data):
                 "status": "success",
                 "total_files": len(files),
                 "files_skipped": files_skipped,
+                "files_failed": files_failed,
                 "deployments": len(deployments),
                 "clips_written": clips_written,
             }

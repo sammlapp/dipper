@@ -16,6 +16,7 @@ from aiohttp import web
 
 from project_db import Project, ProjectError
 import label_import
+import project_migrations
 import recording_view
 import site_metadata
 import task_export
@@ -53,6 +54,7 @@ class ProjectApi:
     def register(self, router):
         router.add_post("/project/create", self.create_project)
         router.add_post("/project/open", self.open_project)
+        router.add_post("/project/migrate", self.migrate_project)
         router.add_post("/project/close", self.close_project)
         router.add_get("/project/current", self.current_project)
         router.add_get("/project/dashboard", self.dashboard)
@@ -147,9 +149,37 @@ class ProjectApi:
 
     @handle_errors
     async def open_project(self, request):
+        """Open a project. One made by an older Dipper is not opened: the response is 409 with
+        `needs_migration` and what migrating it would do (`project_migrations.describe`), and
+        the project that is open stays open. `POST /project/migrate` then updates it."""
         data = await request.json()
+        loop = asyncio.get_running_loop()
+        migration = await loop.run_in_executor(None, self._migration_needed, data["folder"])
+        if migration is not None:
+            return web.json_response(
+                {"error": f"The project in {data['folder']} was made by an older Dipper and must be updated first",
+                 "needs_migration": True, "folder": data["folder"], **migration},
+                status=409,
+            )
         await self._replace_project(lambda: Project.open(data["folder"]))
         return web.json_response(self._summary())
+
+    def _migration_needed(self, folder):
+        """`project_migrations.describe(folder)`, or None if it is up to date or is the open project
+        (which is then up to date, since it is open)."""
+        if self.project is not None and Path(folder).resolve() == self.project.folder.resolve():
+            return None
+        return project_migrations.describe(folder)
+
+    @handle_errors
+    async def migrate_project(self, request):
+        """Body: folder. Brings the project up to the current format and opens it."""
+        data = await request.json()
+        await self.close_current()  # also releases the database lock if it is the open project
+        loop = asyncio.get_running_loop()
+        steps = await loop.run_in_executor(None, project_migrations.migrate, data["folder"])
+        await self._replace_project(lambda: Project.open(data["folder"]))
+        return web.json_response({**self._summary(), "migration": steps})
 
     @handle_errors
     async def close_project(self, request):

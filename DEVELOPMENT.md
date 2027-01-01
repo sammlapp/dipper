@@ -367,3 +367,7 @@ Then update `Cargo.lock` (`cd frontend/src-tauri && cargo check`), commit, and t
 - **Desktop app:** Tauri starts the backend sidecar with `--parent-pid`, and the backend exits when that process does (`monitor_parent_process` in `backend/app.py`). Inference/training/extraction jobs are separate processes that write to their job folder, so they keep running if the backend exits.
 - **Server mode:** no `--parent-pid`, so the backend runs until it is stopped.
 - **Windows installer:** `frontend/src-tauri/windows/installer-hooks.nsh` runs `taskkill /F /T /IM dipper-backend.exe` before install and uninstall. Windows locks a running exe, and Tauri's installer only closes `dipper.exe`, so without the hook an update fails with "Error opening file for writing" and can leave a new app on an old backend. The `/T` also kills the backend's running jobs.
+
+## Changing the project format
+
+Projects carry a format `version` in `project.dipper`. If you change what a project folder holds or what the code assumes of it (tables, columns, Parquet layout, `project.dipper`), bump `PROJECT_FORMAT_VERSION` in `backend/project_db.py` and append a `Migration` to `MIGRATIONS` in `backend/project_migrations.py` (idempotent, no user data lost, a user-facing `description`, progress logged). Older projects are then offered an update when opened; add a fixture test to `backend/tests/test_project_migrations.py`.

@@ -93,6 +93,7 @@ a = Analysis(
         'geomodel',
         'onnxruntime',
         'project_db',
+        'project_migrations',
         'project_api',
     ] + collect_submodules('perch_hoplite.db') + ['duckdb', 'pyarrow'] + hf_xet_hiddenimports,
     hookspath=[],

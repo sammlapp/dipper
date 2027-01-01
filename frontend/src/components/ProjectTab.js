@@ -6,6 +6,7 @@ import { useSupportedModels, modelScoring } from '../utils/supportedModels';
 import ModelConfigPanel, { DEFAULT_MODEL_CONFIG, flattenSpeciesForConfig } from './ModelConfigPanel';
 import HelpIcon from './HelpIcon';
 import ProjectOverview from './project/ProjectOverview';
+import MigrationDialog from './project/MigrationDialog';
 
 /** Class labels the project will store scores for, from the model configuration. */
 async function resolveClassLabels(models, modelConfig) {
@@ -124,9 +125,10 @@ function CreateProjectForm({ onCreated }) {
 }
 
 function OpenProjectPanel() {
-  const { openProject, recentProjects } = useProjectContext();
+  const { openProject, migrateProject, recentProjects } = useProjectContext();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [migration, setMigration] = useState(null); // what updating an older project would do, until the user decides
 
   const open = async (folder) => {
     setBusy(true);
@@ -134,7 +136,8 @@ function OpenProjectPanel() {
     try {
       await openProject(folder);
     } catch (err) {
-      setError(err.message);
+      if (err.data?.needs_migration) setMigration(err.data);
+      else setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -168,6 +171,13 @@ function OpenProjectPanel() {
         </>
       )}
       {error && <div className="error-message" style={{ marginTop: 12 }}>{error}</div>}
+      {migration && (
+        <MigrationDialog
+          migration={migration}
+          onMigrate={() => migrateProject(migration.folder)}
+          onClose={() => setMigration(null)}
+        />
+      )}
     </div>
   );
 }
