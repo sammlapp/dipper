@@ -23,6 +23,7 @@ import opensoundscape as opso
 from config_utils import load_config_file
 from filepath_grouping import filter_files_by_time, group_name
 from project_client import ProjectClient
+from resource_log import ResourceLog
 
 # Set up logging
 logging.basicConfig(
@@ -333,6 +334,10 @@ def run_classification(model, files, config_data):
     files_done = 0
     clips_written = 0
     files_failed = 0
+    total_batches = sum(-(-len(todo) // files_per_batch) for _, _, todo in plan)
+    resource_log = ResourceLog(logger, total_batches)
+    resource_log.log_start()
+    batches_done = 0
 
     def report_progress(deployment_index, deployment_name):
         """Write progress: counts, elapsed time, and the estimated time remaining.
@@ -361,31 +366,37 @@ def run_classification(model, files, config_data):
             **run_settings(config_data),
         )
 
-    for deployment_index, (deployment_name, deployment_id, todo) in enumerate(plan):
-        report_progress(deployment_index, deployment_name)
-        batches_since_commit = 0
-        for i in range(0, len(todo), files_per_batch):
-            batch_files = todo[i : i + files_per_batch]
-            predictions = run_inference(batch_files, model, config_data)
-            release_device_memory()
-            predictions, failed_files = drop_failed_clips(predictions)
-            files_failed += len(failed_files)
-            if len(predictions):
-                index = predictions.index
-                client.send_batch(
-                    deployment_id,
-                    index.get_level_values("file"),
-                    index.get_level_values("start_time"),
-                    index.get_level_values("end_time"),
-                    predictions.to_numpy(),
-                )
-            files_done += len(batch_files)
-            batches_since_commit += 1
-            if batches_since_commit == batches_per_commit:
-                clips_written += client.commit(deployment_id)
-                batches_since_commit = 0
+    try:
+        for deployment_index, (deployment_name, deployment_id, todo) in enumerate(plan):
             report_progress(deployment_index, deployment_name)
-        clips_written += client.commit(deployment_id)
+            batches_since_commit = 0
+            for i in range(0, len(todo), files_per_batch):
+                batch_files = todo[i : i + files_per_batch]
+                predictions = run_inference(batch_files, model, config_data)
+                release_device_memory()
+                predictions, failed_files = drop_failed_clips(predictions)
+                files_failed += len(failed_files)
+                if len(predictions):
+                    index = predictions.index
+                    client.send_batch(
+                        deployment_id,
+                        index.get_level_values("file"),
+                        index.get_level_values("start_time"),
+                        index.get_level_values("end_time"),
+                        predictions.to_numpy(),
+                    )
+                files_done += len(batch_files)
+                batches_since_commit += 1
+                batches_done += 1
+                resource_log.after_batch(batches_done)
+                if batches_since_commit == batches_per_commit:
+                    clips_written += client.commit(deployment_id)
+                    batches_since_commit = 0
+                report_progress(deployment_index, deployment_name)
+            clips_written += client.commit(deployment_id)
+    except Exception:
+        resource_log.log_failure()
+        raise
 
     logger.info("Inference completed successfully")
     update_status(
