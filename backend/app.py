@@ -403,6 +403,23 @@ def headshot_slug(common_name):
     return re.sub(r"[^a-z0-9]+", "-", name).strip("-")
 
 
+class BundledFileMissing(RuntimeError):
+    """A file Dipper ships inside the backend bundle is missing at runtime.
+
+    The frozen backend unpacks its files into a temporary folder for as long as it
+    runs; if something removes them (antivirus, a temp-folder cleaner, an update),
+    only a restart of Dipper unpacks them again.
+    """
+
+    def __init__(self, what, path):
+        super().__init__(
+            f"{what} is missing: {path}. Dipper's own files were removed while it "
+            "was running (antivirus software or a temporary-folder cleaner can do "
+            "this). Please restart Dipper; if this keeps happening, exclude Dipper "
+            "from that software."
+        )
+
+
 def get_uv_executable():
     """Path to the uv executable: bundled with the PyInstaller build, or from the
     `uv` package when running from source."""
@@ -421,6 +438,8 @@ def get_uv_executable():
 
         uv_path = find_uv_bin()
     if not os.path.isfile(uv_path):
+        if getattr(sys, "frozen", False):
+            raise BundledFileMissing("The uv executable", uv_path)
         raise RuntimeError(f"uv executable not found at {uv_path}")
     return uv_path
 
@@ -429,10 +448,11 @@ def get_ml_project_dir():
     """Directory holding the ML environment's pyproject.toml and uv.lock."""
     project_dir = os.path.join(_bundle_dir(), "ml_env")
     for name in ("pyproject.toml", "uv.lock"):
-        if not os.path.isfile(os.path.join(project_dir, name)):
-            raise RuntimeError(
-                f"ML environment definition missing: {project_dir}/{name}"
-            )
+        path = os.path.join(project_dir, name)
+        if not os.path.isfile(path):
+            if getattr(sys, "frozen", False):
+                raise BundledFileMissing("The ML environment definition", path)
+            raise RuntimeError(f"ML environment definition missing: {path}")
     return project_dir
 
 
@@ -901,6 +921,7 @@ def check_environment(env_path):
         return info
 
     except Exception as e:
+        logger.warning(f"Environment check of {env_path} failed: {e}")
         return {"status": "error", "error": str(e)}
 
 
@@ -1164,6 +1185,8 @@ def env_not_ready_message(env_result):
     """Message for a task request when the ML environment can't be used."""
     if env_result["status"] == "outdated":
         return "The ML environment is out of date for this version of Dipper. Please update it from the Settings tab."
+    if env_result["status"] == "error":
+        return f"The ML environment could not be checked: {env_result['error']}"
     return "ML environment is not installed. Please install it from the Settings tab."
 
 
@@ -2693,6 +2716,9 @@ class DipperServer:
                 logger.info(f"Using custom env path for check: {env_path}")
 
             result = check_environment(env_path)
+            if result["status"] != "ready":
+                # /env/check is a read-only POST, so the access log does not show its answer
+                logger.info(f"Environment check of {env_path}: {result}")
             return web.json_response(result)
 
         except Exception as e:
